@@ -64,6 +64,20 @@ import {
 } from "@/lib/planner/ownerPeopleFilter";
 import { buildTaskDetailsSummaryChips, buildTaskDetailsSummaryRows } from "@/lib/planner/taskDetailsSummary";
 import { taskMatchesBoardSearch } from "@/lib/planner/boardSearch";
+import {
+  ACTIONS_MENU_NOTE,
+  ADD_SINGULAR_HINT,
+  BULK_INSERT_HINT,
+  JIRA_SPRINT_ACTION_HINT,
+  PULL_ACTION_HINT,
+  PUSH_ACTION_HINT,
+  SPRINT_FILTER_ALL_HINT,
+  SPRINT_FILTER_NONE_HINT,
+  SPRINT_FILTER_OPEN_HINT,
+  SPRINT_FILTER_SUBTITLE,
+  STORY_LINK_HINT,
+  TASKS_MENU_NOTE,
+} from "@/lib/planner/jiraTaskFlowCopy";
 import { buildReleaseGroupColorMap } from "@/lib/planner/releaseGroupColors";
 import { savePlannerAfterJiraSync, type PlannerSaveResult } from "@/lib/planner/flushPlannerState";
 import { mapWithConcurrency } from "@/lib/async/mapWithConcurrency";
@@ -852,8 +866,8 @@ export function TaskTable() {
     setIsAddTaskOpen(false);
     setActionFeedback(
       choice.sprint
-        ? `Added a ${typeName} in ${choice.sprint.jiraSprintName}.`
-        : `Added a ${typeName} with no Jira sprint. Showing stories that have no sprint.`,
+        ? `Added a ${typeName} on the ${choice.sprint.jiraSprintName} view. Paste its Jira link to sync it.`
+        : `Added a ${typeName} with no sprint. Paste its Jira link to sync it, or pull tickets assigned to the EM.`,
     );
   };
 
@@ -1202,7 +1216,7 @@ export function TaskTable() {
       }
       const rect = trigger.getBoundingClientRect();
       const width = Math.min(Math.max(rect.width, 220), Math.min(248, window.innerWidth - 16));
-      const menuHeight = storyFieldsMenuRef.current?.offsetHeight || 160;
+      const menuHeight = storyFieldsMenuRef.current?.offsetHeight || 210;
       const spaceBelow = window.innerHeight - rect.bottom - 8;
       const spaceAbove = rect.top - 8;
       const placeBelow = spaceBelow >= 96 || spaceBelow >= spaceAbove;
@@ -1232,8 +1246,8 @@ export function TaskTable() {
       if (!rect) {
         return;
       }
-      const menuWidth = 248;
-      const menuHeight = 280;
+      const menuWidth = 352;
+      const menuHeight = 420;
       const left = Math.min(Math.max(8, rect.left), window.innerWidth - menuWidth - 8);
       const spaceBelow = window.innerHeight - rect.bottom - 8;
       const top =
@@ -1823,7 +1837,7 @@ export function TaskTable() {
       setJiraSyncPreparing({
         mode: "pull",
         title: "Getting ready to pull",
-        detail: "Searching Jira for stories under this EM that are missing from the dashboard…",
+        detail: "Searching Jira for this squad's open-sprint tickets, leftover open work from closed sprints, and EM tickets with no sprint…",
       });
       let discoverResponse: Response | null = null;
       let discoverBody: Partial<{
@@ -1877,7 +1891,7 @@ export function TaskTable() {
             : discoverWarning ||
                 (selectedTasksForSync.length > 0
                   ? "No selected stories with a Jira link to pull."
-                  : "No Jira stories under this EM are missing from the dashboard."),
+                  : "No matching Jira tickets are missing from the dashboard."),
         );
         return;
       }
@@ -2772,17 +2786,17 @@ export function TaskTable() {
                 <span className="toolbar-strip-btn-value">{jiraSprintFilterSummary}</span>
               </button>
               {isSprintFilterOpen ? (
-                <div className="toolbar-dropdown-shell absolute left-0 z-20 mt-2 w-[min(100vw-1.5rem,16rem)]">
+                <div className="toolbar-dropdown-shell absolute left-0 z-20 mt-2 w-[min(100vw-1.5rem,22rem)]">
                   <ToolbarDropdownHeader
                     title="Jira sprint"
-                    subtitle="The sprint on the Jira ticket. Open is Jira's active sprint."
+                    subtitle={SPRINT_FILTER_SUBTITLE}
                   />
                   <div className="space-y-1 px-2 py-2">
                     {(
                       [
-                        ["open", "Open sprint", "Stories in Jira's active sprint"],
-                        ["none", "No sprint", "No Jira link, or Jira says the issue is in the backlog"],
-                        ["all", "All", "Every story, including future, closed, and not-yet-read sprints"],
+                        ["open", "Open sprint", SPRINT_FILTER_OPEN_HINT],
+                        ["none", "No sprint", SPRINT_FILTER_NONE_HINT],
+                        ["all", "All", SPRINT_FILTER_ALL_HINT],
                       ] as const
                     ).map(([option, label, hint]) => {
                       const on = jiraSprintFilter === option;
@@ -3362,7 +3376,7 @@ export function TaskTable() {
               </button>
               {tasksMenuOpen ? (
                 <div
-                  className="toolbar-dropdown-shell absolute right-0 z-20 mt-2 w-[min(100vw-1.5rem,15rem)]"
+                  className="toolbar-dropdown-shell absolute right-0 z-20 mt-2 w-[min(100vw-1.5rem,24rem)]"
                   role="menu"
                   aria-label="Add tasks"
                 >
@@ -3370,13 +3384,14 @@ export function TaskTable() {
                     title="Tasks"
                     subtitle="Create one task, or paste several at once."
                   />
+                  <p className="menu-flow-note">{TASKS_MENU_NOTE}</p>
                   <div className="space-y-1 px-2 py-2">
                     {isEditor ? (
                       <button
                         type="button"
                         role="menuitem"
                         className="toolbar-menu-item"
-                        title="Add one task. Choose its story type and sprint first."
+                        title={ADD_SINGULAR_HINT}
                         onClick={handleAddTask}
                       >
                         Add singular task
@@ -3387,7 +3402,7 @@ export function TaskTable() {
                         type="button"
                         role="menuitem"
                         className="toolbar-menu-item"
-                        title="Type or paste several tasks at once"
+                        title={BULK_INSERT_HINT}
                         onClick={() => {
                           setTasksMenuOpen(false);
                           setIsBulkAddOpen(true);
@@ -3557,7 +3572,7 @@ export function TaskTable() {
                       ? createPortal(
                           <div
                             ref={bulkStoryMenuPanelRef}
-                            className="toolbar-dropdown-shell story-actions-menu w-[15.5rem] text-left normal-case tracking-normal shadow-xl"
+                            className="toolbar-dropdown-shell story-actions-menu w-[22rem] text-left normal-case tracking-normal shadow-xl"
                             role="menu"
                             style={{
                               position: "fixed",
@@ -3566,6 +3581,7 @@ export function TaskTable() {
                               zIndex: 1000,
                             }}
                           >
+                            <p className="menu-flow-note">{ACTIONS_MENU_NOTE}</p>
                             <div className="space-y-0.5 p-1.5">
                               <button
                                 type="button"
@@ -3576,8 +3592,8 @@ export function TaskTable() {
                                   visibleSelectedCount === 0
                                     ? "Select stories first"
                                     : selectedJiraPushEligibleCount === 0
-                                      ? "No selected stories with a Jira link (Discoped stories never push)"
-                                      : `Push ${selectedJiraPushEligibleCount} selected ${selectedJiraPushEligibleCount === 1 ? "story" : "stories"} to Jira`
+                                      ? PUSH_ACTION_HINT
+                                      : `${PUSH_ACTION_HINT} ${selectedJiraPushEligibleCount} selected.`
                                 }
                                 onClick={bulkSyncToJira}
                               >
@@ -3591,7 +3607,7 @@ export function TaskTable() {
                                 role="menuitem"
                                 className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[12px] font-semibold text-sky-900 hover:bg-sky-50 disabled:opacity-45"
                                 disabled={jiraSyncInProgress}
-                                title="Pull selected stories and add this EM’s current-sprint stories plus leftover open work from closed sprints"
+                                title={PULL_ACTION_HINT}
                                 onClick={bulkPullFromJira}
                               >
                                 <span className="jira-sync-glyph jira-sync-glyph-pull" aria-hidden>
@@ -3606,7 +3622,7 @@ export function TaskTable() {
                                     className={`flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[12px] font-semibold text-slate-800 hover:bg-slate-50${bulkStorySubmenu === "sprint" ? " bg-slate-100" : ""}`}
                                     aria-expanded={bulkStorySubmenu === "sprint"}
                                     aria-haspopup="menu"
-                                    title="Add the selected stories to a Jira sprint, or remove them from it."
+                                    title={JIRA_SPRINT_ACTION_HINT}
                                     onClick={() => toggleBulkStorySubmenu("sprint")}
                                   >
                                     <span className="w-4 shrink-0 text-center text-[12px] leading-none" aria-hidden>
@@ -3620,7 +3636,7 @@ export function TaskTable() {
                                   {bulkStorySubmenu === "sprint" ? (
                                     <div
                                       className={`toolbar-dropdown-shell story-actions-submenu${
-                                        bulkStoryMenuPos.left + 504 > window.innerWidth ? " story-actions-submenu-left" : ""
+                                        bulkStoryMenuPos.left + 620 > window.innerWidth ? " story-actions-submenu-left" : ""
                                       }${bulkStoryMenuPos.top + 140 > window.innerHeight ? " story-actions-submenu-up" : ""}`}
                                       role="menu"
                                       aria-label="Jira sprint"
@@ -3696,7 +3712,7 @@ export function TaskTable() {
                                 {bulkStorySubmenu === "board" ? (
                                   <div
                                     className={`toolbar-dropdown-shell story-actions-submenu${
-                                      bulkStoryMenuPos.left + 504 > window.innerWidth ? " story-actions-submenu-left" : ""
+                                      bulkStoryMenuPos.left + 620 > window.innerWidth ? " story-actions-submenu-left" : ""
                                     }${bulkStoryMenuPos.top + 280 > window.innerHeight ? " story-actions-submenu-up" : ""}`}
                                     role="menu"
                                     aria-label="Board actions"
@@ -5775,13 +5791,16 @@ export function TaskTable() {
                   }}
                   disabled={!isEditor}
                   className="field-input w-full rounded-xl border-dashed border-blue-400 px-2 py-1 text-[12px]"
-                  title={storyFieldsDraft.storyLink || "Story link"}
+                  title={storyFieldsDraft.storyLink || STORY_LINK_HINT}
                   placeholder="https://…"
                   value={storyFieldsDraft.storyLink}
                   onChange={(event) =>
                     setStoryFieldsDraft((current) => ({ ...current, storyLink: event.target.value }))
                   }
                 />
+                <span className="text-[10px] font-normal normal-case tracking-normal text-slate-500">
+                  {STORY_LINK_HINT}
+                </span>
               </label>
               {isEditor ? (
                 <div className="flex justify-end gap-1.5 pt-0.5">

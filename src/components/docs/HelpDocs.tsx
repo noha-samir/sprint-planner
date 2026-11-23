@@ -1,5 +1,16 @@
 "use client";
 
+import {
+  ADD_SINGULAR_HINT,
+  BULK_INSERT_HINT,
+  JIRA_SPRINT_ACTION_HINT,
+  PULL_ACTION_HINT,
+  PUSH_ACTION_HINT,
+  SPRINT_FILTER_ALL_HINT,
+  SPRINT_FILTER_NONE_HINT,
+  SPRINT_FILTER_OPEN_HINT,
+} from "@/lib/planner/jiraTaskFlowCopy";
+
 /**
  * In-app Help content: roles, tabs, workflows (mirrors docs/USER_GUIDE.md + README section 3).
  * Diagrams are static SVG / structured layouts (no Mermaid dependency).
@@ -115,19 +126,49 @@ export function HelpDocs() {
           <li>Check Timeline for overload.</li>
           <li>EM / Super Admin: Mark Progress Now when locking Cur dates.</li>
           <li>
-            Push / pull Jira as needed. Pull auto-adds stories when People → Jira fields has Squad field +
-            option set (must match this squad, e.g. Ventures not Ship). EM-story badges use User Management EM
-            email vs Jira assignee. Owner filter: tick any mix of EM, Team, and PM (All clears them). A story
-            shows when it matches one ticked group. PM means the Jira assignee matches a squad PM email from
-            User Management (same idea as EM), or the story’s Product Managers column matches. Leftover open
-            work from closed sprints is included. A squad story with no sprint is added only when the Jira
-            assignee is the squad EM, and it shows under Sprint → No sprint.
+            Push / pull Jira as needed. See <strong>Adding a task and syncing Jira</strong> below. Owner
+            filter: tick any mix of EM, Team, and PM (All clears them). A story shows when it matches one
+            ticked group. PM means the Jira assignee matches a squad PM email from User Management (same idea
+            as EM), or the story’s Product Managers column matches.
           </li>
         </ol>
         <div className="rounded-2xl border border-blue-200 bg-blue-50 px-4 py-3 text-[13px] text-blue-950">
           <strong>Editors:</strong> you can plan the board on your squad, add a story to the open Jira sprint, and remove it from that sprint.
           You cannot run New Sprint, Mark Progress, or buffer edits.
         </div>
+      </section>
+
+      <section className="space-y-3">
+        <h2 className="text-lg font-bold text-slate-900">Adding a task and syncing Jira</h2>
+        <p className="text-sm text-slate-700">
+          A row you type yourself stays local until it has a Jira link. Pull can also bring the ticket in
+          for you when it already lives in Jira.
+        </p>
+        <ul className="list-disc space-y-2 pl-5 text-sm text-slate-700">
+          <li>
+            <strong>Add singular task.</strong> {ADD_SINGULAR_HINT} If the board has no open sprint yet, add
+            the row under No sprint and use Pull to load the current sprint.
+          </li>
+          <li>
+            <strong>Bulk insertion.</strong> {BULK_INSERT_HINT}
+          </li>
+          <li>
+            <strong>Push to Jira.</strong> {PUSH_ACTION_HINT}
+          </li>
+          <li>
+            <strong>Pull from Jira.</strong> {PULL_ACTION_HINT} Closed-sprint leftovers are not Done,
+            Production, or In Design, and they show under Sprint → All. EM backlog tickets show under Sprint
+            → No sprint. Needs Squad field + option under People → Jira fields (must match this squad). The
+            no-sprint match uses the User Management EM email. New rows get a Jira sync tag.
+          </li>
+          <li>
+            <strong>Sprint filter.</strong> Open sprint: {SPRINT_FILTER_OPEN_HINT} No sprint:{" "}
+            {SPRINT_FILTER_NONE_HINT} All: {SPRINT_FILTER_ALL_HINT}
+          </li>
+          <li>
+            <strong>Jira sprint actions.</strong> {JIRA_SPRINT_ACTION_HINT}
+          </li>
+        </ul>
       </section>
 
       <section className="space-y-3">

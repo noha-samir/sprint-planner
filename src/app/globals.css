@@ -698,6 +698,10 @@ body {
     @apply mt-0.5 text-[11px] font-normal leading-snug text-slate-500/95;
   }
 
+  .menu-flow-note {
+    @apply mx-2 mt-2 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1.5 text-[11px] font-normal normal-case leading-snug tracking-normal text-slate-600;
+  }
+
   .toolbar-strip-btn-accent {
     @apply border-blue-200/80 text-blue-950;
     background: linear-gradient(180deg, rgb(239 246 255 / 0.95) 0%, rgb(219 234 254 / 0.72) 100%);
@@ -3836,6 +3840,12 @@ html.color-scheme-dark .story-link-preview-header {
   background: #252526;
   border-color: #303030;
   box-shadow: none;
+}
+
+html.color-scheme-dark .menu-flow-note {
+  background: #2d2d30;
+  border-color: #3c3c3c;
+  color: #c8c8c8;
 }
 
 html.color-scheme-dark .toolbar-dropdown-shell,

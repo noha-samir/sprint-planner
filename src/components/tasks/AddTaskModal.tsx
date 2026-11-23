@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { PLANNER_ISSUE_TYPES, type PlannerIssueType } from "@/lib/integrations/jira/issueTypes";
+import { ADD_TASK_INTRO, ADD_TASK_NO_OPEN_SPRINT } from "@/lib/planner/jiraTaskFlowCopy";
 import type { OpenJiraSprint } from "@/lib/integrations/jira/jiraSprint";
 
 type Props = {
@@ -39,9 +40,7 @@ export function AddTaskModal({ sprints, onCancel, onConfirm }: Props) {
         <h3 id="add-task-title" className="text-lg font-semibold text-slate-900">
           Add task
         </h3>
-        <p className="mt-1 text-[13px] text-slate-600">
-          Choose the story type and the sprint. The board will show the view that contains this task.
-        </p>
+        <p className="mt-1 text-[13px] text-slate-600">{ADD_TASK_INTRO}</p>
 
         <label className="mt-4 block text-[12px] font-semibold text-slate-700" htmlFor="add-task-type">
           Story type
@@ -62,9 +61,7 @@ export function AddTaskModal({ sprints, onCancel, onConfirm }: Props) {
         <fieldset className="mt-4 space-y-1">
           <legend className="mb-1 text-[12px] font-semibold text-slate-700">Sprint</legend>
           {sprints.length === 0 ? (
-            <p className="text-[13px] text-slate-500">
-              No open sprint is on the board yet. Pull from Jira to load the current sprint.
-            </p>
+            <p className="text-[13px] text-slate-500">{ADD_TASK_NO_OPEN_SPRINT}</p>
           ) : null}
           {sprints.map((item, index) => {
             const selected = sprintId === item.jiraSprintId;

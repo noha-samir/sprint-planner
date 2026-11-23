@@ -145,7 +145,7 @@ Editors have no squad switcher; they stay on their assigned squad.
 
 - **Pull** lists every `[FE]` / `[BE]` / `[Android]` / `[IOS]` child under the parent (`POST /search/jql`). Multiple people on one role keep all assignees; hours are **summed**. A failed child fetch is a warning, not a failed story.
 - **Push** writes **one Jira subtask per assignee** and splits hours across them.
-- **Pull from Jira** (no row select required) also imports parent stories under this EM that are not on the board (`POST /api/integrations/jira/tasks/discover-em`): **current open Jira sprint**, plus **unfinished** stories from closed sprints (To Do / In Progress / Blocked / Review / Testing / UAT — not Done, Production, or In Design). Uses the Engineering Manager field and/or Squad field under **People & Jira → Jira fields**. New rows get tag **`Jira sync`**.
+- **Pull from Jira** (no row select required) also imports this squad's tickets that are not on the board (`POST /api/integrations/jira/tasks/discover-em`): every ticket in the **current open sprint**, leftover **open** work from closed sprints (not Done, Production, or In Design), and tickets with **no sprint** whose Jira assignee is the squad EM. Uses Squad field + option under **People & Jira → Jira fields**. The no-sprint match uses the User Management EM email. New rows get tag **`Jira sync`**. A row you add yourself syncs only after you paste its Jira link.
 - The pull/push result banner stays short and **scrolls inside** so the task table stays reachable.
 
 ### Appearance

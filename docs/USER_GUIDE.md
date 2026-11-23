@@ -74,7 +74,7 @@ flowchart LR
 ```
 
 1. Confirm sprint window (super admin if it must change).
-2. Add a task, or use Bulk insertion to paste several. There is no spreadsheet file import or template download.
+2. Add a task, or use Bulk insertion to paste several. There is no spreadsheet file import or template download. Paste a Jira link on each row you want to sync. Tickets already in Jira can be left there and pulled instead.
 3. Fill hours and assignees; set status.
 4. Use Timeline to spot overload.
 5. EM/Super Admin: **Mark Progress Now** when you want Cur UAT/Production tracking.
@@ -100,10 +100,20 @@ Use History after sprint data is snapshotted via the history APIs / flows your t
 
 If stories show **Need remark**, an EM/Super Admin should run **Mark Progress Now** after schedule/hours edits.
 
+## Adding a task and syncing Jira
+
+A row you type yourself stays local until it has a Jira link. Pull can also bring the ticket in when it already lives in Jira.
+
+- **Add singular task.** Creates one local row. Choose its type and whether the board shows it on an open sprint or under No sprint. Paste a Jira link afterwards so Push and Pull can sync it. This does not write to Jira. If the board has no open sprint yet, add the row under No sprint and use Pull to load the current sprint.
+- **Bulk insertion.** Paste several rows. Put the Jira link in the Link column for each row you want to sync. Tickets already in the open sprint, leftover from a closed sprint, or assigned to the EM with no sprint can be left in Jira and pulled instead.
+- **Push to Jira.** Sends the selected rows that already have a Jira link to those tickets. It does not create a ticket and does not change the sprint. Rows with no link are skipped. Discoped never pushes.
+- **Pull from Jira.** Refreshes the selected rows that have a Jira link, and also adds this squad's tickets that are not on the board: every ticket in the current open sprint, leftover open work from closed sprints (not Done, Production, or In Design), and tickets with no sprint whose Jira assignee is the squad EM. Needs Squad field + option under People → Jira fields. The no-sprint match uses the User Management EM email. New rows get a **Jira sync** tag. Closed-sprint leftovers show under **Sprint → All**. EM backlog tickets show under **Sprint → No sprint**.
+- **Sprint filter.** Open sprint is Jira's active sprint. No sprint is a missing link or a backlog ticket. All also shows closed sprints, future sprints, and linked rows whose sprint has not been read.
+- **Jira sprint actions.** Need a Jira link. Add puts the ticket on an open Jira sprint. Remove takes it out of an active or future sprint. A ticket that is only in a closed sprint stays there. If the sprint has not been read, pull first.
+
 ## Jira tips
 
 - Story needs a Jira link (or prior sync) for push/pull.
-- **Pull from Jira** also adds parent stories under this squad that are not on the dashboard: the **current open sprint**, plus leftover **open** stories from closed sprints (not Done / Production / In Design). A squad story with **no sprint** is added only when its Jira assignee is the squad EM, and it shows under **Sprint → No sprint**. Configure Squad field under People → Jira fields. EM-story badges use User Management EM email vs Jira assignee. Those new rows get a **Jira sync** tag.
 - Assignees must exist on People with a saved Jira account (mapped at Add time).
 - Parent PM/QC custom fields are configured under People → Jira fields (super admin). Squad PM emails for the Owner **PM** filter are set in User Management.
 - Multiple `[BE]` (or FE/Android/IOS) subtasks under one story are all pulled: hours are summed, every mapped assignee is kept. Push creates one Jira subtask per person.

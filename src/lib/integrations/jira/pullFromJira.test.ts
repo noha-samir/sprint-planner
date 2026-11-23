@@ -767,7 +767,8 @@ describe("formatBulkPull messages", () => {
   it("mentions EM stories to add alongside a dashboard pull", () => {
     const message = formatBulkPullConfirmMessage(2, 2, 0, 3);
     expect(message).toContain("Pull 2 stories from Jira?");
-    expect(message).toContain("Also add 3 stories under this EM");
+    expect(message).toContain("Also add 3 stories not on the dashboard");
+    expect(message).toContain("no sprint assigned to the EM");
   });
 
   it("summarizes pull results", () => {

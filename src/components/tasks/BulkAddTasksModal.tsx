@@ -18,6 +18,7 @@ import {
 } from "@/lib/planner/bulkTaskPaste";
 import type { Resource, ResourceType } from "@/lib/scheduler/types";
 import { BulkAssigneeSelect } from "@/components/tasks/BulkAssigneeSelect";
+import { BULK_ADD_LINK_NOTE } from "@/lib/planner/jiraTaskFlowCopy";
 
 const DEFAULT_ROW_COUNT = 5;
 
@@ -239,8 +240,8 @@ export function BulkAddTasksModal({ resources, onConfirm, onCancel }: BulkAddTas
           <p className="mt-1 text-sm text-slate-600">
             Paste into Story, Link, or any Dev cell (Excel / Sheets / Slack). Android and IOS are separate — filling
             IOS names or hours turns Needs iOS on automatically. Mobile start defaults to the squad sprint start;
-            set a custom start later from the dashboard if needed. Slack links copy as{" "}
-            <code className="rounded bg-slate-100 px-1">&lt;url|title&gt;</code>.
+            set a custom start later from the dashboard if needed.             Slack links copy as{" "}
+            <code className="rounded bg-slate-100 px-1">&lt;url|title&gt;</code>. {BULK_ADD_LINK_NOTE}
           </p>
           {pasteMissingLinks > 0 ? (
             <p className="mt-2 text-sm font-medium text-amber-800">

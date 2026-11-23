@@ -1,3 +1,4 @@
+import { PULL_IMPORT_SOURCES } from "@/lib/planner/jiraTaskFlowCopy";
 import type { Task } from "@/lib/scheduler/types";
 import type { TaskJiraMeta } from "./types";
 import {
@@ -52,14 +53,14 @@ export const formatBulkPullConfirmMessage = (
     parts.push(`Pull ${storyCountLabel(eligibleCount)} from Jira?`);
   } else if (missingEmCount > 0) {
     parts.push(
-      `Add ${storyCountLabel(missingEmCount)} from Jira under this EM that ${missingEmCount === 1 ? "is" : "are"} not on the dashboard?`,
+      `Add ${storyCountLabel(missingEmCount)} from Jira that ${missingEmCount === 1 ? "is" : "are"} not on the dashboard (${PULL_IMPORT_SOURCES})?`,
     );
   } else {
     parts.push(`Pull ${storyCountLabel(0)} from Jira?`);
   }
   if (eligibleCount > 0 && missingEmCount > 0) {
     parts.push(
-      `Also add ${storyCountLabel(missingEmCount)} under this EM that ${missingEmCount === 1 ? "is" : "are"} not on the dashboard.`,
+      `Also add ${storyCountLabel(missingEmCount)} not on the dashboard: ${PULL_IMPORT_SOURCES}.`,
     );
   }
   if (softLeftOut > 0) {
