@@ -28,6 +28,8 @@ export interface AccessCapabilities {
   canViewUserManagement: boolean;
   /** Open People & Jira + Sprint Settings (view). */
   canAccessOpsTabs: boolean;
+  /** Open Delivery. Super admin and engineering managers only. */
+  canAccessDelivery: boolean;
   /** Edit People & Jira + Sprint Settings (super admin only). */
   canEditOpsTabs: boolean;
   canAccessSquad: (squadId: string) => boolean;
@@ -39,6 +41,7 @@ const denyAllCapabilities = (): AccessCapabilities => ({
   canManageUsers: false,
   canViewUserManagement: false,
   canAccessOpsTabs: false,
+  canAccessDelivery: false,
   canEditOpsTabs: false,
   canAccessSquad: () => false,
 });
@@ -61,7 +64,9 @@ export const normalizeUserRole = (role: string | undefined): UserRole | null => 
  *           (except sprint lifecycle: buffer, mark progress, new sprint);
  *           see People / Sprint Settings / User Management with no edit
  * - em: see + edit Dashboard / Timeline / History for own squad (full dashboard controls);
- *       see People / Sprint Settings / User Management with no edit
+ *       see People / Sprint Settings / User Management with no edit;
+ *       open Delivery
+ * Delivery is super admin and engineering managers only.
  *
  * @param access - Session-derived access context (role, squad, membership map)
  * @returns Capability flags used by UI and write gates
@@ -93,6 +98,8 @@ export const getCapabilities = (access: AccessContext): AccessCapabilities => {
   const canManageUsers = globalAdmin;
   const canEditOpsTabs = globalAdmin;
   const canAccessOpsTabs = globalAdmin || role === "em" || role === "editor" || role === "reviewer";
+  const activeSquadRole = active ? map[active] : undefined;
+  const canAccessDelivery = globalAdmin || role === "em" || activeSquadRole === "em";
   const canViewUserManagement = globalAdmin || role === "em" || role === "editor" || role === "reviewer";
 
   const allowedList = access.allowedSquads
@@ -117,6 +124,7 @@ export const getCapabilities = (access: AccessContext): AccessCapabilities => {
     canManageUsers,
     canViewUserManagement,
     canAccessOpsTabs,
+    canAccessDelivery,
     canEditOpsTabs,
     canAccessSquad,
   };

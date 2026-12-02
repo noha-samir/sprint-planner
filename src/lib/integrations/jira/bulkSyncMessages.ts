@@ -1,3 +1,4 @@
+import { PUSH_CREATES_NOTE } from "@/lib/planner/jiraTaskFlowCopy";
 import type { TaskJiraMeta } from "./types";
 import type { BulkSyncLeftOutStory } from "./syncEligibility";
 import {
@@ -61,6 +62,9 @@ export const formatBulkSyncConfirmMessage = (
   );
   const syncLabel = storyCountLabel(eligibleCount);
   const parts: string[] = [`Sync ${syncLabel} to Jira?`];
+  if (eligibleCount > 0) {
+    parts.push(PUSH_CREATES_NOTE);
+  }
 
   if (softLeftOut > 0) {
     parts.push(

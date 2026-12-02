@@ -14,7 +14,7 @@ type OrderInputProps = {
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
 export const PO_ORDER_HOVER_HINT =
-  "PO schedule order (1, 2, 3…): lower numbers are planned first in the sprint. Leave empty to let the scheduler order the story automatically.";
+  "PO schedule order (1, 2, 3…): lower numbers are planned first in the sprint. Leave empty to let the scheduler order the story automatically. Moving a story to Production clears its number and renumbers the rest from 1.";
 
 /**
  * Compact schedule-order control for the select column.

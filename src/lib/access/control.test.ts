@@ -31,6 +31,7 @@ describe("getCapabilities role matrix", () => {
     expect(caps.canManageUsers).toBe(true);
     expect(caps.canViewUserManagement).toBe(true);
     expect(caps.canAccessOpsTabs).toBe(true);
+    expect(caps.canAccessDelivery).toBe(true);
     expect(caps.canEditOpsTabs).toBe(true);
   });
 
@@ -41,6 +42,7 @@ describe("getCapabilities role matrix", () => {
     expect(caps.canManageUsers).toBe(false);
     expect(caps.canViewUserManagement).toBe(true);
     expect(caps.canAccessOpsTabs).toBe(true);
+    expect(caps.canAccessDelivery).toBe(false);
     expect(caps.canEditOpsTabs).toBe(false);
   });
 
@@ -53,6 +55,7 @@ describe("getCapabilities role matrix", () => {
     expect(caps.canManageUsers).toBe(false);
     expect(caps.canViewUserManagement).toBe(true);
     expect(caps.canAccessOpsTabs).toBe(true);
+    expect(caps.canAccessDelivery).toBe(false);
     expect(caps.canEditOpsTabs).toBe(false);
 
     const otherSquad = getCapabilities({
@@ -71,6 +74,7 @@ describe("getCapabilities role matrix", () => {
     expect(caps.canManageUsers).toBe(false);
     expect(caps.canViewUserManagement).toBe(true);
     expect(caps.canAccessOpsTabs).toBe(true);
+    expect(caps.canAccessDelivery).toBe(true);
     expect(caps.canEditOpsTabs).toBe(false);
   });
 
@@ -83,6 +87,7 @@ describe("getCapabilities role matrix", () => {
     expect(caps.canWrite).toBe(false);
     expect(caps.canViewUserManagement).toBe(false);
     expect(caps.canAccessOpsTabs).toBe(false);
+    expect(caps.canAccessDelivery).toBe(false);
     expect(caps.canAccessSquad("ventures")).toBe(false);
   });
 });

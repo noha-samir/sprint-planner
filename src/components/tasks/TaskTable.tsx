@@ -71,6 +71,7 @@ import {
   JIRA_SPRINT_ACTION_HINT,
   PULL_ACTION_HINT,
   PUSH_ACTION_HINT,
+  PUSH_CREATES_NOTE,
   SPRINT_FILTER_ALL_HINT,
   SPRINT_FILTER_NONE_HINT,
   SPRINT_FILTER_OPEN_HINT,
@@ -1247,7 +1248,7 @@ export function TaskTable() {
         return;
       }
       const menuWidth = 352;
-      const menuHeight = 420;
+      const menuHeight = 520;
       const left = Math.min(Math.max(8, rect.left), window.innerWidth - menuWidth - 8);
       const spaceBelow = window.innerHeight - rect.bottom - 8;
       const top =
@@ -3602,6 +3603,7 @@ export function TaskTable() {
                                 </span>
                                 Push to Jira
                               </button>
+                              <p className="menu-flow-note">{PUSH_CREATES_NOTE}</p>
                               <button
                                 type="button"
                                 role="menuitem"

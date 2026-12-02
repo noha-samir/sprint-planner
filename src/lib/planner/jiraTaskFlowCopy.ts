@@ -30,6 +30,10 @@ export const ACTIONS_MENU_NOTE =
 export const PUSH_ACTION_HINT =
   "Send the selected rows that already have a Jira link to those tickets. Does not create a ticket and does not change the sprint. Rows with no link are skipped. Discoped never pushes.";
 
+/** Shown on Push, in the confirm dialog, and in Help. */
+export const PUSH_CREATES_NOTE =
+  "Push creates or updates one Jira subtask for each BE, FE, and Mobile person on the story (Android, and iOS when Needs iOS is on), even when their hours are 0. That person's hours are written on the subtask. The story's Development estimate is those hours added together, and the Testing estimate is the QC hours.";
+
 export const PULL_ACTION_HINT =
   "Refresh the selected rows that have a Jira link, and add missing squad tickets: the open sprint, leftover open work from closed sprints, and tickets with no sprint assigned to the EM.";
 

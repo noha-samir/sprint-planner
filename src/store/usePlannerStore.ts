@@ -25,6 +25,7 @@ import {
   removeTaskIdFromNeedRemark,
   TASK_PATCH_KEYS_IGNORED_FOR_REMARK,
 } from "@/lib/planner/pendingMarkProgress";
+import { markSubtasksDone } from "@/lib/integrations/jira/subtaskDone";
 import { normalizeJiraSyncedFields } from "@/lib/integrations/jira/syncedFields";
 import {
   deserializeScheduleResult,
@@ -847,6 +848,8 @@ export const usePlannerStore = create<PlannerState>()(
         let nextMeta = seedCurScheduleFreeze(plannerMeta, currentResult);
         const patchedStatusById = new Map(patched.map((task) => [task.id, task.status]));
         let updated = patched;
+        let releasedOrder = false;
+        const closeSubtasks = new Set<string>();
         for (const change of changes) {
           if (Object.prototype.hasOwnProperty.call(change.patch, "poPriority") && change.patch.poPriority !== undefined) {
             updated = enforceUniquePoPriorities(updated, change.id, change.patch.poPriority ?? null);
@@ -855,9 +858,16 @@ export const usePlannerStore = create<PlannerState>()(
             !isReleasedTaskStatus(change.previous.status) &&
             isReleasedTaskStatus(patchedStatusById.get(change.id) ?? "");
           if (becameReleased) {
-            updated = compactPrioritiesAfterRelease(updated, change.id);
+            releasedOrder = true;
+            if (!Object.prototype.hasOwnProperty.call(change.patch, "jira")) closeSubtasks.add(change.id);
           }
           nextMeta = applyPlannerMetaForTaskPatch(nextMeta, change.id, change.patch, change.previous);
+        }
+        if (releasedOrder) {
+          updated = compactPrioritiesAfterRelease(updated);
+        }
+        if (closeSubtasks.size > 0) {
+          updated = updated.map((task) => (closeSubtasks.has(task.id) ? markSubtasksDone(task) : task));
         }
         set({
           ...buildWithPlannerMeta(updated, resources, config, nextMeta),
@@ -892,13 +902,38 @@ export const usePlannerStore = create<PlannerState>()(
         if (patchRequiresReschedule(patch)) {
           nextMeta = seedCurScheduleFreeze(plannerMeta, currentResult);
         }
+        let nextTasks = updated;
+        const nextById = new Map(nextTasks.map((task) => [task.id, task]));
+        const releasedOrder = changedIds.some((id) => {
+          const previous = previousById.get(id);
+          const next = nextById.get(id);
+          return Boolean(
+            previous &&
+              next &&
+              !isReleasedTaskStatus(previous.status) &&
+              isReleasedTaskStatus(next.status),
+          );
+        });
+        if (releasedOrder) {
+          nextTasks = compactPrioritiesAfterRelease(nextTasks);
+          const closeSubtasks = new Set(
+            changedIds.filter((id) => {
+              const previous = previousById.get(id);
+              const next = nextById.get(id);
+              return Boolean(
+                previous && next && !isReleasedTaskStatus(previous.status) && isReleasedTaskStatus(next.status),
+              );
+            }),
+          );
+          nextTasks = nextTasks.map((task) => (closeSubtasks.has(task.id) ? markSubtasksDone(task) : task));
+        }
         for (const id of changedIds) {
           nextMeta = applyPlannerMetaForTaskPatch(nextMeta, id, patch, previousById.get(id));
         }
 
         if (!patchRequiresReschedule(patch)) {
           set({
-            tasks: updated,
+            tasks: nextTasks,
             plannerMeta: nextMeta,
             ...touchMutation(),
           });
@@ -906,7 +941,7 @@ export const usePlannerStore = create<PlannerState>()(
         }
 
         set({
-          ...buildWithPlannerMeta(updated, resources, config, nextMeta),
+          ...buildWithPlannerMeta(nextTasks, resources, config, nextMeta),
           ...touchMutation(),
         });
       },

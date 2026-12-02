@@ -6,6 +6,7 @@ import {
   JIRA_SPRINT_ACTION_HINT,
   PULL_ACTION_HINT,
   PUSH_ACTION_HINT,
+  PUSH_CREATES_NOTE,
   SPRINT_FILTER_ALL_HINT,
   SPRINT_FILTER_NONE_HINT,
   SPRINT_FILTER_OPEN_HINT,
@@ -103,6 +104,7 @@ export function HelpDocs() {
             { name: "Dashboard", desc: "Stories, hours, assignees, status, dates, Jira sync" },
             { name: "Timeline", desc: "Phase view of the schedule" },
             { name: "History", desc: "Archived sprint snapshots" },
+            { name: "Delivery", desc: "Jira delivery history for the active squad (super admin and engineering managers)" },
             { name: "People & Jira", desc: "Roster + Jira fields (edit: super admin)" },
             { name: "Sprint Settings", desc: "Window, hours, holidays, appearance (calendar edit: super admin)" },
             { name: "User Management", desc: "Squads, EM/PM emails & roles (edit: super admin; others see only their squad)" },
@@ -153,7 +155,9 @@ export function HelpDocs() {
             <strong>Bulk insertion.</strong> {BULK_INSERT_HINT}
           </li>
           <li>
-            <strong>Push to Jira.</strong> {PUSH_ACTION_HINT}
+            <strong>Push to Jira.</strong> {PUSH_ACTION_HINT} {PUSH_CREATES_NOTE} A Technical Task does not
+            get those subtasks; its Development estimate stays on the story. An existing subtask for the same
+            person is updated instead of creating another one.
           </li>
           <li>
             <strong>Pull from Jira.</strong> {PULL_ACTION_HINT} Closed-sprint leftovers are not Done,
@@ -188,6 +192,43 @@ export function HelpDocs() {
           </li>
           <li>UAT, Ready for Production, and Production stories are excluded from Taken and hidden in the people modal.</li>
           <li>Timeline replan still drives the Gantt; wizard overrides drive people Taken.</li>
+        </ul>
+      </section>
+
+      <section className="space-y-3">
+        <h2 className="text-lg font-bold text-slate-900">Delivery</h2>
+        <p className="text-sm text-slate-700">
+          Delivery reads Jira for the squad selected in the sidebar. Super admins and engineering managers
+          open this tab. It does not use the planner board or History
+          snapshots. History still keeps the last six sprint boards from Start New Sprint.
+        </p>
+        <ul className="list-disc space-y-2 pl-5 text-sm text-slate-700">
+          <li>
+            A ticket is listed when the squad worked it or released it inside the dates. One of
+            those is enough. Created inside the dates is not enough on its own. An epic is not its own row. Its
+            stories, bugs, tasks, and technical tasks are the rows, and the epic name stays under the title. Worked,
+            Completed, Released, and In progress are separate flags, so one ticket can count in more than one and still
+            counts once in Total. Done is completed. A Bug, Production Bug, Task, Technical Task, or Spike ends at Done, so that day is its release. A subtask is not
+            listed when its parent is in this squad. When the parent is another squad, our subtask stays and its
+            release date is the parent's. Production, Released, and Closed count as on production. A Bug, Production Bug, Task, Technical Task, or Spike also counts Done. Click a summary card to show that list. Click <strong>Get report</strong>.
+            The page stays locked until the list and flags are ready, with elapsed time and an estimate of the time
+            left. A custom range can be at most 1 year. Hover a number to see what it counts. Product backlog that
+            never entered a sprint is left out. Automation and test-only issue types are left out.
+          </li>
+          <li>
+            Worked means a status change, logged time, or a sprint inside the dates. A move to Production or Closed by itself
+            is not work. Completed means a move to Done or Completed inside the dates. Released means a move to
+            Production, Released, or Closed inside the dates. A Bug, Production Bug, Task, Technical Task, or Spike that is still Done uses its Done
+            day as the release date. A subtask kept because its parent is another squad uses that parent's release
+            day. Waiting for release means Done, Ready for Production, or STAGING at the end of the dates, except a
+            Done Bug, Production Bug, Task, Technical Task, or Spike.
+          </li>
+          <li>
+            The hours column is the Development and Testing estimate fields. Dev is the development estimate. Test is
+            the testing estimate. Total is those two added. An empty field is -, not zero. Each story keeps its own
+            hours. Logged worklogs are kept and are not shown.
+          </li>
+          <li>Durations are calendar days. Export Excel is optional and downloads only when you click it.</li>
         </ul>
       </section>
 

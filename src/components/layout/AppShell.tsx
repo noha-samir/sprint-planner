@@ -16,6 +16,7 @@ const tabs = [
   { href: "/", label: "Dashboard", icon: "📊" },
   { href: "/timeline", label: "Timeline", icon: "🕒" },
   { href: "/history", label: "History", icon: "🗂️" },
+  { href: "/delivery", label: "Delivery", icon: "📦" },
   { href: "/resources", label: "People & Jira", icon: "👥" },
   { href: "/config", label: "Sprint Settings", icon: "⚙️" },
   { href: "/docs", label: "Help", icon: "📖" },
@@ -90,21 +91,22 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     [session, activeSquadId],
   );
   const canManageUsers = capabilities?.canManageUsers ?? false;
-  const canWrite = capabilities?.canWrite ?? false;
   const canAccessOpsTabs = capabilities?.canAccessOpsTabs ?? false;
+  const canAccessDelivery = capabilities?.canAccessDelivery ?? false;
   const canViewUserManagement = capabilities?.canViewUserManagement ?? false;
   const navTabs = useMemo(
     () => [
       ...tabs.filter((tab) => {
         if (tab.href === "/docs") return true;
         if (tab.href === "/config" || tab.href === "/resources") return canAccessOpsTabs;
+        if (tab.href === "/delivery") return canAccessDelivery;
         return true;
       }),
       ...(canViewUserManagement
         ? [{ href: "/user-management", label: "User Management", icon: "🔐" }]
         : []),
     ],
-    [canViewUserManagement, canAccessOpsTabs],
+    [canViewUserManagement, canAccessOpsTabs, canAccessDelivery],
   );
   const initial = email.trim().charAt(0).toUpperCase() || "?";
 
@@ -146,7 +148,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  const showSquadSwitcher = role !== "editor" && (canManageUsers || squadIds.length > 1);
   const activeSquadLabel =
     (activeSquadId && squadNamesById[activeSquadId]) ||
     (session?.user?.squadId && squadNamesById[session.user.squadId]) ||
@@ -160,46 +161,41 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className={`app-shell theme-${theme}`}>
-      <aside className="app-sidebar flex min-h-0 flex-col">
-        <div className="mb-4 shrink-0">
-          <h1 className="sidebar-title text-lg font-bold">Sprint Planner</h1>
-          <p className="sidebar-subtitle mt-1 text-[13px]">Parallel FE/BE/QC scheduling</p>
-        </div>
+      <aside className="app-sidebar flex h-full min-h-0 flex-col">
         <div className="mb-2 shrink-0">
+          <h1 className="sidebar-title text-base font-bold leading-tight">Sprint Planner</h1>
+          <p className="sidebar-subtitle mt-0.5 text-[12px] leading-tight">Parallel FE/BE/QC scheduling</p>
+        </div>
+        <div className="mb-1 shrink-0">
           <PlannerSaveStatusChip />
         </div>
-        <nav className="min-h-0 flex-1 space-y-1.5 overflow-y-auto overflow-x-hidden pb-2 pr-0.5">
+        <nav className="shrink-0 space-y-0.5 overflow-visible pb-1">
           {[...navTabs].map((tab) => {
             const active = pathname === tab.href;
             return (
               <Link
                 key={tab.href}
                 href={tab.href}
-                className={`block min-w-0 rounded-xl px-3 py-2 text-sm font-medium transition ${
+                className={`block min-w-0 rounded-lg px-2.5 py-1 text-[13px] font-medium leading-tight transition ${
                   active ? "sidebar-link-active shadow-sm" : "sidebar-link"
                 }`}
               >
-                <span className="mr-2">{tab.icon}</span>
+                <span className="mr-1.5">{tab.icon}</span>
                 {tab.label}
               </Link>
             );
           })}
-          {showSquadSwitcher ? (
-            <div className="mt-3 rounded-xl border border-white/20 bg-white/10 p-2.5">
-              <div className="mb-2 flex items-center justify-between gap-2">
-                <label className="block text-[11px] font-semibold uppercase tracking-wide text-slate-200">
-                  Active Squad
-                </label>
-                <span className="rounded-full border border-white/25 bg-white/10 px-2 py-0.5 text-[10px] font-semibold text-slate-100">
-                  {squadIds.length} squads
-                </span>
-              </div>
+          {canManageUsers ? (
+            <div className="mt-2 rounded-lg border border-white/20 bg-white/10 p-2">
+              <label className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-slate-200">
+                Squad
+              </label>
               <div className="squad-select-shell">
                 <select
                   className="squad-select squad-select-dark w-full text-xs"
                   value={activeSquadId ?? squadIds[0] ?? ""}
                   onChange={(event) => setActiveSquadId(event.target.value || null)}
-                  title="Switch between squad dashboards"
+                  title="Super admin: choose the squad"
                 >
                   {squadIds.map((id) => (
                     <option key={id} value={id}>
@@ -209,20 +205,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 </select>
               </div>
             </div>
-          ) : squadIds.length === 1 ? (
-            <div className="mt-3 rounded-xl border border-white/15 bg-white/5 px-2.5 py-2 text-center text-[11px] font-medium text-slate-200">
-              <span className="text-[10px] font-bold uppercase tracking-wide text-slate-300">Squad</span>
-              <p className="mt-1 text-xs text-white">
-                {getSquadIcon(squadIds[0] ?? "", squadIds)} {squadNamesById[squadIds[0] ?? ""] ?? squadIds[0]}
-              </p>
+          ) : (
+            <div className="mt-2 rounded-lg border border-white/15 bg-white/5 px-2 py-1.5 text-center text-[11px] font-medium text-slate-200">
+              <span className="text-[10px] font-bold uppercase tracking-wide text-slate-300">Your squad</span>
+              <p className="mt-0.5 text-xs text-white">{activeSquadLabel}</p>
             </div>
-          ) : null}
+          )}
         </nav>
+        <div className="mt-auto flex w-full shrink-0 flex-col gap-1 pt-2">
         <AppearanceToggle />
-        <div className="sidebar-user-panel mt-2 shrink-0">
-          <div className="flex w-full min-w-0 flex-col items-center gap-2.5 text-center">
+        <div className="sidebar-user-panel shrink-0">
+          <div className="flex w-full min-w-0 flex-col items-center gap-1 text-center">
             <div
-              className="sidebar-avatar flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-sm font-bold text-white shadow-md ring-2 ring-white/25"
+              className="sidebar-avatar flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-xs font-bold text-white shadow-md ring-2 ring-white/25"
               aria-hidden
             >
               {initial}
@@ -260,6 +255,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           >
             Sign out
           </button>
+        </div>
         </div>
       </aside>
       <div className="app-main">

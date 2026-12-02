@@ -77,13 +77,27 @@ describe("store task helpers", () => {
     expect(active.map((item) => item.id)).toEqual(["a", "c"]);
   });
 
+  it("clears every Production order and renumbers the stories that still have one", () => {
+    const tasks = [
+      { ...makeTask("done", 1), status: "Production" as const },
+      { ...makeTask("ready", 2), status: "Ready for Production" as const },
+      makeTask("active", 4),
+      makeTask("empty", null),
+    ];
+    const updated = compactPrioritiesAfterRelease(tasks);
+    expect(updated.find((item) => item.id === "done")?.poPriority).toBeNull();
+    expect(updated.find((item) => item.id === "ready")?.poPriority).toBe(1);
+    expect(updated.find((item) => item.id === "active")?.poPriority).toBe(2);
+    expect(updated.find((item) => item.id === "empty")?.poPriority).toBeNull();
+  });
+
   it("clears released story PO priority and compacts remaining priorities", () => {
     const tasks = [
       makeTask("a", 1),
       { ...makeTask("b", 2), status: "Released" as const },
       makeTask("c", 3),
     ];
-    const updated = compactPrioritiesAfterRelease(tasks, "b");
+    const updated = compactPrioritiesAfterRelease(tasks);
     expect(updated.find((item) => item.id === "b")?.poPriority).toBeNull();
     expect(updated.find((item) => item.id === "a")?.poPriority).toBe(1);
     expect(updated.find((item) => item.id === "c")?.poPriority).toBe(2);

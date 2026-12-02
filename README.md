@@ -135,6 +135,7 @@ Editors have no squad switcher; they stay on their assigned squad.
 | Dashboard | `/` | Stories, hours, assignees, status, dates, Jira sync |
 | Timeline | `/timeline` | Phase Gantt-style view |
 | History | `/history` | Archived sprint snapshots |
+| Delivery | `/delivery` | Jira delivery history for the active squad (worklogs, release status, optional Excel) |
 | People & Jira | `/resources` | Roster + Jira connection fields |
 | Sprint Settings | `/config` | Sprint window, holidays, hours |
 | User Management | `/user-management` | Squads & users (squad-scoped for non-admins) |
@@ -144,7 +145,7 @@ Editors have no squad switcher; they stay on their assigned squad.
 ### Jira pull & push
 
 - **Pull** lists every `[FE]` / `[BE]` / `[Android]` / `[IOS]` child under the parent (`POST /search/jql`). Multiple people on one role keep all assignees; hours are **summed**. A failed child fetch is a warning, not a failed story.
-- **Push** writes **one Jira subtask per assignee** and splits hours across them.
+- **Push** writes **one Jira subtask per BE, FE, and Mobile assignee** (Android, and iOS when Needs iOS is on), including 0 hours, and splits hours across people on the same role. The parent **Development estimate** is those hours added together. The **Testing estimate** is the QC hours.
 - **Pull from Jira** (no row select required) also imports this squad's tickets that are not on the board (`POST /api/integrations/jira/tasks/discover-em`): every ticket in the **current open sprint**, leftover **open** work from closed sprints (not Done, Production, or In Design), and tickets with **no sprint** whose Jira assignee is the squad EM. Uses Squad field + option under **People & Jira → Jira fields**. The no-sprint match uses the User Management EM email. New rows get tag **`Jira sync`**. A row you add yourself syncs only after you paste its Jira link.
 - The pull/push result banner stays short and **scrolls inside** so the task table stays reachable.
 

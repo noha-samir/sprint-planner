@@ -12,6 +12,7 @@ export const hoverHintDelayMs = (inMenu: boolean): number =>
   inMenu ? HOVER_HINT_MENU_DELAY_MS : HOVER_HINT_DELAY_MS;
 
 const HINT_ATTR = "data-hover-hint";
+const STASHED_TITLE = "data-stashed-title";
 
 /** Dropdown containers whose item hints open beside the list instead of covering it. */
 export const HOVER_HINT_MENU_SELECTOR = '[role="menu"], [role="listbox"], .toolbar-dropdown-shell';
@@ -80,16 +81,22 @@ export const readHoverHintTarget = (
 };
 
 export const stashNativeTitle = (element: HTMLElement, text: string): void => {
+  const title = element.getAttribute("title");
+  if (title != null) {
+    element.setAttribute(STASHED_TITLE, title);
+    element.removeAttribute("title");
+  }
   if (!element.getAttribute(HINT_ATTR)) {
     element.setAttribute(HINT_ATTR, text);
   }
-  element.removeAttribute("title");
 };
 
 export const restoreNativeTitle = (element: HTMLElement): void => {
-  const text = element.getAttribute(HINT_ATTR);
-  if (text) {
-    element.setAttribute("title", text);
+  const stashed = element.getAttribute(STASHED_TITLE);
+  if (stashed == null) return;
+  element.setAttribute("title", stashed);
+  element.removeAttribute(STASHED_TITLE);
+  if (element.getAttribute(HINT_ATTR) === stashed) {
+    element.removeAttribute(HINT_ATTR);
   }
-  element.removeAttribute(HINT_ATTR);
 };

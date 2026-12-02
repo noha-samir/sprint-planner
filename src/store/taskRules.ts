@@ -1,5 +1,5 @@
 import type { Task } from "../lib/scheduler/types";
-import { DEFAULT_TASK_STATUS } from "../lib/scheduler/taskStatus";
+import { DEFAULT_TASK_STATUS, isReleasedTaskStatus } from "../lib/scheduler/taskStatus";
 import { clearRemainingHourOverrides, type TaskRemainingOverrides } from "../lib/scheduler/utilizationEffort";
 
 const normalizePriority = (value: number | null | undefined) =>
@@ -75,10 +75,16 @@ export const buildCarryOverTasks = (tasks: Task[], carryRemainingByTaskId?: Carr
     };
   });
 
-export const compactPrioritiesAfterRelease = (tasks: Task[], releasedTaskId: string): Task[] => {
+/**
+ * Clear schedule order on every Production story and renumber the stories that still have an order.
+ * Numbers start again at 1 with no gaps. A story that had no order stays empty.
+ * @param tasks - Board rows. Status is already the new value.
+ * @returns A new array.
+ */
+export const compactPrioritiesAfterRelease = (tasks: Task[]): Task[] => {
   const indexById = new Map(tasks.map((task, index) => [task.id, index]));
   const prioritized = tasks
-    .filter((task) => task.id !== releasedTaskId && task.poPriority !== null)
+    .filter((task) => task.poPriority !== null && !isReleasedTaskStatus(task.status))
     .sort((a, b) => {
       const delta = (a.poPriority ?? Number.MAX_SAFE_INTEGER) - (b.poPriority ?? Number.MAX_SAFE_INTEGER);
       if (delta !== 0) return delta;
@@ -86,12 +92,12 @@ export const compactPrioritiesAfterRelease = (tasks: Task[], releasedTaskId: str
     });
   const nextById = new Map(prioritized.map((task, index) => [task.id, index + 1]));
   return tasks.map((task) => {
-    if (task.id === releasedTaskId) {
-      return { ...task, poPriority: null };
+    if (isReleasedTaskStatus(task.status)) {
+      return task.poPriority == null ? task : { ...task, poPriority: null };
     }
     const next = nextById.get(task.id);
     if (next !== undefined) {
-      return { ...task, poPriority: next };
+      return task.poPriority === next ? task : { ...task, poPriority: next };
     }
     return task.poPriority !== null ? { ...task, poPriority: null } : task;
   });

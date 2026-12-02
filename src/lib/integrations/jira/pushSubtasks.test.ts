@@ -233,6 +233,41 @@ describe("bulkSyncTasksToJira", () => {
     expect(vi.mocked(pushPlannerStatusToJira).mock.calls[0]?.[2]).toBe("Ready for Development");
   });
 
+  it("moves open subtasks to Done when the story is pushed as Production", async () => {
+    const config = defaultSquadJiraConfig();
+    const { listParentSubtasks } = await import("./discoverSubtasks");
+    const { pushPlannerStatusToJira } = await import("./syncIssueStatus");
+    vi.mocked(listParentSubtasks).mockResolvedValueOnce([
+      { key: "BR-FE", summary: "[FE] Pricing Engine", status: "In Progress" },
+      { key: "BR-QA", summary: "QA checklist", status: "Done" },
+      { key: "BR-X", summary: "Dropped", status: "Cancelled" },
+    ]);
+    vi.mocked(pushPlannerStatusToJira).mockClear();
+    vi.mocked(pushPlannerStatusToJira)
+      .mockResolvedValueOnce({ changed: true, fromStatus: "In Progress", toStatus: "Production" })
+      .mockResolvedValueOnce({ changed: true, fromStatus: "In Progress", toStatus: "Done" });
+    const task = baseTask({ status: "Production", feDevs: [], feHours: 0 });
+    task.jira = {
+      parentIssueKey: "BR-1",
+      lastPushedAt: null,
+      subtasks: [
+        { key: "BR-FE", role: "fe", assigneeName: "Karim", hours: 4, status: "In Progress" },
+        { key: "BR-QA", role: "be", assigneeName: "Mona", hours: 1, status: "Done" },
+        { key: "BR-X", role: "fe", assigneeName: "Ali", hours: 1, status: "Cancelled" },
+      ],
+    };
+
+    const result = await syncTaskToJira(task, config);
+
+    const targets = vi.mocked(pushPlannerStatusToJira).mock.calls.map((call) => [call[1], call[2]]);
+    expect(targets).toEqual([
+      ["BR-1", "Production"],
+      ["BR-FE", "Done"],
+    ]);
+    expect(result.jira.subtasks.find((row) => row.key === "BR-FE")?.status).toBe("Done");
+    expect(result.jira.subtasks.find((row) => row.key === "BR-X")?.status).toBe("Cancelled");
+  });
+
   it("still moves an unedited status forward from the subtasks", async () => {
     const config = defaultSquadJiraConfig();
     config.assigneeMap = { Karim: "acc-1" };
@@ -302,6 +337,8 @@ describe("bulkSyncTasksToJira", () => {
 
   it("formatBulkSyncConfirmMessage explains left-out stories", () => {
     expect(formatBulkSyncConfirmMessage(14, 15)).toContain("14 stories");
+    expect(formatBulkSyncConfirmMessage(14, 15)).toContain("Development estimate");
+    expect(formatBulkSyncConfirmMessage(14, 15)).toContain("Testing estimate");
     expect(formatBulkSyncConfirmMessage(14, 15)).toContain("1 story skipped");
     expect(formatBulkSyncConfirmMessage(14, 15)).toContain("not an error");
   });

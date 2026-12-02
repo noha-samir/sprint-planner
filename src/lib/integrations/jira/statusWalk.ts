@@ -3,8 +3,9 @@ import { isTodoTaskStatus } from "@/lib/scheduler/taskStatus";
 /**
  * Forward workflow through release:
  * (Ready for Development / Backlog / …) → To Do → In Progress → Ready for Review →
- * Ready for Testing → Testing → Pending Bug Fixes → STAGING → UAT → Ready for Production → Production.
- * Done, Blocked, and Cancelled are not steps on this path.
+ * Ready for Testing → Testing → Pending Bug Fixes → STAGING → UAT → Ready for Production → Production → Done.
+ * A parent push stops at Production. Done is the step after that, used when a subtask is closed.
+ * Blocked and Cancelled are not steps on this path.
  */
 const FORWARD_STEP_RANK: Record<string, number> = {
   "to do": 0,
@@ -20,6 +21,7 @@ const FORWARD_STEP_RANK: Record<string, number> = {
   uat: 9,
   "ready for production": 10,
   production: 11,
+  done: 12,
 };
 
 const PRE_DEVELOPMENT_RANK = -1;
@@ -29,7 +31,7 @@ const PRE_DEVELOPMENT_RANK = -1;
  * Pre-development statuses (Ready for Development, Backlog, design / discovery) sit one step before To Do,
  * since Jira usually only allows them to move to To Do first.
  * @param status - Planner or Jira status name.
- * @returns Rank, or null when the status is not part of the stepped workflow (Blocked, Done, Cancelled).
+ * @returns Rank, or null when the status is not part of the stepped workflow (Blocked, Cancelled).
  */
 export const jiraStatusForwardRank = (status: string): number | null => {
   const value = status.trim().toLowerCase();

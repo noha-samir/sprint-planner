@@ -72,4 +72,24 @@ describe("stashNativeTitle", () => {
     expect(element.getAttribute("title")).toBe("Pull from Jira");
     expect(element.getAttribute("data-hover-hint")).toBeNull();
   });
+
+  it("leaves an authored hint in place and does not copy it onto the browser title", () => {
+    const element = {
+      attrs: { "data-hover-hint": "Shipped inside the dates." } as Record<string, string>,
+      getAttribute(name: string) {
+        return (this as any).attrs[name] ?? null;
+      },
+      setAttribute(name: string, value: string) {
+        (this as any).attrs[name] = value;
+      },
+      removeAttribute(name: string) {
+        delete (this as any).attrs[name];
+      },
+    } as unknown as HTMLElement;
+
+    stashNativeTitle(element, "Shipped inside the dates.");
+    restoreNativeTitle(element);
+    expect(element.getAttribute("title")).toBeNull();
+    expect(element.getAttribute("data-hover-hint")).toBe("Shipped inside the dates.");
+  });
 });

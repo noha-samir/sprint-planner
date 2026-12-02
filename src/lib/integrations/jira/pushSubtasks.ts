@@ -16,7 +16,10 @@ import { isJiraStoryLink, parseJiraIssueKey, projectKeyFromIssueKey } from "./is
 import { taskHasJiraDevWork } from "./syncEligibility";
 import { buildJiraSyncedFields, listJiraPendingChanges } from "./syncedFields";
 import { buildParentJiraFieldPayload } from "./parentFields";
+import { SUBTASK_DONE_STATUS, subtaskStatusLeftAlone } from "./subtaskDone";
 import { pushPlannerStatusToJira } from "./syncIssueStatus";
+import { isSameJiraStatus } from "./statusMap";
+import { isDiscopedTaskStatus, isReleasedTaskStatus } from "@/lib/scheduler/taskStatus";
 import { resolveParentStatusFromChildren } from "./parentStatusFromChildren";
 import {
   buildParentIssuePlan,
@@ -27,8 +30,8 @@ import {
   unmappedAssigneeNamesForSync,
 } from "./subtaskPlan";
 import { warningsForUnmappedPlannerNames } from "./userSearch";
+import type { JiraApiCredentials } from "./credentials";
 import type { SquadJiraConfig, TaskJiraMeta } from "./types";
-import { isDiscopedTaskStatus } from "@/lib/scheduler/taskStatus";
 import {
   JIRA_BULK_SKIP_REASON,
   type BulkSyncTaskResult,
@@ -60,10 +63,48 @@ export type PushSubtasksResult = SyncTaskToJiraResult;
 export { isTaskEligibleForJiraSync } from "./syncEligibility";
 
 /**
+ * Move each open subtask to Done. Cancelled, Discoped, Closed, and Done stay as they are.
+ * @returns Keys Jira confirmed as Done.
+ */
+const closeSubtasksAsDone = async (
+  credentials: JiraApiCredentials,
+  keys: string[],
+  statusByKey: Map<string, string | undefined>,
+  warnings: string[],
+): Promise<Set<string>> => {
+  const done = new Set<string>();
+  const seen = new Set<string>();
+  for (const key of keys) {
+    const issueKey = key.trim();
+    if (!issueKey || seen.has(issueKey)) continue;
+    seen.add(issueKey);
+    if (subtaskStatusLeftAlone(statusByKey.get(issueKey))) continue;
+    try {
+      const result = await pushPlannerStatusToJira(credentials, issueKey, SUBTASK_DONE_STATUS);
+      if (result.warning) {
+        warnings.push(`Subtask ${issueKey}: ${result.warning}`);
+        continue;
+      }
+      if (
+        isSameJiraStatus(result.toStatus ?? "", SUBTASK_DONE_STATUS) ||
+        isSameJiraStatus(result.fromStatus, SUBTASK_DONE_STATUS)
+      ) {
+        done.add(issueKey);
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Failed to move subtask to Done";
+      warnings.push(`Subtask ${issueKey}: ${message}`);
+    }
+  }
+  return done;
+};
+
+/**
  * Sync FE/BE/Android/IOS subtasks (create, or update when assignee / hours / summary changed),
  * then update parent story custom fields and status.
  * Stories without dev work are parent-only: subtasks are not touched and a 0 Development estimate is not written
  * (Testing estimate, QC Engineer, PM, branch and status still push — including 0 Testing hours).
+ * When the story is pushed as Production, every open subtask is moved to Done.
  * Subtasks further along move the pushed status forward only when the planner status was not edited since the last sync.
  * @param task - Planner story to push.
  * @param squadConfig - Squad Jira config.
@@ -245,7 +286,7 @@ export const syncTaskToJira = async (
   }
 
   // Parent-only push leaves Jira subtasks alone, so keep the ones we already know (with fresh statuses).
-  const resultSubtasks = parentOnly
+  let resultSubtasks = parentOnly
     ? jiraMeta.subtasks
         .filter((row) => knownChildKeys.has(row.key))
         .map((row) => {
@@ -253,6 +294,22 @@ export const syncTaskToJira = async (
           return status ? { ...row, status } : row;
         })
     : subtasks;
+
+  if (isReleasedTaskStatus(statusToPush)) {
+    const statusByKey = new Map(childStatusByKey);
+    for (const [key, status] of createdStatusByKey) statusByKey.set(key, status);
+    const doneKeys = await closeSubtasksAsDone(
+      credentials,
+      [...children.map((child) => child.key), ...resultSubtasks.map((row) => row.key)],
+      statusByKey,
+      warnings,
+    );
+    if (doneKeys.size > 0) {
+      resultSubtasks = resultSubtasks.map((row) =>
+        doneKeys.has(row.key) ? { ...row, status: SUBTASK_DONE_STATUS } : row,
+      );
+    }
+  }
 
   // A failed Jira call keeps the previous baseline so the story still shows "Needs push";
   // planner-side assignee errors (syncErrors seeded with them) repeat on every push and do not count.
