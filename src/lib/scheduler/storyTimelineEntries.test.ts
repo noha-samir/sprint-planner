@@ -44,7 +44,7 @@ describe("buildStoryTimelineEntries", () => {
       scheduledTask({
         beBlocks: [
           {
-            resourceName: "Abbas",
+            resourceName: "Morgan",
             start: new Date("2026-06-02T09:00:00.000Z"),
             end: new Date("2026-06-02T17:00:00.000Z"),
             hours: 8,
@@ -58,7 +58,7 @@ describe("buildStoryTimelineEntries", () => {
           iosEnd: null,
         feBlocks: [
           {
-            resourceName: "Karim",
+            resourceName: "Jordan",
             start: new Date("2026-06-01T09:00:00.000Z"),
             end: new Date("2026-06-01T17:00:00.000Z"),
             hours: 8,
@@ -112,7 +112,7 @@ describe("buildStoryTimelineEntries", () => {
               hours: 8,
             },
             {
-              resourceName: "Hala",
+              resourceName: "Taylor",
               start: new Date("2026-06-03T08:00:00.000Z"),
               end: new Date("2026-06-03T16:00:00.000Z"),
               hours: 8,

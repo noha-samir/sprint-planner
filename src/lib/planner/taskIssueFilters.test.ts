@@ -21,13 +21,13 @@ describe("taskIssueFilters", () => {
     expect(
       isParentlessPlannerTask({
         issueType: "Bug",
-        storyLink: "https://bostateam.atlassian.net/browse/BR-73433",
+        storyLink: "https://example.atlassian.net/browse/PROJ-73433",
       }),
     ).toBe(true);
     expect(
       isParentlessPlannerTask({
         issueType: "Story",
-        storyLink: "https://bostateam.atlassian.net/browse/BR-100",
+        storyLink: "https://example.atlassian.net/browse/PROJ-100",
       }),
     ).toBe(false);
   });

@@ -5,8 +5,9 @@ import {
   transitionJiraIssue,
   type JiraIssueTransition,
 } from "./client";
+import { isProductTeamStatus } from "./deliveryReport";
 import { isSameJiraStatus, pickTransitionForTargetStatus } from "./statusMap";
-import { jiraStatusForwardRank } from "./statusWalk";
+import { isPreDevelopmentJiraStatus, jiraStatusForwardRank } from "./statusWalk";
 
 export type SyncIssueStatusResult = {
   changed: boolean;
@@ -19,6 +20,35 @@ export type SyncIssueStatusResult = {
 const MAX_FORWARD_STEPS = 16;
 
 const statusKey = (status: string): string => status.trim().toLowerCase();
+
+const READY_FOR_DEVELOPMENT = "ready for development";
+
+/**
+ * First step out of a product status toward To Do or later: Ready for Development when Jira offers it.
+ * A direct jump to To Do is what Jira rejects, so this step comes before that transition.
+ * @param transitions - Transitions Jira offers from the current status.
+ * @param currentStatus - Status the issue is in now.
+ * @param targetStatus - Status the planner is sending.
+ * @param visited - Statuses already applied in this push.
+ * @returns The Ready for Development transition, or null when this step does not apply.
+ */
+const pickProductDevelopmentExit = (
+  transitions: JiraIssueTransition[],
+  currentStatus: string,
+  targetStatus: string,
+  visited: Set<string>,
+): JiraIssueTransition | null => {
+  if (!isProductTeamStatus(currentStatus) || isPreDevelopmentJiraStatus(targetStatus)) return null;
+  if (jiraStatusForwardRank(targetStatus) == null) return null;
+  if (visited.has(READY_FOR_DEVELOPMENT)) return null;
+  return (
+    transitions.find(
+      (transition) =>
+        statusKey(transition.toStatusName) === READY_FOR_DEVELOPMENT &&
+        !visited.has(statusKey(transition.toStatusName)),
+    ) ?? null
+  );
+};
 
 /**
  * Next forward transition toward the target when Jira has no direct one: the next status on the
@@ -71,6 +101,8 @@ const pickReleaseDetourTransition = (
  * Push planner status to Jira by transitioning the parent issue to that status name.
  * When the workflow has no direct transition, steps forward one status at a time
  * through Ready for Testing, then STAGING → UAT → Ready for Production → Production.
+ * A product status moving to To Do steps through Ready for Development, then To Do.
+ * A transition Jira rejects is skipped. The story stays on the furthest status that was accepted.
  * @returns `warning` when the target could not be reached (possibly after some forward steps).
  */
 export const pushPlannerStatusToJira = async (
@@ -96,14 +128,25 @@ export const pushPlannerStatusToJira = async (
   let currentStatus = fromStatus;
   let transitions = await listJiraIssueTransitions(credentials, issueKey);
   const visited = new Set([statusKey(fromStatus)]);
+  const rejected = new Set<string>();
+  let lastRefusal = "";
   for (let step = 0; step < MAX_FORWARD_STEPS; step += 1) {
-    const direct = pickTransitionForTargetStatus(transitions, target);
+    const open = transitions.filter((transition) => !rejected.has(statusKey(transition.toStatusName)));
+    const developmentExit = pickProductDevelopmentExit(open, currentStatus, target, visited);
+    const direct = developmentExit ? null : pickTransitionForTargetStatus(open, target);
     const next =
+      developmentExit ??
       direct ??
-      pickForwardStepTransition(transitions, currentStatus, target, visited) ??
-      pickReleaseDetourTransition(transitions, currentStatus, target, visited);
+      pickForwardStepTransition(open, currentStatus, target, visited) ??
+      pickReleaseDetourTransition(open, currentStatus, target, visited);
     if (!next) break;
-    await transitionJiraIssue(credentials, issueKey, next.id);
+    try {
+      await transitionJiraIssue(credentials, issueKey, next.id);
+    } catch (error) {
+      rejected.add(statusKey(next.toStatusName));
+      lastRefusal = error instanceof Error ? error.message : "Jira refused the transition";
+      continue;
+    }
     currentStatus = next.toStatusName;
     visited.add(statusKey(currentStatus));
     if (direct || isSameJiraStatus(currentStatus, target)) {
@@ -113,12 +156,13 @@ export const pushPlannerStatusToJira = async (
   }
 
   const available = transitions.map((item) => item.toStatusName).join(", ") || "none";
+  const refusal = lastRefusal ? ` ${lastRefusal}` : "";
   if (currentStatus === fromStatus) {
     return {
       changed: false,
       fromStatus,
       toStatus: null,
-      warning: `Could not move ${issueKey} from "${fromStatus}" to "${target}". Available from here: ${available}`,
+      warning: `Could not move ${issueKey} from "${fromStatus}" to "${target}". Available from here: ${available}${refusal}`,
     };
   }
   return {

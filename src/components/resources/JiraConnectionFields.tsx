@@ -53,9 +53,13 @@ export function JiraConnectionFields({ squadHeaders }: Props) {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const [excludedTypesText, setExcludedTypesText] = useState("");
 
   const load = useCallback(async () => {
     setLoading(true);
+    setConfig(defaultSquadJiraConfig());
+    setStatus(null);
+    setMessage(null);
     try {
       const [statusRes, configRes] = await Promise.all([
         fetch("/api/integrations/jira/status", { cache: "no-store", headers: squadHeaders }),
@@ -65,7 +69,10 @@ export function JiraConnectionFields({ squadHeaders }: Props) {
         setStatus((await statusRes.json()) as JiraStatus);
       }
       if (configRes.ok) {
-        setConfig((await configRes.json()) as SquadJiraConfig);
+        const next = (await configRes.json()) as SquadJiraConfig;
+        const excluded = next.excludedDeliveryIssueTypes ?? [];
+        setConfig({ ...next, excludedDeliveryIssueTypes: excluded });
+        setExcludedTypesText(excluded.join("\n"));
       }
     } finally {
       setLoading(false);
@@ -101,6 +108,10 @@ export function JiraConnectionFields({ squadHeaders }: Props) {
           productManagerFieldIsUser: config.productManagerFieldIsUser,
           subtaskSquadFieldId: config.subtaskSquadFieldId,
           subtaskSquadOptionId: config.subtaskSquadOptionId,
+          excludedDeliveryIssueTypes: excludedTypesText
+            .split(/\r?\n/)
+            .map((line) => line.trim())
+            .filter(Boolean),
         }),
       });
       if (!response.ok) {
@@ -158,7 +169,7 @@ export function JiraConnectionFields({ squadHeaders }: Props) {
                     onChange={(event) =>
                       setConfig((current) => ({ ...current, projectKey: event.target.value }))
                     }
-                    placeholder="BR"
+                    placeholder="PROJ"
                   />
                 </label>
                 <label className="block text-sm">
@@ -231,8 +242,7 @@ export function JiraConnectionFields({ squadHeaders }: Props) {
               <label className="block text-sm">
                 <span className="font-medium text-slate-800">Sub-task Squad field id</span>
                 <span className="mt-0.5 block text-xs text-slate-500">
-                  Required for Pull discovery. Must match the Squad custom field on parent stories (e.g. Ventures
-                  vs Ship).
+                  Required for Pull discovery. Must match the Squad custom field on parent stories.
                 </span>
                 <input
                   className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-xs"
@@ -246,7 +256,7 @@ export function JiraConnectionFields({ squadHeaders }: Props) {
               <label className="block text-sm">
                 <span className="font-medium text-slate-800">Squad option id</span>
                 <span className="mt-0.5 block text-xs text-slate-500">
-                  This planner’s Squad option (Ventures id — not Ship). Required for Pull.
+                  The Squad option id for the squad that is open. Required for Pull.
                 </span>
                 <input
                   className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-xs"
@@ -258,6 +268,19 @@ export function JiraConnectionFields({ squadHeaders }: Props) {
                 />
               </label>
             </div>
+
+            <label className="block text-sm">
+              <span className="font-medium text-slate-800">Issue types left out of Delivery</span>
+              <span className="mt-0.5 block text-xs text-slate-500">
+                One Jira issue type per line. Tickets of these types stay off the Delivery report.
+              </span>
+              <textarea
+                className="mt-1 min-h-28 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                value={excludedTypesText}
+                onChange={(event) => setExcludedTypesText(event.target.value)}
+                placeholder={"Infra Request\nDesign Task"}
+              />
+            </label>
 
             <div className="sticky bottom-0 flex justify-end border-t border-slate-100 bg-white pt-3">
               <button

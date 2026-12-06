@@ -106,6 +106,79 @@ describe("pushPlannerStatusToJira", () => {
     expect(result.warning).toContain('Moved BR-1 from "To Do" to "In Progress" but could not continue');
   });
 
+  it("does not send a product status through Ready for Production on the way to To Do", async () => {
+    vi.spyOn(client, "getJiraIssueStatusName").mockResolvedValue("Product Backlog");
+    vi.spyOn(client, "listJiraIssueTransitions").mockResolvedValue([
+      { id: "td", name: "To Do", toStatusName: "To Do" },
+      { id: "rfp", name: "Hand off", toStatusName: "Ready for Production" },
+    ]);
+    const transition = vi.spyOn(client, "transitionJiraIssue").mockResolvedValue(undefined);
+
+    const result = await pushPlannerStatusToJira(credentials, "BR-1", "To Do");
+
+    expect(transition.mock.calls.map((call) => call[2])).toEqual(["td"]);
+    expect(result).toEqual({ changed: true, fromStatus: "Product Backlog", toStatus: "To Do" });
+  });
+
+  it("steps a product status through Ready for Development before To Do", async () => {
+    vi.spyOn(client, "getJiraIssueStatusName").mockResolvedValue("Product Backlog");
+    vi.spyOn(client, "listJiraIssueTransitions")
+      .mockResolvedValueOnce([
+        { id: "td", name: "To Do", toStatusName: "To Do" },
+        { id: "rfd", name: "Start development", toStatusName: "Ready for Development" },
+      ])
+      .mockResolvedValueOnce([{ id: "td2", name: "To Do", toStatusName: "To Do" }]);
+    const transition = vi.spyOn(client, "transitionJiraIssue").mockResolvedValue(undefined);
+
+    const result = await pushPlannerStatusToJira(credentials, "BR-1", "To Do");
+
+    expect(transition.mock.calls.map((call) => call[2])).toEqual(["rfd", "td2"]);
+    expect(result).toEqual({ changed: true, fromStatus: "Product Backlog", toStatus: "To Do" });
+  });
+
+  it("skips a transition Jira refuses and keeps going", async () => {
+    vi.spyOn(client, "getJiraIssueStatusName").mockResolvedValue("Product Backlog");
+    vi.spyOn(client, "listJiraIssueTransitions").mockResolvedValue([
+      { id: "td", name: "To Do", toStatusName: "To Do" },
+      { id: "rfd", name: "Start development", toStatusName: "Ready for Development" },
+    ]);
+    const transition = vi.spyOn(client, "transitionJiraIssue").mockImplementation(async (_credentials, _key, id) => {
+      if (id === "rfd") throw new Error("Issue must follow the status flow");
+    });
+
+    const result = await pushPlannerStatusToJira(credentials, "BR-1", "To Do");
+
+    expect(transition.mock.calls.map((call) => call[2])).toEqual(["rfd", "td"]);
+    expect(result).toEqual({ changed: true, fromStatus: "Product Backlog", toStatus: "To Do" });
+  });
+
+  it("keeps the furthest status Jira accepted when To Do stays out of reach", async () => {
+    vi.spyOn(client, "getJiraIssueStatusName").mockResolvedValue("Product Backlog");
+    vi.spyOn(client, "listJiraIssueTransitions")
+      .mockResolvedValueOnce([{ id: "rfd", name: "Start development", toStatusName: "Ready for Development" }])
+      .mockResolvedValueOnce([{ id: "bk", name: "Back", toStatusName: "Backlog" }]);
+    vi.spyOn(client, "transitionJiraIssue").mockResolvedValue(undefined);
+
+    const result = await pushPlannerStatusToJira(credentials, "BR-1", "To Do");
+
+    expect(result.changed).toBe(true);
+    expect(result.toStatus).toBe("Ready for Development");
+    expect(result.warning).toContain('could not continue to "To Do"');
+  });
+
+  it("moves a product status straight to To Do when Ready for Production is not offered", async () => {
+    vi.spyOn(client, "getJiraIssueStatusName").mockResolvedValue("In Design");
+    vi.spyOn(client, "listJiraIssueTransitions").mockResolvedValue([
+      { id: "td", name: "To Do", toStatusName: "To Do" },
+    ]);
+    const transition = vi.spyOn(client, "transitionJiraIssue").mockResolvedValue(undefined);
+
+    const result = await pushPlannerStatusToJira(credentials, "BR-1", "To Do");
+
+    expect(transition.mock.calls.map((call) => call[2])).toEqual(["td"]);
+    expect(result).toEqual({ changed: true, fromStatus: "In Design", toStatus: "To Do" });
+  });
+
   it("goes Ready for Development → To Do → In Progress when Jira has no direct transition", async () => {
     vi.spyOn(client, "getJiraIssueStatusName").mockResolvedValue("Ready for Development");
     vi.spyOn(client, "listJiraIssueTransitions")

@@ -359,7 +359,7 @@ describe("epic grouping", () => {
   it("keeps a squad story as its own row when its epic was not loaded for this squad", () => {
     const child = issue({
       key: "VEN-101",
-      summary: "Q2S5 - Ventures",
+      summary: "Q2S5 - Alpha",
       status: "Done",
       parentKey: "VEN-100",
       parentType: "Epic",
@@ -488,11 +488,13 @@ describe("range and jql", () => {
     expect(records).toEqual([]);
   });
 
-  it("leaves IR, infra request, and Bosta Test tickets out of the list", () => {
-    expect(isExcludedDeliveryTicket("IR")).toBe(true);
-    expect(isExcludedDeliveryTicket("Infra Request")).toBe(true);
-    expect(isExcludedDeliveryTicket("Bosta Test")).toBe(true);
-    expect(isExcludedDeliveryTicket("Bosta Test Set")).toBe(true);
+  it("leaves saved issue types, automation, and design tickets out of the list", () => {
+    const savedTypes = ["IR", "Infra Request", "Lab Test", "Lab Test Set", "Design Task"];
+    expect(isExcludedDeliveryTicket("IR", undefined, undefined, savedTypes)).toBe(true);
+    expect(isExcludedDeliveryTicket("Infra Request", undefined, undefined, savedTypes)).toBe(true);
+    expect(isExcludedDeliveryTicket("Lab Test", undefined, undefined, savedTypes)).toBe(true);
+    expect(isExcludedDeliveryTicket("Lab Test Set", undefined, undefined, savedTypes)).toBe(true);
+    expect(isExcludedDeliveryTicket("Lab Test")).toBe(false);
     expect(isExcludedDeliveryTicket("Test Automation Task")).toBe(true);
     expect(isExcludedDeliveryTicket("Story", "QA automation for checkout")).toBe(true);
     expect(isExcludedDeliveryTicket("Story", "Checkout page design")).toBe(true);
@@ -504,8 +506,8 @@ describe("range and jql", () => {
     const records = buildDeliveryRecords(
       [
         issue({ key: "VEN-7", issueType: "IR" }),
-        issue({ key: "VEN-5", issueType: "Bosta Test" }),
-        issue({ key: "VEN-4", issueType: "Bosta Test Set" }),
+        issue({ key: "VEN-5", issueType: "Lab Test" }),
+        issue({ key: "VEN-4", issueType: "Lab Test Set" }),
         issue({ key: "VEN-6", issueType: "Test Automation Task" }),
         issue({
           key: "VEN-8",
@@ -531,6 +533,8 @@ describe("range and jql", () => {
       "2026-03-31",
       new Set(),
       "2026-03-31T00:00:00.000Z",
+      undefined,
+      savedTypes,
     );
     expect(records.map((record) => record.key)).toEqual(["VEN-8"]);
   });
@@ -583,9 +587,10 @@ describe("range and jql", () => {
         projectKey: "ven",
         squadClause: 'cf[10001] = "100"',
         keys: ["ven-9", "nope", "VEN-9"],
+        excludedIssueTypes: ["IR", "Lab Test"],
       }),
     ).toBe(
-      'project = "VEN" AND key in (VEN-9) AND issuetype not in subTaskIssueTypes() AND issuetype not in ("IR", "Infra Request", "Bosta Test", "Bosta Test Set", "Test Automation", "Test Automation Task", "Design", "Design Task") AND summary !~ "automation" AND summary !~ "design" AND cf[10001] = "100" AND status in ("Backlog", "To Do") ORDER BY key ASC',
+      'project = "VEN" AND key in (VEN-9) AND issuetype not in subTaskIssueTypes() AND issuetype not in ("IR", "Lab Test") AND summary !~ "automation" AND summary !~ "design" AND cf[10001] = "100" AND status in ("Backlog", "To Do") ORDER BY key ASC',
     );
     expect(buildReturnedBacklogJql({ projectKey: "ven", squadClause: 'cf[10001] = "100"', keys: [] })).toBeNull();
   });
@@ -617,7 +622,7 @@ describe("range and jql", () => {
 
   it("drops a ticket whose Squad field is another squad", () => {
     const other = { id: "200", value: "Platform" };
-    const ours = { id: "100", value: "Ventures" };
+    const ours = { id: "100", value: "Alpha" };
     expect(keepDeliverySquadIssue(other, "100", "parent-check")).toBe(false);
     expect(keepDeliverySquadIssue(ours, "100", "squad-search")).toBe(true);
     expect(keepDeliverySquadIssue(null, "100", "parent-check")).toBe(false);

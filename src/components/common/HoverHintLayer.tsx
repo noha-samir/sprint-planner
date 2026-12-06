@@ -88,6 +88,46 @@ export function HoverHintLayer() {
       if (event.key === "Escape") hide();
     };
 
+    const absorbTitle = (element: HTMLElement) => {
+      if (!element.hasAttribute("title")) return;
+      const title = element.getAttribute("title")?.trim() ?? "";
+      element.removeAttribute("title");
+      if (!title) return;
+      if (!element.getAttribute("data-hover-hint")) {
+        element.setAttribute("data-hover-hint", title);
+      }
+      const visible = (element.textContent || "").trim();
+      if (!visible && !element.getAttribute("aria-label") && !element.getAttribute("aria-labelledby")) {
+        element.setAttribute("aria-label", title);
+      }
+    };
+
+    const absorbTree = (node: ParentNode) => {
+      if (node instanceof HTMLElement) absorbTitle(node);
+      node.querySelectorAll("[title]").forEach((element) => {
+        if (element instanceof HTMLElement) absorbTitle(element);
+      });
+    };
+
+    absorbTree(document.body);
+    const titleObserver = new MutationObserver((records) => {
+      for (const record of records) {
+        if (record.type === "attributes" && record.target instanceof HTMLElement) {
+          absorbTitle(record.target);
+          continue;
+        }
+        record.addedNodes.forEach((node) => {
+          if (node instanceof HTMLElement) absorbTree(node);
+        });
+      }
+    });
+    titleObserver.observe(document.body, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: ["title"],
+    });
+
     document.addEventListener("pointerover", onPointerOver, true);
     document.addEventListener("pointerout", onPointerOut, true);
     document.addEventListener("pointerdown", hide, true);
@@ -95,6 +135,7 @@ export function HoverHintLayer() {
     window.addEventListener("keydown", onKeyDown);
     return () => {
       hide();
+      titleObserver.disconnect();
       document.removeEventListener("pointerover", onPointerOver, true);
       document.removeEventListener("pointerout", onPointerOut, true);
       document.removeEventListener("pointerdown", hide, true);

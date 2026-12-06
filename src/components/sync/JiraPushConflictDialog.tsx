@@ -2,6 +2,7 @@
 
 import { format } from "date-fns";
 import type { BulkSyncLeftOutStory } from "@/lib/integrations/jira/syncEligibility";
+import { PUSH_CREATES_NOTE } from "@/lib/planner/jiraTaskFlowCopy";
 
 export type JiraPushConflictChoice = "pull" | "push" | "cancel";
 
@@ -17,6 +18,7 @@ type Props = {
   eligibleCount: number;
   changed: JiraPushConflictStory[];
   leftOut: BulkSyncLeftOutStory[];
+  statusJump: string | null;
   onChoose: (choice: JiraPushConflictChoice) => void;
 };
 
@@ -30,7 +32,7 @@ const formatUpdatedAt = (value: string | null): string => {
  * Asks before push when Jira has changes newer than our last pull/push (push would overwrite them).
  * Choices: pull the changed stories first, push anyway, or cancel.
  */
-export function JiraPushConflictDialog({ eligibleCount, changed, leftOut, onChoose }: Props) {
+export function JiraPushConflictDialog({ eligibleCount, changed, leftOut, statusJump, onChoose }: Props) {
   const neverPulled = changed.filter((story) => story.neverPulled);
   const updated = changed.filter((story) => !story.neverPulled);
 
@@ -54,6 +56,12 @@ export function JiraPushConflictDialog({ eligibleCount, changed, leftOut, onChoo
           Pushing {eligibleCount === 1 ? "1 story" : `${eligibleCount} stories`} will overwrite status, hours, and
           assignees in Jira. Pull first to keep the Jira changes.
         </p>
+        <p className="mt-2 text-[13px] text-slate-700">{PUSH_CREATES_NOTE}</p>
+        {statusJump ? (
+          <p className="mt-3 whitespace-pre-line rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[13px] text-amber-950">
+            {statusJump}
+          </p>
+        ) : null}
 
         <div className="mt-3 max-h-[40vh] space-y-3 overflow-y-auto text-[13px]">
           {updated.length > 0 ? (

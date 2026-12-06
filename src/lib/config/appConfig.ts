@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db/prisma";
+import { normalizeEmailDomain } from "@/constants/signIn";
 
 const DEFAULT_DOMAIN = "example.com";
 
@@ -30,6 +31,50 @@ export const refreshAppConfigCache = async (): Promise<void> => {
  * Priority: AUTH_ALLOWED_EMAIL_DOMAIN / NEXT_PUBLIC_* → AppConfig DB row → default (dev only).
  * In production, env or DB must provide a domain (no silent default).
  */
+/**
+ * Effective sign-in domain and the value stored in AppConfig.
+ * The environment variable wins over the stored row when it is set.
+ */
+export const readEmailDomainSettings = async (): Promise<{
+  allowedEmailDomain: string;
+  storedEmailDomain: string;
+  lockedByEnv: boolean;
+}> => {
+  const fromEnv = domainFromEnv();
+  let stored = "";
+  try {
+    const row = await prisma.appConfig.findUnique({
+      where: { id: 1 },
+      select: { allowedEmailDomain: true },
+    });
+    stored = row?.allowedEmailDomain?.trim().toLowerCase() || "";
+  } catch {
+    stored = "";
+  }
+  return {
+    allowedEmailDomain: fromEnv || stored || DEFAULT_DOMAIN,
+    storedEmailDomain: stored,
+    lockedByEnv: Boolean(fromEnv),
+  };
+};
+
+/**
+ * Save the sign-in domain typed in User Management.
+ * @param value - Domain name.
+ * @returns The stored domain, or null when the value is not a domain.
+ */
+export const writeAllowedEmailDomain = async (value: string): Promise<string | null> => {
+  const domain = normalizeEmailDomain(value);
+  if (!domain) return null;
+  await prisma.appConfig.upsert({
+    where: { id: 1 },
+    create: { id: 1, allowedEmailDomain: domain },
+    update: { allowedEmailDomain: domain },
+  });
+  await refreshAppConfigCache();
+  return domain;
+};
+
 export const getAllowedEmailDomain = async (): Promise<string> => {
   const fromEnv = domainFromEnv();
   if (fromEnv) {

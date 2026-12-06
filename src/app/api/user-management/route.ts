@@ -10,6 +10,7 @@ import {
   emailsNeedingSessionRevoke,
 } from "@/lib/authz/sessionRevocation";
 import { deleteSquadJiraConfig } from "@/lib/integrations/jira/configStore";
+import { provisionMissingSquadJiraConfigs } from "@/lib/integrations/jira/provisionSquadJira";
 import { sanitizeSquadKey } from "@/lib/authz/permissions";
 import {
   allowedSquadIdsForUserManagement,
@@ -102,7 +103,17 @@ export async function PUT(request: Request) {
     await bumpSessionVersions(revoked);
   }
 
-  return NextResponse.json({ ok: true, revokedSessions: revoked.length });
+  let jiraMessages: string[] = [];
+  try {
+    jiraMessages = await provisionMissingSquadJiraConfigs(
+      next.squads.map((squad) => ({ id: squad.id, name: squad.name, pmEmails: squad.pmEmails })),
+      access.email,
+    );
+  } catch {
+    jiraMessages = ["Jira fields could not be filled. Set them under People & Jira."];
+  }
+
+  return NextResponse.json({ ok: true, revokedSessions: revoked.length, jiraMessages });
 }
 
 export async function DELETE(request: Request) {

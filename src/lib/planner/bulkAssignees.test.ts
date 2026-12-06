@@ -11,10 +11,10 @@ import {
 } from "./bulkAssignees";
 
 const resources: Resource[] = [
-  { name: "Abbas", type: "BE", ownershipMode: "shared", ourSquadHours: 40, capacityHours: 40 },
-  { name: "Karim", type: "BE", ownershipMode: "shared", ourSquadHours: 40, capacityHours: 40 },
+  { name: "Morgan", type: "BE", ownershipMode: "shared", ourSquadHours: 40, capacityHours: 40 },
+  { name: "Jordan", type: "BE", ownershipMode: "shared", ourSquadHours: 40, capacityHours: 40 },
   { name: "Alice", type: "FE", ownershipMode: "shared", ourSquadHours: 40, capacityHours: 40 },
-  { name: "Nour", type: "MO", ownershipMode: "shared", ourSquadHours: 40, capacityHours: 40 },
+  { name: "Avery", type: "MO", ownershipMode: "shared", ourSquadHours: 40, capacityHours: 40 },
   { name: "QC-One", type: "QC", ownershipMode: "shared", ourSquadHours: 40, capacityHours: 40 },
   { name: "QC-Two", type: "QC", ownershipMode: "shared", ourSquadHours: 40, capacityHours: 40 },
   { name: "PM-One", type: "PM", ownershipMode: "shared", ourSquadHours: 40, capacityHours: 40 },
@@ -50,7 +50,7 @@ const editable = { canEditBuffer: true };
 describe("buildBulkEditDraftRows", () => {
   it("joins names, shows hours (zero as empty) and flags Technical Tasks", () => {
     const [story, technical] = buildBulkEditDraftRows(
-      [task("a", { beDevs: ["Abbas", "Karim"], beHours: 8, qcs: ["QC-One"], bufferHours: 1.5 }), task("b", { issueType: "Technical Task" })],
+      [task("a", { beDevs: ["Morgan", "Jordan"], beHours: 8, qcs: ["QC-One"], bufferHours: 1.5 }), task("b", { issueType: "Technical Task" })],
       editable,
     );
 
@@ -59,7 +59,7 @@ describe("buildBulkEditDraftRows", () => {
       technicalTask: false,
       status: "TODO",
       bufferLocked: false,
-      beDevs: "Abbas, Karim",
+      beDevs: "Morgan, Jordan",
       beHours: "8",
       feHours: "",
       qcs: "QC-One",
@@ -71,14 +71,14 @@ describe("buildBulkEditDraftRows", () => {
 
 describe("buildBulkEditPatches", () => {
   it("returns no patch when nothing was edited", () => {
-    const tasks = [task("a", { beDevs: ["Abbas"], beHours: 4 })];
+    const tasks = [task("a", { beDevs: ["Morgan"], beHours: 4 })];
     const originals = buildBulkEditDraftRows(tasks, editable);
 
     expect(buildBulkEditPatches(originals, originals, tasks, resources).patches).toEqual([]);
   });
 
   it("patches only edited cells and keeps off-roster names in untouched cells", () => {
-    const tasks = [task("a", { beDevs: ["Abbas"], feDevs: ["Jira Only Person"] })];
+    const tasks = [task("a", { beDevs: ["Morgan"], feDevs: ["Jira Only Person"] })];
     const originals = buildBulkEditDraftRows(tasks, editable);
     const drafts = [{ ...originals[0], qcs: "QC-One" }];
 
@@ -91,11 +91,11 @@ describe("buildBulkEditPatches", () => {
   it("skips unknown names in edited cells and reports them", () => {
     const tasks = [task("a")];
     const originals = buildBulkEditDraftRows(tasks, editable);
-    const drafts = [{ ...originals[0], beDevs: "Abbas, Ghost" }];
+    const drafts = [{ ...originals[0], beDevs: "Morgan, Ghost" }];
 
     const result = buildBulkEditPatches(drafts, originals, tasks, resources);
 
-    expect(result.patches).toEqual([{ id: "a", patch: { beDevs: ["Abbas"] } }]);
+    expect(result.patches).toEqual([{ id: "a", patch: { beDevs: ["Morgan"] } }]);
     expect(result.warnings).toEqual(['Story a: Unknown BE assignee: "Ghost"']);
     expect(result.warningCells.has("a:beDevs")).toBe(true);
   });
@@ -124,7 +124,7 @@ describe("buildBulkEditPatches", () => {
   it("ignores BE people/hours edits on Technical Tasks but keeps Dev hours in FE h", () => {
     const tasks = [task("t", { issueType: "Technical Task" })];
     const originals = buildBulkEditDraftRows(tasks, editable);
-    const drafts = [{ ...originals[0], beDevs: "Abbas", beHours: "5", feHours: "6", qcs: "QC-One" }];
+    const drafts = [{ ...originals[0], beDevs: "Morgan", beHours: "5", feHours: "6", qcs: "QC-One" }];
 
     expect(buildBulkEditPatches(drafts, originals, tasks, resources).patches).toEqual([
       { id: "t", patch: { feHours: 6, qcs: ["QC-One"] } },
@@ -143,12 +143,12 @@ describe("buildBulkEditPatches", () => {
     const tasks = [task("a"), task("b")];
     const originals = buildBulkEditDraftRows(tasks, editable);
     const drafts = [
-      { ...originals[0], iosDevs: "Nour" },
+      { ...originals[0], iosDevs: "Avery" },
       { ...originals[1], iosHours: "3" },
     ];
 
     expect(buildBulkEditPatches(drafts, originals, tasks, resources).patches).toEqual([
-      { id: "a", patch: { iosDevs: ["Nour"], needsIos: true } },
+      { id: "a", patch: { iosDevs: ["Avery"], needsIos: true } },
       { id: "b", patch: { iosHours: 3, needsIos: true } },
     ]);
   });
@@ -181,11 +181,11 @@ describe("buildBulkEditPatches", () => {
   it("keeps a Jira-only status when the cell is not edited", () => {
     const tasks = [task("a", { status: "Ready for Development" })];
     const originals = buildBulkEditDraftRows(tasks, editable);
-    const drafts = [{ ...originals[0], beDevs: "Abbas" }];
+    const drafts = [{ ...originals[0], beDevs: "Morgan" }];
 
     const result = buildBulkEditPatches(drafts, originals, tasks, resources);
 
-    expect(result.patches).toEqual([{ id: "a", patch: { beDevs: ["Abbas"] } }]);
+    expect(result.patches).toEqual([{ id: "a", patch: { beDevs: ["Morgan"] } }]);
     expect(result.warnings).toEqual([]);
   });
 
@@ -217,9 +217,9 @@ describe("grid editing", () => {
     const next = applyBulkEditPaste(
       rows,
       [
-        [cell("Abbas"), cell("8")],
-        [cell("Karim"), cell("5")],
-        [cell("Abbas"), cell("3")],
+        [cell("Morgan"), cell("8")],
+        [cell("Jordan"), cell("5")],
+        [cell("Morgan"), cell("3")],
       ],
       { rowIndex: 1, colIndex: colOf("beDevs") },
       null,
@@ -227,7 +227,7 @@ describe("grid editing", () => {
 
     expect(next).toHaveLength(3);
     expect(next[0]).toEqual(rows[0]);
-    expect(next[1]).toMatchObject({ beDevs: "Abbas", beHours: "8" });
+    expect(next[1]).toMatchObject({ beDevs: "Morgan", beHours: "8" });
     expect(next[2]).toMatchObject({ beDevs: "", beHours: "" });
   });
 
@@ -280,7 +280,7 @@ describe("hasMissingAssignees", () => {
   it("flags stories without a developer or QC", () => {
     expect(hasMissingAssignees(task("a"))).toBe(true);
     expect(hasMissingAssignees(task("a", { feDevs: ["Alice"] }))).toBe(true);
-    expect(hasMissingAssignees(task("a", { beDevs: ["Abbas"], qcs: ["QC-One"] }))).toBe(false);
+    expect(hasMissingAssignees(task("a", { beDevs: ["Morgan"], qcs: ["QC-One"] }))).toBe(false);
   });
 
   it("never flags standalone items", () => {

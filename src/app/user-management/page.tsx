@@ -123,7 +123,14 @@ export default function UserManagementPage() {
   const [statusMessage, setStatusMessage] = useState<{ tone: "success" | "error" | "info"; text: string } | null>(
     null,
   );
+  const [signInDomain, setSignInDomain] = useState("");
+  const [signInDomainLocked, setSignInDomainLocked] = useState(false);
   const usersRef = useRef<DraftUser[]>([]);
+
+  useEffect(() => {
+    if (!activeSquadId) return;
+    document.getElementById(`user-mgmt-squad-${activeSquadId}`)?.scrollIntoView({ block: "nearest" });
+  }, [activeSquadId, squads.length]);
 
   useEffect(() => {
     if (status === "loading") return;
@@ -174,7 +181,7 @@ export default function UserManagementPage() {
     });
   }, []);
 
-  const persistRegistry = async (nextRegistry: AccessRegistry): Promise<boolean> => {
+  const persistRegistry = async (nextRegistry: AccessRegistry): Promise<string | null> => {
     const response = await fetch("/api/user-management", {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
@@ -183,9 +190,10 @@ export default function UserManagementPage() {
     if (!response.ok) {
       const error = (await response.json().catch(() => null)) as { error?: string } | null;
       setStatusMessage({ tone: "error", text: error?.error ?? "Save failed. Please try again." });
-      return false;
+      return null;
     }
-    await response.json().catch(() => null);
+    const saved = (await response.json().catch(() => null)) as { jiraMessages?: string[] } | null;
+    const jiraNote = (saved?.jiraMessages ?? []).filter(Boolean).join(" ");
     setSavedRegistry(cloneRegistry(nextRegistry));
     setSavedSquads(nextRegistry.squads.map((squad) => toDraftSquad(squad)));
     notifySquadRegistryUpdated();
@@ -202,7 +210,7 @@ export default function UserManagementPage() {
     if (selfAccessChanged) {
       await signOutAndClearJiraToken("/sign-in");
     }
-    return true;
+    return jiraNote;
   };
 
   const load = async (mode: "initial" | "refresh" = "refresh") => {
@@ -212,7 +220,19 @@ export default function UserManagementPage() {
       setRefreshing(true);
     }
     try {
-      const response = await fetch("/api/user-management", { cache: "no-store" });
+      const [response, domainResponse] = await Promise.all([
+        fetch("/api/user-management", { cache: "no-store" }),
+        fetch("/api/app-config", { cache: "no-store" }),
+      ]);
+      if (domainResponse.ok) {
+        const domainBody = (await domainResponse.json()) as {
+          storedEmailDomain?: string;
+          allowedEmailDomain?: string;
+          lockedByEnv?: boolean;
+        };
+        setSignInDomain(domainBody.storedEmailDomain || domainBody.allowedEmailDomain || "");
+        setSignInDomainLocked(Boolean(domainBody.lockedByEnv));
+      }
       if (response.ok) {
         applyLoadedRegistry((await response.json()) as UserManagementPayload);
         notifySquadRegistryUpdated();
@@ -240,6 +260,36 @@ export default function UserManagementPage() {
     const timer = window.setTimeout(() => setStatusMessage(null), 3500);
     return () => window.clearTimeout(timer);
   }, [statusMessage]);
+
+  const saveSignInDomain = async () => {
+    setBusyKey("sign-in-domain");
+    try {
+      const response = await fetch("/api/app-config", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ allowedEmailDomain: signInDomain }),
+      });
+      const body = (await response.json().catch(() => null)) as {
+        error?: string;
+        storedEmailDomain?: string;
+        lockedByEnv?: boolean;
+      } | null;
+      if (!response.ok) {
+        setStatusMessage({ tone: "error", text: body?.error ?? "Could not save the sign-in domain." });
+        return;
+      }
+      setSignInDomain(body?.storedEmailDomain || signInDomain.trim().toLowerCase());
+      setSignInDomainLocked(Boolean(body?.lockedByEnv));
+      setStatusMessage({
+        tone: "success",
+        text: body?.lockedByEnv
+          ? "Sign-in domain saved. The server environment still overrides it."
+          : "Sign-in domain saved.",
+      });
+    } finally {
+      setBusyKey(null);
+    }
+  };
 
   const savedSquadById = useMemo(() => {
     const map = new Map<string, DraftSquad>();
@@ -352,8 +402,8 @@ export default function UserManagementPage() {
           ? savedRegistry.squads.map((item) => (item.id === squadId ? accessSquad : item))
           : [...savedRegistry.squads, accessSquad],
       };
-      const ok = await persistRegistry(nextSaved);
-      if (ok) {
+      const jiraNote = await persistRegistry(nextSaved);
+      if (jiraNote !== null) {
         setSquads((current) =>
           current.map((item) => (item.id === squadId ? { ...squad } : item)),
         );
@@ -369,7 +419,7 @@ export default function UserManagementPage() {
             : wasHidden && !willHide
               ? `Squad "${squad.name.trim()}" restored.`
               : `Squad "${squad.name.trim()}" saved.`;
-        setStatusMessage({ tone: "success", text: successText });
+        setStatusMessage({ tone: "success", text: jiraNote ? `${successText} ${jiraNote}` : successText });
       }
     } finally {
       setBusyKey(null);
@@ -494,8 +544,8 @@ export default function UserManagementPage() {
         nextUsers = [...savedRegistry.users, payload];
       }
       const nextSaved: AccessRegistry = { ...savedRegistry, users: nextUsers };
-      const ok = await persistRegistry(nextSaved);
-      if (ok) {
+      const jiraNote = await persistRegistry(nextSaved);
+      if (jiraNote !== null) {
         setUsers((current) =>
           current.map((item) =>
             item.draftId === draftId
@@ -503,7 +553,10 @@ export default function UserManagementPage() {
               : item,
           ),
         );
-        setStatusMessage({ tone: "success", text: `User "${email}" saved.` });
+        setStatusMessage({
+          tone: "success",
+          text: jiraNote ? `User "${email}" saved. ${jiraNote}` : `User "${email}" saved.`,
+        });
       }
     } finally {
       setBusyKey(null);
@@ -562,10 +615,15 @@ export default function UserManagementPage() {
         ...savedRegistry,
         users: savedRegistry.users.filter((item) => item.email !== user.savedEmail),
       };
-      const ok = await persistRegistry(nextSaved);
-      if (ok) {
+      const jiraNote = await persistRegistry(nextSaved);
+      if (jiraNote !== null) {
         setUsers((current) => current.filter((item) => item.draftId !== draftId));
-        setStatusMessage({ tone: "success", text: `User "${user.savedEmail}" deleted.` });
+        setStatusMessage({
+          tone: "success",
+          text: jiraNote
+            ? `User "${user.savedEmail}" deleted. ${jiraNote}`
+            : `User "${user.savedEmail}" deleted.`,
+        });
       }
     } finally {
       setBusyKey(null);
@@ -644,6 +702,37 @@ export default function UserManagementPage() {
         </button>
       </header>
 
+      {canManageUsers ? (
+        <form
+          className="flex shrink-0 flex-wrap items-end gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void saveSignInDomain();
+          }}
+        >
+          <label className="min-w-[14rem] flex-1 space-y-0.5">
+            <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+              Allowed sign-in domain
+            </span>
+            <input
+              className="field-input px-2 py-1 text-[13px]"
+              placeholder="example.com"
+              value={signInDomain}
+              onChange={(event) => setSignInDomain(event.target.value)}
+              disabled={busyKey != null}
+            />
+          </label>
+          <button type="submit" className="btn-secondary px-3 py-1.5 text-xs" disabled={busyKey != null}>
+            {busyKey === "sign-in-domain" ? "Saving…" : "Save domain"}
+          </button>
+          {signInDomainLocked ? (
+            <p className="w-full text-[11px] text-slate-500">
+              The server environment sets the domain used at sign-in. This value is kept for when that is unset.
+            </p>
+          ) : null}
+        </form>
+      ) : null}
+
       <div className="flex h-10 shrink-0 items-center">
         {statusMessage ? (
           <div
@@ -718,12 +807,15 @@ export default function UserManagementPage() {
                 return (
                   <article
                     key={squad.id}
+                    id={`user-mgmt-squad-${squad.id}`}
                     className={`user-mgmt-squad-card ${
-                      squad.hidden
-                        ? "border-slate-400 bg-slate-100"
-                        : dirty
-                          ? "border-amber-400 ring-1 ring-amber-200"
-                          : "border-slate-200"
+                      squad.id === activeSquadId
+                        ? "border-blue-400 ring-2 ring-blue-300"
+                        : squad.hidden
+                          ? "border-slate-400 bg-slate-100"
+                          : dirty
+                            ? "border-amber-400 ring-1 ring-amber-200"
+                            : "border-slate-200"
                     }`}
                   >
                     <div className="flex min-h-0 flex-1 flex-col justify-center gap-1.5">
@@ -746,6 +838,11 @@ export default function UserManagementPage() {
                           </div>
                         </div>
                         <div className="flex shrink-0 flex-wrap items-center justify-end gap-1">
+                          {squad.id === activeSquadId ? (
+                            <span className="rounded bg-blue-600 px-1.5 py-px text-[10px] font-bold uppercase tracking-wide text-white">
+                              Open
+                            </span>
+                          ) : null}
                           {squad.hidden ? (
                             <span className="rounded bg-slate-700 px-1.5 py-px text-[10px] font-bold uppercase tracking-wide text-white">
                               Hidden
@@ -766,7 +863,7 @@ export default function UserManagementPage() {
                           </span>
                           <input
                             className="field-input px-2 py-1 text-[13px]"
-                            placeholder="Ventures"
+                            placeholder="Squad name"
                             value={squad.name}
                             disabled={!canManageUsers}
                             onChange={(event) => updateSquad(squad.id, { name: event.target.value })}

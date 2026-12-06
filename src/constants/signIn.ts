@@ -7,6 +7,18 @@ export const SIGN_IN_EMAIL_DOMAIN = publicAuthEnv.allowedEmailDomain;
 export const JIRA_API_TOKEN_CREATE_URL =
   "https://id.atlassian.com/manage-profile/security/api-tokens";
 
+const EMAIL_DOMAIN = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$/;
+
+/**
+ * @param value - Domain typed in User Management, with or without a leading @.
+ * @returns Lowercase domain, or null when it is not a domain name.
+ */
+export const normalizeEmailDomain = (value: string): string | null => {
+  const domain = value.trim().toLowerCase().replace(/^@/, "");
+  if (!domain || domain.length > 253 || !EMAIL_DOMAIN.test(domain)) return null;
+  return domain;
+};
+
 export function isSignInAllowedEmail(
   emailLowerTrimmed: string,
   domain: string = SIGN_IN_EMAIL_DOMAIN,

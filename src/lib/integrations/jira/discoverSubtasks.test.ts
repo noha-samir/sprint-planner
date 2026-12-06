@@ -48,8 +48,8 @@ describe("matchAllRoleSubtasksFromSummaries", () => {
     expect(
       matchAllRoleSubtasksFromSummaries([
         { key: "BR-1", summary: "[FE] Pricing Engine" },
-        { key: "BR-2", summary: "[BE] Pricing Engine — Abbas" },
-        { key: "BR-3", summary: "[BE] Pricing Engine — kholaey" },
+        { key: "BR-2", summary: "[BE] Pricing Engine — Morgan" },
+        { key: "BR-3", summary: "[BE] Pricing Engine — parker" },
         { key: "BR-4", summary: "QC only" },
       ]),
     ).toEqual({
@@ -67,9 +67,9 @@ describe("mergeDiscoveredIntoJiraMeta", () => {
       "BR-100",
       {
         storyName: "Pricing Engine",
-        feDevs: ["Karim"],
-        beDevs: ["Abbas"],
-        androidDevs: ["Nour"],
+        feDevs: ["Jordan"],
+        beDevs: ["Morgan"],
+        androidDevs: ["Avery"],
         iosDevs: ["Mina"],
         needsIos: true,
         feHours: 6,
@@ -96,7 +96,7 @@ describe("mergeDiscoveredIntoJiraMeta", () => {
       {
         storyName: "Pricing Engine",
         feDevs: [],
-        beDevs: ["Abbas", "kholaey"],
+        beDevs: ["Morgan", "parker"],
         androidDevs: [],
         iosDevs: [],
         needsIos: false,
@@ -109,8 +109,8 @@ describe("mergeDiscoveredIntoJiraMeta", () => {
       { fe: [], be: ["BR-11", "BR-13"], android: [], ios: [] },
     );
     expect(meta.subtasks.filter((item) => item.role === "be")).toEqual([
-      expect.objectContaining({ key: "BR-11", assigneeName: "Abbas" }),
-      expect.objectContaining({ key: "BR-13", assigneeName: "kholaey" }),
+      expect.objectContaining({ key: "BR-11", assigneeName: "Morgan" }),
+      expect.objectContaining({ key: "BR-13", assigneeName: "parker" }),
     ]);
   });
 });

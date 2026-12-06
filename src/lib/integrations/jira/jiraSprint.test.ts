@@ -53,7 +53,7 @@ describe("jiraSprintFromAgileIssue", () => {
 
 describe("taskMatchesJiraSprintFilter", () => {
   const linked = (state: "active" | "future" | "closed" | "none" | null) => ({
-    storyLink: "https://bosta.atlassian.net/browse/BR-1",
+    storyLink: "https://example.atlassian.net/browse/PROJ-1",
     jiraSprintState: state,
   });
 

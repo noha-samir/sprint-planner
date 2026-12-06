@@ -15,6 +15,7 @@ vi.mock("@/lib/authz/sessionJiraCredentials", () => ({
 
 vi.mock("./client", () => ({
   createJiraSubtask: vi.fn(async () => "BR-NEW"),
+  getJiraIssueFieldValue: vi.fn(async () => null),
   updateJiraSubtask: vi.fn(async () => undefined),
   updateJiraParentIssue: vi.fn(async () => undefined),
   JiraApiError: class JiraApiError extends Error {
@@ -62,7 +63,7 @@ const baseTask = (overrides: Partial<Task> = {}): Task => ({
   storyName: "Pricing Engine",
   storyLink: "https://example.atlassian.net/browse/BR-1",
   poPriority: null,
-  feDevs: ["Karim"],
+  feDevs: ["Jordan"],
   feHours: 4,
   beDevs: [],
   beHours: 0,
@@ -83,7 +84,7 @@ const baseTask = (overrides: Partial<Task> = {}): Task => ({
 describe("bulkSyncTasksToJira", () => {
   it("skips only tasks without a jira link; zero-hour stories still push", async () => {
     const config = defaultSquadJiraConfig();
-    config.assigneeMap = { Karim: "acc-1" };
+    config.assigneeMap = { Jordan: "acc-1" };
     const result = await bulkSyncTasksToJira(
       [
         baseTask({ storyLink: "" }),
@@ -99,7 +100,7 @@ describe("bulkSyncTasksToJira", () => {
 
   it("does not sync Discoped stories and reports them as errors", async () => {
     const config = defaultSquadJiraConfig();
-    config.assigneeMap = { Karim: "acc-1" };
+    config.assigneeMap = { Jordan: "acc-1" };
     const { createJiraSubtask } = await import("./client");
     vi.mocked(createJiraSubtask).mockClear();
     const result = await bulkSyncTasksToJira(
@@ -124,14 +125,14 @@ describe("bulkSyncTasksToJira", () => {
 
   it("syncs zero-hour assignee and reports hours-without-assignee errors at the end", async () => {
     const config = defaultSquadJiraConfig();
-    config.assigneeMap = { Karim: "acc-1" };
+    config.assigneeMap = { Jordan: "acc-1" };
     const { createJiraSubtask } = await import("./client");
     const result = await bulkSyncTasksToJira(
       [
         baseTask({
           id: "zero-fe",
           storyName: "Zero FE",
-          feDevs: ["Karim"],
+          feDevs: ["Jordan"],
           feHours: 0,
           beDevs: [],
           beHours: 5,
@@ -181,9 +182,28 @@ describe("bulkSyncTasksToJira", () => {
     expect(vi.mocked(updateJiraParentIssue).mock.calls[0]?.[2]).toMatchObject({ customfield_dev: 6 });
   });
 
+  it("leaves a branch name that Jira already has and fills one that is empty", async () => {
+    const config = defaultSquadJiraConfig();
+    config.assigneeMap = { Jordan: "acc-1" };
+    config.parentStoryFields.branchName = "customfield_branch";
+    const { getJiraIssueFieldValue, updateJiraParentIssue } = await import("./client");
+    vi.mocked(getJiraIssueFieldValue).mockResolvedValueOnce("feature/pay");
+    vi.mocked(updateJiraParentIssue).mockClear();
+    await bulkSyncTasksToJira([baseTask({ id: "kept" })], config);
+    const keptFields = vi.mocked(updateJiraParentIssue).mock.calls[0]?.[2] ?? {};
+    expect(keptFields).not.toHaveProperty("customfield_branch");
+
+    vi.mocked(getJiraIssueFieldValue).mockResolvedValueOnce("");
+    vi.mocked(updateJiraParentIssue).mockClear();
+    await bulkSyncTasksToJira([baseTask({ id: "filled", storyName: "Pricing Engine" })], config);
+    expect(vi.mocked(updateJiraParentIssue).mock.calls[0]?.[2]).toMatchObject({
+      customfield_branch: "BR-1",
+    });
+  });
+
   it("reads the status of subtasks created in this push instead of leaving it unknown", async () => {
     const config = defaultSquadJiraConfig();
-    config.assigneeMap = { Karim: "acc-1" };
+    config.assigneeMap = { Jordan: "acc-1" };
     const { listParentSubtasksFromIssue } = await import("./discoverSubtasks");
     vi.mocked(listParentSubtasksFromIssue).mockClear();
     const result = await syncTaskToJira(baseTask(), config);
@@ -203,7 +223,7 @@ describe("bulkSyncTasksToJira", () => {
 
   it("warns and keeps the status unknown when the new subtasks cannot be read", async () => {
     const config = defaultSquadJiraConfig();
-    config.assigneeMap = { Karim: "acc-1" };
+    config.assigneeMap = { Jordan: "acc-1" };
     const { listParentSubtasksFromIssue } = await import("./discoverSubtasks");
     vi.mocked(listParentSubtasksFromIssue).mockRejectedValueOnce(new Error("boom"));
     const result = await syncTaskToJira(baseTask(), config);
@@ -214,7 +234,7 @@ describe("bulkSyncTasksToJira", () => {
 
   it("pushes a status edited in the planner even when the subtasks are further along", async () => {
     const config = defaultSquadJiraConfig();
-    config.assigneeMap = { Karim: "acc-1" };
+    config.assigneeMap = { Jordan: "acc-1" };
     const { listParentSubtasks } = await import("./discoverSubtasks");
     const { pushPlannerStatusToJira } = await import("./syncIssueStatus");
     vi.mocked(listParentSubtasks).mockResolvedValueOnce([
@@ -251,8 +271,8 @@ describe("bulkSyncTasksToJira", () => {
       parentIssueKey: "BR-1",
       lastPushedAt: null,
       subtasks: [
-        { key: "BR-FE", role: "fe", assigneeName: "Karim", hours: 4, status: "In Progress" },
-        { key: "BR-QA", role: "be", assigneeName: "Mona", hours: 1, status: "Done" },
+        { key: "BR-FE", role: "fe", assigneeName: "Jordan", hours: 4, status: "In Progress" },
+        { key: "BR-QA", role: "be", assigneeName: "Quinn", hours: 1, status: "Done" },
         { key: "BR-X", role: "fe", assigneeName: "Ali", hours: 1, status: "Cancelled" },
       ],
     };
@@ -270,7 +290,7 @@ describe("bulkSyncTasksToJira", () => {
 
   it("still moves an unedited status forward from the subtasks", async () => {
     const config = defaultSquadJiraConfig();
-    config.assigneeMap = { Karim: "acc-1" };
+    config.assigneeMap = { Jordan: "acc-1" };
     const { listParentSubtasks } = await import("./discoverSubtasks");
     const { pushPlannerStatusToJira } = await import("./syncIssueStatus");
     vi.mocked(listParentSubtasks).mockResolvedValueOnce([
@@ -292,7 +312,7 @@ describe("bulkSyncTasksToJira", () => {
       results: [
         {
           taskId: "t1",
-          storyName: "Counter Hub – PUDO by Bosta",
+          storyName: "Counter Hub pickup",
           ok: false,
           skipped: true,
           skipReason: "No valid Jira story link",
@@ -304,7 +324,7 @@ describe("bulkSyncTasksToJira", () => {
     expect(summary).not.toContain("skipped");
     expect(summary).not.toContain("0 failed");
     expect(summary).toContain("1 story not synced — add a Jira link");
-    expect(summary).toContain("— Counter Hub – PUDO by Bosta");
+    expect(summary).toContain("— Counter Hub pickup");
   });
 
   it("formatBulkSyncSummary separates failed from not synced", () => {

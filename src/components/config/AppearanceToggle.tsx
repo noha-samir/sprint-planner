@@ -13,12 +13,12 @@ function AppearanceIcon({ name }: { name: "system" | "light" | "dark" }) {
   if (name === "light") {
     return (
       <svg className="sidebar-appearance-icon" viewBox="0 0 16 16" aria-hidden>
-        <circle cx="8" cy="8" r="2.4" fill="none" stroke="currentColor" strokeWidth="1.4" />
+        <circle cx="8" cy="8" r="2.4" fill="none" stroke="currentColor" strokeWidth="1.6" />
         <path
           d="M8 1.6v1.5M8 12.9v1.5M1.6 8h1.5M12.9 8h1.5M3.3 3.3l1.1 1.1M11.6 11.6l1.1 1.1M12.7 3.3l-1.1 1.1M4.4 11.6l-1.1 1.1"
           fill="none"
           stroke="currentColor"
-          strokeWidth="1.4"
+          strokeWidth="1.6"
           strokeLinecap="round"
         />
       </svg>
@@ -31,7 +31,7 @@ function AppearanceIcon({ name }: { name: "system" | "light" | "dark" }) {
           d="M10.6 2.2a5.6 5.6 0 1 0 3.2 9.4A5.2 5.2 0 0 1 10.6 2.2Z"
           fill="none"
           stroke="currentColor"
-          strokeWidth="1.4"
+          strokeWidth="1.6"
           strokeLinejoin="round"
         />
       </svg>
@@ -39,8 +39,8 @@ function AppearanceIcon({ name }: { name: "system" | "light" | "dark" }) {
   }
   return (
     <svg className="sidebar-appearance-icon" viewBox="0 0 16 16" aria-hidden>
-      <rect x="2.2" y="3" width="11.6" height="8" rx="1.2" fill="none" stroke="currentColor" strokeWidth="1.4" />
-      <path d="M6.2 13.2h3.6M8 11v2.2" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+      <rect x="2.2" y="3" width="11.6" height="8" rx="1.2" fill="none" stroke="currentColor" strokeWidth="1.6" />
+      <path d="M6.2 13.2h3.6M8 11v2.2" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
     </svg>
   );
 }

@@ -382,6 +382,8 @@ model SquadJiraConfig {
   productManagerFieldIsUser   Boolean?
   subtaskSquadFieldId         String?
   subtaskSquadOptionId        String?
+  /** Jira issue type names left out of the Delivery report. Edited under People & Jira. */
+  excludedDeliveryIssueTypes  String[]  @default([])
   engineeringManagerFieldId   String?
   assigneesSyncedAt           DateTime?
   createdAt                   DateTime  @default(now())

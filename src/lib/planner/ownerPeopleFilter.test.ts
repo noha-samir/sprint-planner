@@ -11,7 +11,7 @@ const resources = [
   { name: "Sara Nabil", nickname: "Sara", type: "FE" as const },
   { name: "Omar Fathy", nickname: null, type: "BE" as const },
   { name: "Adam Lee", nickname: null, type: "BE" as const },
-  { name: "Mona Adel", nickname: null, type: "QC" as const },
+  { name: "Quinn Adel", nickname: null, type: "QC" as const },
   { name: "Morgan Price", nickname: "Morgan", type: "PM" as const },
   { name: "Guest Dev", nickname: null, type: "OtherSquad" as const },
 ];
@@ -23,7 +23,7 @@ describe("listOwnerPeopleGroups", () => {
     expect(listOwnerPeopleGroups("team", resources)).toEqual([
       { label: "BE", names: ["Adam Lee", "Omar Fathy"] },
       { label: "FE", names: ["Sara Nabil"] },
-      { label: "QC", names: ["Mona Adel"] },
+      { label: "QC", names: ["Quinn Adel"] },
     ]);
   });
 
@@ -83,8 +83,8 @@ describe("taskHasAssignedPerson", () => {
   });
 
   it("matches the QC Engineer and Product Manager fields Jira holds", () => {
-    const task = { jira: linked({ qcEngineer: "Mona Adel", productManager: "Morgan Price" }) };
-    expect(taskHasAssignedPerson(task, buildOwnerPeopleMatchSet(["Mona Adel"], resources))).toBe(true);
+    const task = { jira: linked({ qcEngineer: "Quinn Adel", productManager: "Morgan Price" }) };
+    expect(taskHasAssignedPerson(task, buildOwnerPeopleMatchSet(["Quinn Adel"], resources))).toBe(true);
     expect(taskHasAssignedPerson(task, buildOwnerPeopleMatchSet(["Morgan Price"], resources))).toBe(true);
   });
 
@@ -92,11 +92,11 @@ describe("taskHasAssignedPerson", () => {
     const plannerOnly = {
       ...emptyTask,
       beDevs: ["Omar Fathy"],
-      qcs: ["Mona Adel"],
+      qcs: ["Quinn Adel"],
       jira: linked(),
     };
     expect(taskHasAssignedPerson(plannerOnly, buildOwnerPeopleMatchSet(["Omar Fathy"], resources))).toBe(false);
-    expect(taskHasAssignedPerson(plannerOnly, buildOwnerPeopleMatchSet(["Mona Adel"], resources))).toBe(false);
+    expect(taskHasAssignedPerson(plannerOnly, buildOwnerPeopleMatchSet(["Quinn Adel"], resources))).toBe(false);
     const unlinked = { ...emptyTask, beDevs: ["Omar Fathy"], jiraAssigneeName: null };
     expect(taskHasAssignedPerson(unlinked, buildOwnerPeopleMatchSet(["Omar Fathy"], resources))).toBe(false);
   });

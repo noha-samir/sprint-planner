@@ -14,7 +14,7 @@ describe("buildSubtaskStatusChips", () => {
   it("orders BE, FE, Android, iOS and labels each chip with its status", () => {
     const chips = buildSubtaskStatusChips(
       withSubtasks([
-        { key: "BR-4", role: "ios", assigneeName: "Mona", hours: 3, status: "To Do" },
+        { key: "BR-4", role: "ios", assigneeName: "Quinn", hours: 3, status: "To Do" },
         { key: "BR-2", role: "fe", assigneeName: "Ali", hours: 5, status: "In Progress" },
         { key: "BR-3", role: "android", assigneeName: "", hours: 2, status: "Done" },
         { key: "BR-1", role: "be", assigneeName: "Sara", hours: 8, status: "Ready for Testing" },

@@ -13,7 +13,7 @@ describe("isActionFailureMessage", () => {
   it("flags updates that did not apply", () => {
     expect(
       isActionFailureMessage(
-        'Product Manager "Hala" from Jira is not on the Resources roster (or assignee map) — PM assignee was not updated',
+        'Product Manager "Taylor" from Jira is not on the Resources roster (or assignee map) — PM assignee was not updated',
       ),
     ).toBe(true);
     expect(
@@ -77,7 +77,7 @@ describe("formatBulkPullSummary", () => {
           storyName: "Story A",
           ok: true,
           warnings: [
-            'Product Manager "Hala" from Jira is not on the Resources roster — PM assignee was not updated',
+            'Product Manager "Taylor" from Jira is not on the Resources roster — PM assignee was not updated',
           ],
         },
         {
@@ -85,7 +85,7 @@ describe("formatBulkPullSummary", () => {
           storyName: "Story B",
           ok: true,
           warnings: [
-            'Product Manager "Hala" from Jira is not on the Resources roster — PM assignee was not updated',
+            'Product Manager "Taylor" from Jira is not on the Resources roster — PM assignee was not updated',
           ],
         },
       ],
@@ -104,7 +104,7 @@ describe("formatBulkPullSummary", () => {
           storyName: "Story A",
           ok: true,
           warnings: [
-            'Product Manager "Hala" from Jira is not on the Resources roster — PM assignee was not updated',
+            'Product Manager "Taylor" from Jira is not on the Resources roster — PM assignee was not updated',
           ],
         },
       ],

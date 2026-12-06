@@ -7,8 +7,10 @@ import { signOutAndClearJiraToken } from "@/lib/authz/signOutClient";
 import { useSession } from "next-auth/react";
 import { sessionCapabilities } from "@/lib/access/control";
 import { AppearanceToggle } from "@/components/config/AppearanceToggle";
+import { SquadSwitchDialog, SquadSwitchLoading } from "@/components/layout/SquadSwitchDialog";
 import { getSquadIcon } from "@/lib/ui/squadIcon";
-import { reloadPlannerFromServer } from "@/lib/planner/flushPlannerState";
+import { flushPlannerStateToServer, loadSquadBoard, reloadPlannerFromServer } from "@/lib/planner/flushPlannerState";
+import { useJiraSyncStore } from "@/store/useJiraSyncStore";
 import { usePlannerSaveStore } from "@/store/usePlannerSaveStore";
 import { usePlannerStore } from "@/store/usePlannerStore";
 
@@ -83,6 +85,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const setActiveSquadId = usePlannerStore((state) => state.setActiveSquadId);
   const [squadIds, setSquadIds] = useState<string[]>([]);
   const [squadNamesById, setSquadNamesById] = useState<Record<string, string>>({});
+  const [pendingSquadId, setPendingSquadId] = useState<string | null>(null);
+  const [switchingSquad, setSwitchingSquad] = useState(false);
   const email = session?.user?.email ?? "";
   const role = session?.user?.role;
   const sessionEnded = Boolean(session?.error === "SessionRevoked" || (email && !role));
@@ -154,47 +158,95 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     activeSquadId ||
     session?.user?.squadId ||
     "Squad";
+  const pendingSquadLabel =
+    (pendingSquadId && squadNamesById[pendingSquadId]) || pendingSquadId || "Squad";
+
+  const requestSquadSwitch = (nextSquadId: string) => {
+    if (!nextSquadId || nextSquadId === activeSquadId) return;
+    if (useJiraSyncStore.getState().active) {
+      usePlannerSaveStore.getState().markError("Wait until the Jira action finishes before switching squads");
+      return;
+    }
+    setPendingSquadId(nextSquadId);
+  };
+
+  const confirmSquadSwitch = async (confirmed: boolean) => {
+    if (!confirmed) {
+      if (!switchingSquad) setPendingSquadId(null);
+      return;
+    }
+    if (!pendingSquadId || !activeSquadId || switchingSquad) return;
+    if (useJiraSyncStore.getState().active) {
+      usePlannerSaveStore.getState().markError("Wait until the Jira action finishes before switching squads");
+      setPendingSquadId(null);
+      return;
+    }
+    setSwitchingSquad(true);
+    useJiraSyncStore.getState().clearSummary();
+    window.dispatchEvent(new Event("squad-switch-started"));
+    const planner = usePlannerStore.getState();
+    const boardBelongsHere = planner.boardSquadId != null && planner.boardSquadId === activeSquadId;
+    if (boardBelongsHere && planner.lastLocalMutationAt) {
+      const saveStore = usePlannerSaveStore.getState();
+      saveStore.markSaving();
+      const result = await flushPlannerStateToServer(activeSquadId);
+      if (useJiraSyncStore.getState().active) {
+        saveStore.clear();
+        setSwitchingSquad(false);
+        setPendingSquadId(null);
+        return;
+      }
+      if (result === "conflict") {
+        saveStore.markConflict();
+        setSwitchingSquad(false);
+        setPendingSquadId(null);
+        return;
+      }
+      if (result === "failed") {
+        saveStore.markError("Could not save planner");
+        setSwitchingSquad(false);
+        setPendingSquadId(null);
+        return;
+      }
+      saveStore.markSaved();
+    } else if (usePlannerSaveStore.getState().status === "error") {
+      usePlannerSaveStore.getState().clear();
+    }
+    const loaded = await loadSquadBoard(pendingSquadId);
+    if (loaded.status === "failed") {
+      usePlannerSaveStore.getState().markError("Could not open that squad");
+      setSwitchingSquad(false);
+      setPendingSquadId(null);
+      return;
+    }
+    usePlannerStore.getState().openSquadBoard(pendingSquadId, loaded.status === "ready" ? loaded.snapshot : null);
+    setPendingSquadId(null);
+    setSwitchingSquad(false);
+  };
 
   if (pathname === "/sign-in") {
     return <div className="h-full min-h-0 overflow-auto">{children}</div>;
   }
 
   return (
+    <>
     <div className={`app-shell theme-${theme}`}>
-      <aside className="app-sidebar flex h-full min-h-0 flex-col">
-        <div className="mb-2 shrink-0">
-          <h1 className="sidebar-title text-base font-bold leading-tight">Sprint Planner</h1>
-          <p className="sidebar-subtitle mt-0.5 text-[12px] leading-tight">Parallel FE/BE/QC scheduling</p>
+      <aside className="app-sidebar">
+        <div className="sidebar-brand">
+          <h1 className="sidebar-title">Sprint Planner</h1>
+          <p className="sidebar-subtitle">Parallel FE/BE/QC scheduling</p>
         </div>
-        <div className="mb-1 shrink-0">
-          <PlannerSaveStatusChip />
-        </div>
-        <nav className="shrink-0 space-y-0.5 overflow-visible pb-1">
-          {[...navTabs].map((tab) => {
-            const active = pathname === tab.href;
-            return (
-              <Link
-                key={tab.href}
-                href={tab.href}
-                className={`block min-w-0 rounded-lg px-2.5 py-1 text-[13px] font-medium leading-tight transition ${
-                  active ? "sidebar-link-active shadow-sm" : "sidebar-link"
-                }`}
-              >
-                <span className="mr-1.5">{tab.icon}</span>
-                {tab.label}
-              </Link>
-            );
-          })}
+        <PlannerSaveStatusChip />
+        <nav className="sidebar-nav">
           {canManageUsers ? (
-            <div className="mt-2 rounded-lg border border-white/20 bg-white/10 p-2">
-              <label className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-slate-200">
-                Squad
-              </label>
+            <div className="sidebar-squad">
+              <label className="sidebar-squad-label">Squad</label>
               <div className="squad-select-shell">
                 <select
-                  className="squad-select squad-select-dark w-full text-xs"
+                  className="squad-select squad-select-dark w-full"
                   value={activeSquadId ?? squadIds[0] ?? ""}
-                  onChange={(event) => setActiveSquadId(event.target.value || null)}
+                  onChange={(event) => requestSquadSwitch(event.target.value)}
+                  disabled={switchingSquad}
                   title="Super admin: choose the squad"
                 >
                   {squadIds.map((id) => (
@@ -206,46 +258,45 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </div>
             </div>
           ) : (
-            <div className="mt-2 rounded-lg border border-white/15 bg-white/5 px-2 py-1.5 text-center text-[11px] font-medium text-slate-200">
+            <div className="sidebar-squad-static">
               <span className="text-[10px] font-bold uppercase tracking-wide text-slate-300">Your squad</span>
-              <p className="mt-0.5 text-xs text-white">{activeSquadLabel}</p>
+              <p className="mt-0.5 truncate text-[13px] font-semibold text-white">{activeSquadLabel}</p>
             </div>
           )}
+          {[...navTabs].map((tab) => {
+            const active = pathname === tab.href;
+            return (
+              <Link
+                key={tab.href}
+                href={tab.href}
+                className={`sidebar-nav-link min-w-0 transition ${
+                  active ? "sidebar-link-active" : "sidebar-link"
+                }`}
+              >
+                <span className="sidebar-nav-icon" aria-hidden>
+                  {tab.icon}
+                </span>
+                <span className="truncate">{tab.label}</span>
+              </Link>
+            );
+          })}
         </nav>
-        <div className="mt-auto flex w-full shrink-0 flex-col gap-1 pt-2">
+        <div className="sidebar-footer">
         <AppearanceToggle />
-        <div className="sidebar-user-panel shrink-0">
-          <div className="flex w-full min-w-0 flex-col items-center gap-1 text-center">
+        <div className="sidebar-user-panel">
+          <div className="sidebar-user-row">
             <div
-              className="sidebar-avatar flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-xs font-bold text-white shadow-md ring-2 ring-white/25"
+              className="sidebar-avatar flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-xs font-bold text-white"
               aria-hidden
             >
               {initial}
             </div>
-            <p
-              className="w-full min-w-0 break-words px-0.5 text-[12px] font-medium leading-snug"
-              style={{ color: "var(--sidebar-text)", wordBreak: "break-word" }}
-              title={email}
-            >
-              {email || "Signed in"}
-            </p>
-            <p
-              className="w-full min-w-0 px-0.5 text-[11px] font-medium leading-snug text-slate-300/95"
-              title={activeSquadLabel}
-            >
-              {activeSquadLabel}
-            </p>
-            {contextualRoleLabel ? (
-              <span
-                className={`inline-flex shrink-0 items-center rounded-full border px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
-                  capabilities?.canWrite
-                    ? "border-amber-400/50 bg-amber-400/15 text-amber-100"
-                    : "border-white/20 bg-white/10 text-slate-200"
-                }`}
-              >
-                {contextualRoleLabel}
-              </span>
-            ) : null}
+            <div className="sidebar-user-copy">
+              <p className="sidebar-user-email" title={email}>
+                {email || "Signed in"}
+              </p>
+              {contextualRoleLabel ? <p className="sidebar-user-meta">{contextualRoleLabel}</p> : null}
+            </div>
           </div>
           <button
             type="button"
@@ -262,5 +313,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">{children}</div>
       </div>
     </div>
+    {pendingSquadId && !switchingSquad ? (
+      <SquadSwitchDialog
+        fromName={activeSquadLabel}
+        toName={pendingSquadLabel}
+        busy={false}
+        onChoose={(confirmed) => void confirmSquadSwitch(confirmed)}
+      />
+    ) : null}
+    {switchingSquad ? <SquadSwitchLoading toName={pendingSquadLabel} /> : null}
+    </>
   );
 }

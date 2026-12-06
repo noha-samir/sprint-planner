@@ -277,10 +277,23 @@ const shellFromSearch = (
   testingFieldId: string,
   includeSubtasks: boolean,
   keepExcluded = false,
+  excludedIssueTypes: readonly string[] = [],
 ): IssueShell | null => {
   const key = issue.key?.trim().toUpperCase();
   const isSubtask = issue.fields?.issuetype?.subtask === true;
-  if (!key || (!includeSubtasks && isSubtask) || (!keepExcluded && isExcludedDeliveryTicket(issue.fields?.issuetype?.name))) return null;
+  if (
+    !key ||
+    (!includeSubtasks && isSubtask) ||
+    (!keepExcluded &&
+      isExcludedDeliveryTicket(
+        issue.fields?.issuetype?.name,
+        issue.fields?.summary,
+        issue.fields?.status?.name,
+        excludedIssueTypes,
+      ))
+  ) {
+    return null;
+  }
   const fields = issue.fields ?? {};
   const parent = parentOf(fields.parent as { key?: string; fields?: { summary?: string; issuetype?: { name?: string } } } | null);
   const changed = fields.statuscategorychangedate;
@@ -454,6 +467,7 @@ const searchShells = async (
   squadGate?: { fieldId: string; optionId: string; source: "squad-search" | "parent-check" },
   includeSubtasks = false,
   keepExcluded = false,
+  excludedIssueTypes: readonly string[] = [],
 ): Promise<{ shells: IssueShell[]; truncated: boolean }> => {
   const fields = ["summary", "issuetype", "status", "parent", "statuscategorychangedate", "created"];
   if (developmentFieldId) fields.push(developmentFieldId);
@@ -470,7 +484,14 @@ const searchShells = async (
   const shells: IssueShell[] = [];
   const seen = new Set<string>();
   for (const issue of maxIssues != null ? searched.slice(0, maxIssues) : searched) {
-    const shell = shellFromSearch(issue, developmentFieldId, testingFieldId, includeSubtasks, keepExcluded);
+    const shell = shellFromSearch(
+      issue,
+      developmentFieldId,
+      testingFieldId,
+      includeSubtasks,
+      keepExcluded,
+      excludedIssueTypes,
+    );
     if (!shell || seen.has(shell.key)) continue;
     if (
       squadGate &&
@@ -520,6 +541,7 @@ const expandEpicChildren = async (
   testingFieldId: string,
   squadClause: string,
   squadGate: { fieldId: string; optionId: string; source: "squad-search" | "parent-check" } | undefined,
+  excludedIssueTypes: readonly string[],
 ): Promise<void> => {
   const expanded = new Set<string>();
   for (let depth = 0; depth < 3; depth += 1) {
@@ -532,12 +554,14 @@ const expandEpicChildren = async (
       const chunk = epicKeys.slice(index, index + 40);
       const found = await searchShells(
         credentials,
-        `parent in (${chunk.join(", ")}) AND ${squadClause} AND issuetype not in subTaskIssueTypes() AND ${excludedDeliveryTypeJql()} ORDER BY key ASC`,
+        `parent in (${chunk.join(", ")}) AND ${squadClause} AND issuetype not in subTaskIssueTypes() AND ${excludedDeliveryTypeJql(excludedIssueTypes)} ORDER BY key ASC`,
         developmentFieldId,
         testingFieldId,
         undefined,
         squadGate,
         false,
+        false,
+        excludedIssueTypes,
       );
       for (const shell of found.shells) {
         if (!known.has(shell.key)) known.set(shell.key, shell);
@@ -574,6 +598,7 @@ export const loadDeliveryReport = async (
     : undefined;
   const developmentFieldId = config.parentStoryFields.developmentEstimateHours.trim();
   const testingFieldId = config.parentStoryFields.testingEstimateHours.trim();
+  const excludedIssueTypes = config.excludedDeliveryIssueTypes ?? [];
   const warnings: string[] = [];
   let boardSprints: Array<DeliveryBoardSprint & { boardId: number }> = [];
   try {
@@ -594,6 +619,7 @@ export const loadDeliveryReport = async (
     from: range.from,
     to: range.to,
     sprintIds,
+    excludedIssueTypes,
   });
   if (!jql) {
     throw new JiraApiError("The delivery search could not be built for this squad.", 400);
@@ -606,11 +632,32 @@ export const loadDeliveryReport = async (
     from: range.from,
     to: range.to,
     sprintIds,
+    excludedIssueTypes,
   });
   const [primary, squadSubtasks] = await Promise.all([
-    searchShells(credentials, jql, developmentFieldId, testingFieldId, undefined, squadSearchGate),
+    searchShells(
+      credentials,
+      jql,
+      developmentFieldId,
+      testingFieldId,
+      undefined,
+      squadSearchGate,
+      false,
+      false,
+      excludedIssueTypes,
+    ),
     subtaskJql
-      ? searchShells(credentials, subtaskJql, developmentFieldId, testingFieldId, undefined, squadSearchGate, true)
+      ? searchShells(
+          credentials,
+          subtaskJql,
+          developmentFieldId,
+          testingFieldId,
+          undefined,
+          squadSearchGate,
+          true,
+          false,
+          excludedIssueTypes,
+        )
       : Promise.resolve({ shells: [] as IssueShell[], truncated: false }),
   ]);
 
@@ -622,7 +669,15 @@ export const loadDeliveryReport = async (
   const squadChildGate = squadFieldId
     ? { fieldId: squadFieldId, optionId: squadOptionId, source: "parent-check" as const }
     : undefined;
-  await expandEpicChildren(credentials, byKey, developmentFieldId, testingFieldId, squadClause, squadChildGate);
+  await expandEpicChildren(
+    credentials,
+    byKey,
+    developmentFieldId,
+    testingFieldId,
+    squadClause,
+    squadChildGate,
+    excludedIssueTypes,
+  );
 
   const pendingIssue = (shell: IssueShell): DeliveryIssueInput => ({
     ...shell,
@@ -650,6 +705,7 @@ export const loadDeliveryReport = async (
       nowIso: now.toISOString(),
       trustSearchKeys: issues.map((issue) => issue.key),
       trustStillWorkingKeys: [],
+      excludedIssueTypes,
     });
     const records = listed.records.map(clearPeriodFlags);
     const stillWorking = listed.stillWorking.map(clearPeriodFlags);
@@ -690,6 +746,7 @@ export const loadDeliveryReport = async (
     truncated: false,
     warnings,
     nowIso: now.toISOString(),
+    excludedIssueTypes,
   });
 };
 
@@ -715,6 +772,7 @@ export const loadDeliveryDetails = async (
   if (unique.length === 0) return [];
   const developmentFieldId = config.parentStoryFields.developmentEstimateHours.trim();
   const testingFieldId = config.parentStoryFields.testingEstimateHours.trim();
+  const excludedIssueTypes = config.excludedDeliveryIssueTypes ?? [];
   const squadOptionId = config.subtaskSquadOptionId.trim();
   const squadField = jqlFieldRef(config.subtaskSquadFieldId);
   const squadFieldId = squadRestFieldId(config.subtaskSquadFieldId);
@@ -747,12 +805,14 @@ export const loadDeliveryDetails = async (
   const directChildren = unique.length && squadClause
     ? await searchShells(
         credentials,
-        `parent in (${unique.join(", ")}) AND ${squadClause} ORDER BY key ASC`,
+        `parent in (${unique.join(", ")}) AND ${squadClause} AND ${excludedDeliveryTypeJql(excludedIssueTypes)} ORDER BY key ASC`,
         developmentFieldId,
         testingFieldId,
         undefined,
         squadChildGate,
         true,
+        false,
+        excludedIssueTypes,
       )
     : { shells: [] as IssueShell[], truncated: false };
   for (const shell of directChildren.shells) remember(shell);
@@ -760,19 +820,21 @@ export const loadDeliveryDetails = async (
   if (storyKeys.length > 0 && squadClause) {
     const grandchildren = await searchShells(
       credentials,
-      `parent in (${storyKeys.join(", ")}) AND ${squadClause} ORDER BY key ASC`,
+      `parent in (${storyKeys.join(", ")}) AND ${squadClause} AND ${excludedDeliveryTypeJql(excludedIssueTypes)} ORDER BY key ASC`,
       developmentFieldId,
       testingFieldId,
       undefined,
       squadChildGate,
       true,
+      false,
+      excludedIssueTypes,
     );
     for (const shell of grandchildren.shells) remember(shell);
   }
   const childStatuses = new Map<string, Array<{ status: string; issueType: string }>>();
   for (const child of directChildren.shells) {
     const parentKey = child.parentKey?.trim().toUpperCase() ?? "";
-    if (!epicKeys.has(parentKey) || isExcludedDeliveryTicket(child.issueType, child.summary, child.status)) continue;
+    if (!epicKeys.has(parentKey) || isExcludedDeliveryTicket(child.issueType, child.summary, child.status, excludedIssueTypes)) continue;
     const statuses = childStatuses.get(parentKey) ?? [];
     statuses.push({ status: child.status, issueType: child.issueType });
     childStatuses.set(parentKey, statuses);

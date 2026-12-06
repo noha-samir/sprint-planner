@@ -34,7 +34,7 @@ vi.mock("./discoverSubtasks", () => ({
   mergeDiscoveredIntoJiraMeta: vi.fn(() => ({
     parentIssueKey: "BR-1",
     lastPushedAt: null,
-    subtasks: [{ key: "BR-FE", role: "fe" as const, assigneeName: "Karim", hours: 4 }],
+    subtasks: [{ key: "BR-FE", role: "fe" as const, assigneeName: "Jordan", hours: 4 }],
   })),
 }));
 
@@ -61,7 +61,7 @@ const task = (): Task => ({
   storyName: "Pricing Engine",
   storyLink: "https://example.atlassian.net/browse/BR-1",
   poPriority: null,
-  feDevs: ["Karim"],
+  feDevs: ["Jordan"],
   feHours: 4,
   beDevs: [],
   beHours: 0,
@@ -84,7 +84,7 @@ describe("syncTaskToJira", () => {
 
   it("updates existing subtask assignee and hours", async () => {
     const config = defaultSquadJiraConfig();
-    config.assigneeMap = { Karim: "fe-1", Alice: "qc-1" };
+    config.assigneeMap = { Jordan: "fe-1", Alice: "qc-1" };
     config.productManagerJiraAccountId = "pm-1";
     config.parentStoryFields = {
       developmentEstimateHours: "customfield_1",
@@ -117,7 +117,7 @@ describe("syncTaskToJira", () => {
 
   it("sets parent development estimate to FE + BE + MO hours", async () => {
     const config = defaultSquadJiraConfig();
-    config.assigneeMap = { Karim: "fe-1", Nour: "mo-1", Alice: "qc-1" };
+    config.assigneeMap = { Jordan: "fe-1", Avery: "mo-1", Alice: "qc-1" };
     config.productManagerJiraAccountId = "pm-1";
     config.parentStoryFields = {
       developmentEstimateHours: "customfield_1",
@@ -128,9 +128,9 @@ describe("syncTaskToJira", () => {
     };
 
     const withMobile = task();
-    withMobile.beDevs = ["Karim"];
+    withMobile.beDevs = ["Jordan"];
     withMobile.beHours = 3;
-    withMobile.androidDevs = ["Nour"];
+    withMobile.androidDevs = ["Avery"];
     withMobile.androidHours = 5;
 
     await syncTaskToJira(withMobile, config);
@@ -177,7 +177,7 @@ describe("syncTaskToJira", () => {
     );
 
     const config = defaultSquadJiraConfig();
-    config.assigneeMap = { Karim: "fe-1", Alice: "qc-1" };
+    config.assigneeMap = { Jordan: "fe-1", Alice: "qc-1" };
     config.productManagerJiraAccountId = "pm-1";
     config.parentStoryFields = {
       developmentEstimateHours: "customfield_1",
@@ -200,7 +200,7 @@ describe("syncTaskToJira", () => {
     );
 
     const config = defaultSquadJiraConfig();
-    config.assigneeMap = { Karim: "fe-1", Alice: "qc-1" };
+    config.assigneeMap = { Jordan: "fe-1", Alice: "qc-1" };
     config.productManagerJiraAccountId = "pm-1";
     config.parentStoryFields = {
       developmentEstimateHours: "customfield_10001",
@@ -223,7 +223,7 @@ describe("syncTaskToJira", () => {
 
   it("keeps lastPulledAt and reports statusSynced when the status matches", async () => {
     const config = defaultSquadJiraConfig();
-    config.assigneeMap = { Karim: "fe-1", Alice: "qc-1" };
+    config.assigneeMap = { Jordan: "fe-1", Alice: "qc-1" };
     const pulled = task();
     pulled.jira = { parentIssueKey: "BR-1", lastPushedAt: null, lastPulledAt: "2026-09-29T10:00:00.000Z", subtasks: [] };
 
@@ -239,7 +239,7 @@ describe("syncTaskToJira", () => {
       { key: "BR-QA", summary: "QA checklist", status: "Done" },
     ]);
     const config = defaultSquadJiraConfig();
-    config.assigneeMap = { Karim: "fe-1", Alice: "qc-1" };
+    config.assigneeMap = { Jordan: "fe-1", Alice: "qc-1" };
 
     const result = await syncTaskToJira(task(), config);
 
@@ -253,7 +253,7 @@ describe("syncTaskToJira", () => {
       { key: "BR-FE", summary: "[FE] Pricing Engine", status: "In Progress" },
     ]);
     const config = defaultSquadJiraConfig();
-    config.assigneeMap = { Karim: "fe-1", Alice: "qc-1" };
+    config.assigneeMap = { Jordan: "fe-1", Alice: "qc-1" };
 
     const result = await syncTaskToJira({ ...task(), status: "Testing" }, config);
 
@@ -271,7 +271,7 @@ describe("syncTaskToJira", () => {
       subtasks: [],
     });
     const config = defaultSquadJiraConfig();
-    config.assigneeMap = { Karim: "fe-1", Alice: "qc-1" };
+    config.assigneeMap = { Jordan: "fe-1", Alice: "qc-1" };
 
     const result = await syncTaskToJira(task(), config);
 
@@ -282,14 +282,14 @@ describe("syncTaskToJira", () => {
 
   it("skips an existing subtask when summary, assignee and hours match the last sync", async () => {
     const config = defaultSquadJiraConfig();
-    config.assigneeMap = { Karim: "fe-1", Alice: "qc-1" };
+    config.assigneeMap = { Jordan: "fe-1", Alice: "qc-1" };
     config.parentStoryFields = { ...config.parentStoryFields, testingEstimateHours: "customfield_2" };
     const synced = task();
     synced.qcHours = 5;
     synced.jira = {
       parentIssueKey: "BR-1",
       lastPushedAt: "2026-09-29T10:00:00.000Z",
-      subtasks: [{ key: "BR-FE", role: "fe", assigneeName: "Karim", hours: 4, status: "In Progress" }],
+      subtasks: [{ key: "BR-FE", role: "fe", assigneeName: "Jordan", hours: 4, status: "In Progress" }],
     };
     vi.mocked(discoverSubtasks.listParentSubtasks).mockResolvedValueOnce([
       { key: "BR-FE", summary: "[FE] Pricing Engine", status: "In Progress" },
@@ -305,19 +305,19 @@ describe("syncTaskToJira", () => {
       expect.objectContaining({ customfield_2: 5 }),
     );
     expect(result.jira.subtasks).toEqual([
-      { key: "BR-FE", role: "fe", assigneeName: "Karim", hours: 4, status: "In Progress" },
+      { key: "BR-FE", role: "fe", assigneeName: "Jordan", hours: 4, status: "In Progress" },
     ]);
   });
 
   it("still updates the subtask when hours changed since the last sync", async () => {
     const config = defaultSquadJiraConfig();
-    config.assigneeMap = { Karim: "fe-1", Alice: "qc-1" };
+    config.assigneeMap = { Jordan: "fe-1", Alice: "qc-1" };
     const synced = task();
     synced.feHours = 6;
     synced.jira = {
       parentIssueKey: "BR-1",
       lastPushedAt: "2026-09-29T10:00:00.000Z",
-      subtasks: [{ key: "BR-FE", role: "fe", assigneeName: "Karim", hours: 4 }],
+      subtasks: [{ key: "BR-FE", role: "fe", assigneeName: "Jordan", hours: 4 }],
     };
 
     await syncTaskToJira(synced, config);
@@ -331,7 +331,7 @@ describe("syncTaskToJira", () => {
 
   it("parent-only push (QC engineer + PM, no dev work) leaves subtasks and the 0 Dev estimate alone", async () => {
     const config = defaultSquadJiraConfig();
-    config.assigneeMap = { Alice: "qc-1", Hala: "pm-1" };
+    config.assigneeMap = { Alice: "qc-1", Taylor: "pm-1" };
     config.productManagerFieldIsUser = true;
     config.qcEngineerFieldIsUser = true;
     config.parentStoryFields = {
@@ -347,7 +347,7 @@ describe("syncTaskToJira", () => {
       feHours: 0,
       qcHours: 0,
       qcs: ["Alice"],
-      productManagers: ["Hala"],
+      productManagers: ["Taylor"],
     };
 
     const result = await syncTaskToJira(parentOnly, config);
@@ -390,7 +390,7 @@ describe("syncTaskToJira", () => {
       warning: 'Could not move BR-1 from "To Do" to "Ready for Testing".',
     });
     const config = defaultSquadJiraConfig();
-    config.assigneeMap = { Karim: "fe-1", Alice: "qc-1" };
+    config.assigneeMap = { Jordan: "fe-1", Alice: "qc-1" };
 
     const result = await syncTaskToJira(task(), config);
 
@@ -399,7 +399,7 @@ describe("syncTaskToJira", () => {
 
   it("stores the pushed values as the new Needs push baseline", async () => {
     const config = defaultSquadJiraConfig();
-    config.assigneeMap = { Karim: "fe-1", Alice: "qc-1" };
+    config.assigneeMap = { Jordan: "fe-1", Alice: "qc-1" };
 
     const result = await syncTaskToJira(task(), config);
 
@@ -410,7 +410,7 @@ describe("syncTaskToJira", () => {
   it("keeps the previous baseline when a Jira call fails so the story still needs a push", async () => {
     vi.mocked(client.updateJiraParentIssue).mockRejectedValueOnce(new Error("Jira is down"));
     const config = defaultSquadJiraConfig();
-    config.assigneeMap = { Karim: "fe-1", Alice: "qc-1" };
+    config.assigneeMap = { Jordan: "fe-1", Alice: "qc-1" };
     config.parentStoryFields = { ...config.parentStoryFields, testingEstimateHours: "customfield_2" };
     const previous = buildJiraSyncedFields({ ...task(), qcHours: 8 });
     const edited: Task = {
@@ -432,7 +432,7 @@ describe("syncTaskToJira", () => {
       warning: 'Could not move BR-1 from "To Do" to "Testing".',
     });
     const config = defaultSquadJiraConfig();
-    config.assigneeMap = { Karim: "fe-1", Alice: "qc-1" };
+    config.assigneeMap = { Jordan: "fe-1", Alice: "qc-1" };
     const testing: Task = { ...task(), status: "Testing" };
 
     const result = await syncTaskToJira(testing, config);

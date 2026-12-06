@@ -16,7 +16,7 @@ vi.mock("@/lib/db/prisma", () => ({
   },
 }));
 
-const squadRow = { id: "ventures", name: "Ventures", emEmail: "em@x.co", pmEmails: [], hidden: false };
+const squadRow = { id: "ventures", name: "Alpha", emEmail: "em@x.co", pmEmails: [], hidden: false };
 const userRow = (email: string) => ({ email, role: "super_admin", squadId: "ventures" });
 
 const mockDb = (email: string) => {

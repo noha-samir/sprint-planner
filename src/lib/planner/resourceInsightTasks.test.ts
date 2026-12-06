@@ -7,7 +7,7 @@ import {
 } from "./resourceInsightTasks";
 import type { Resource, Task } from "@/lib/scheduler/types";
 
-const beNoha: Resource = { name: "Noha Helmy", type: "BE" };
+const beAlex: Resource = { name: "Alex Rivera", type: "BE" };
 
 const baseTask = (overrides: Partial<Task>): Task => ({
   id: "t1",
@@ -16,7 +16,7 @@ const baseTask = (overrides: Partial<Task>): Task => ({
   poPriority: null,
   feDevs: [],
   feHours: 0,
-  beDevs: ["Noha Helmy"],
+  beDevs: ["Alex Rivera"],
   beHours: 0,
   androidDevs: [],
   androidHours: 0,
@@ -41,13 +41,13 @@ const baseTask = (overrides: Partial<Task>): Task => ({
 describe("resourceInsightTasks", () => {
   it("counts zero-hour assignments", () => {
     const task = baseTask({ beHours: 0 });
-    expect(isResourceAssignedOnTask(task, beNoha)).toBe(true);
-    expect(hoursForResourceOnTask(task, beNoha, [beNoha])).toBe(0);
+    expect(isResourceAssignedOnTask(task, beAlex)).toBe(true);
+    expect(hoursForResourceOnTask(task, beAlex, [beAlex])).toBe(0);
   });
 
   it("matches nickname aliases on assignee labels", () => {
-    const resource: Resource = { name: "Noha Helmy", type: "BE", nickname: "Noha" };
-    const task = baseTask({ beDevs: ["Noha"], beHours: 8 });
+    const resource: Resource = { name: "Alex Rivera", type: "BE", nickname: "Alex" };
+    const task = baseTask({ beDevs: ["Alex"], beHours: 8 });
     expect(isResourceAssignedOnTask(task, resource)).toBe(true);
     expect(hoursForResourceOnTask(task, resource, [resource])).toBe(8);
   });
@@ -64,8 +64,8 @@ describe("resourceInsightTasks", () => {
         }),
         baseTask({ id: "c", storyLink: "https://jira.example/browse/BR-2", beHours: 2 }),
       ],
-      beNoha,
-      [beNoha],
+      beAlex,
+      [beAlex],
     );
 
     expect(rows).toHaveLength(2);
@@ -77,14 +77,14 @@ describe("resourceInsightTasks", () => {
 
   it("returns zero BE hours when story is in Testing", () => {
     const task = baseTask({ beHours: 12, status: "Testing", qcHours: 6, qcs: ["QC-1"] });
-    expect(hoursForResourceOnTask(task, beNoha, [beNoha])).toBe(0);
+    expect(hoursForResourceOnTask(task, beAlex, [beAlex])).toBe(0);
   });
 
   it("skips next-sprint carry rows", () => {
     const rows = buildResourceInsightTaskRows(
       [baseTask({ carryToNextSprint: true, beHours: 4 })],
-      beNoha,
-      [beNoha],
+      beAlex,
+      [beAlex],
     );
     expect(rows).toHaveLength(0);
   });
@@ -98,8 +98,8 @@ describe("resourceInsightTasks", () => {
         baseTask({ id: "rfp", storyLink: "https://jira.example/browse/BR-4", status: "Ready for Production", beHours: 8 }),
         baseTask({ id: "todo", storyLink: "https://jira.example/browse/BR-5", status: "To Do", beHours: 5 }),
       ],
-      beNoha,
-      [beNoha],
+      beAlex,
+      [beAlex],
     );
     expect(rows.map((row) => [row.taskId, row.pastDev, row.totalHours])).toEqual([
       ["uat", true, 0],
@@ -114,17 +114,17 @@ describe("resourceInsightTasks", () => {
       issueType: "Technical Task",
       beDevs: [],
       feHours: 6,
-      jiraAssigneeName: "Noha Helmy",
+      jiraAssigneeName: "Alex Rivera",
       status: "In Progress",
     });
-    expect(isResourceAssignedOnTask(technical, beNoha)).toBe(true);
-    expect(hoursForResourceOnTask(technical, beNoha, [beNoha])).toBe(6);
-    expect(buildResourceInsightTaskRows([technical], beNoha, [beNoha])).toMatchObject([{ totalHours: 6, pastDev: false }]);
+    expect(isResourceAssignedOnTask(technical, beAlex)).toBe(true);
+    expect(hoursForResourceOnTask(technical, beAlex, [beAlex])).toBe(6);
+    expect(buildResourceInsightTaskRows([technical], beAlex, [beAlex])).toMatchObject([{ totalHours: 6, pastDev: false }]);
   });
 
   it("uses a Technical Task's FE/BE subtask assignees over the issue assignee and splits Dev hours", () => {
     const feSara: Resource = { name: "Sara", type: "FE" };
-    const roster = [beNoha, feSara];
+    const roster = [beAlex, feSara];
     const technical = baseTask({
       issueType: "Technical Task",
       beDevs: [],
@@ -134,22 +134,22 @@ describe("resourceInsightTasks", () => {
         parentIssueKey: "BR-1",
         lastPushedAt: null,
         subtasks: [
-          { key: "BR-2", role: "be", assigneeName: "Noha Helmy", hours: 6 },
+          { key: "BR-2", role: "be", assigneeName: "Alex Rivera", hours: 6 },
           { key: "BR-3", role: "fe", assigneeName: "Sara", hours: 4 },
         ],
       },
     });
-    expect(isResourceAssignedOnTask(technical, beNoha)).toBe(true);
-    expect(hoursForResourceOnTask(technical, beNoha, roster)).toBe(5);
+    expect(isResourceAssignedOnTask(technical, beAlex)).toBe(true);
+    expect(hoursForResourceOnTask(technical, beAlex, roster)).toBe(5);
     expect(hoursForResourceOnTask(technical, feSara, roster)).toBe(5);
   });
 
   it("ignores the Jira assignee on non-technical stories and Technical Tasks owned by someone else", () => {
-    const story = baseTask({ beDevs: [], beHours: 4, jiraAssigneeName: "Noha Helmy" });
+    const story = baseTask({ beDevs: [], beHours: 4, jiraAssigneeName: "Alex Rivera" });
     const otherOwner = baseTask({ issueType: "Technical Task", beDevs: [], feHours: 6, jiraAssigneeName: "Someone Else" });
-    expect(isResourceAssignedOnTask(story, beNoha)).toBe(false);
-    expect(isResourceAssignedOnTask(otherOwner, beNoha)).toBe(false);
-    expect(hoursForResourceOnTask(otherOwner, beNoha, [beNoha])).toBe(0);
+    expect(isResourceAssignedOnTask(story, beAlex)).toBe(false);
+    expect(isResourceAssignedOnTask(otherOwner, beAlex)).toBe(false);
+    expect(hoursForResourceOnTask(otherOwner, beAlex, [beAlex])).toBe(0);
   });
 
   it("tags origin from carriedFromPreviousSprint", () => {
@@ -158,8 +158,8 @@ describe("resourceInsightTasks", () => {
         baseTask({ id: "new", storyLink: "https://jira.example/browse/BR-10", beHours: 4, carriedFromPreviousSprint: false }),
         baseTask({ id: "carry", storyLink: "https://jira.example/browse/BR-11", beHours: 3, carriedFromPreviousSprint: true }),
       ],
-      beNoha,
-      [beNoha],
+      beAlex,
+      [beAlex],
     );
     expect(rows.find((row) => row.taskId === "new")?.origin).toBe("new");
     expect(rows.find((row) => row.taskId === "carry")?.origin).toBe("carry");

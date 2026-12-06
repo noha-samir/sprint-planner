@@ -39,10 +39,10 @@ describe("resourceIdentity", () => {
     const roster: Resource[] = [
       ...resources,
       { name: "Morgan Price", type: "PM" },
-      { name: "Hala", type: "PM" },
+      { name: "Taylor", type: "PM" },
     ];
     expect(
-      coerceAssigneesForRole(["Morgan Price", "Sam Lee", "Hala"], roster, ["FE"]),
+      coerceAssigneesForRole(["Morgan Price", "Sam Lee", "Taylor"], roster, ["FE"]),
     ).toEqual(["Sam Lee"]);
     expect(isBlockedEngineeringAssignee("Morgan Price", roster)).toBe(true);
   });
@@ -59,8 +59,8 @@ describe("resourceIdentity", () => {
 
 describe("subtaskAssigneesOutsideRole", () => {
   const roster: Resource[] = [
-    { name: "Mohamed Elkholaey", type: "BE" },
-    { name: "Silvia Hassan", type: "OtherSquad" },
+    { name: "Parker Quinn", type: "BE" },
+    { name: "Avery Chen", type: "OtherSquad" },
   ];
   const jira = (subtasks: Array<{ role: "fe" | "be" | "android" | "ios"; assigneeName: string }>) => ({
     parentIssueKey: "BR-1",
@@ -74,16 +74,16 @@ describe("subtaskAssigneesOutsideRole", () => {
       {
         issueType: "Story",
         jira: jira([
-          { role: "be", assigneeName: "Mohamed Elkholaey" },
-          { role: "be", assigneeName: "Silvia Hassan" },
-          { role: "be", assigneeName: "Silvia Hassan" },
+          { role: "be", assigneeName: "Parker Quinn" },
+          { role: "be", assigneeName: "Avery Chen" },
+          { role: "be", assigneeName: "Avery Chen" },
         ]),
       },
       roster,
     );
-    expect(skipped).toEqual([{ name: "Silvia Hassan", role: "be", type: "OtherSquad" }]);
+    expect(skipped).toEqual([{ name: "Avery Chen", role: "be", type: "OtherSquad" }]);
     expect(formatSubtaskAssigneesOutsideRole(skipped)).toEqual([
-      "Silvia Hassan (Other squad) has a BE subtask in Jira — not added to BE",
+      "Avery Chen (Other squad) has a BE subtask in Jira — not added to BE",
     ]);
   });
 
@@ -93,7 +93,7 @@ describe("subtaskAssigneesOutsideRole", () => {
     ).toEqual([]);
     expect(
       subtaskAssigneesOutsideRole(
-        { issueType: "Technical Task", jira: jira([{ role: "be", assigneeName: "Silvia Hassan" }]) },
+        { issueType: "Technical Task", jira: jira([{ role: "be", assigneeName: "Avery Chen" }]) },
         roster,
       ),
     ).toEqual([]);
@@ -102,8 +102,8 @@ describe("subtaskAssigneesOutsideRole", () => {
 
 describe("subtaskAssigneesOutsideRole", () => {
   const roster: Resource[] = [
-    { name: "Mohamed Elkholaey", type: "BE" },
-    { name: "Silvia Hassan", type: "OtherSquad" },
+    { name: "Parker Quinn", type: "BE" },
+    { name: "Avery Chen", type: "OtherSquad" },
   ];
   const jira = (issueType: string) => ({
     issueType,
@@ -112,9 +112,9 @@ describe("subtaskAssigneesOutsideRole", () => {
       lastPushedAt: null,
       lastPulledAt: null,
       subtasks: [
-        { key: "BR-2", role: "be" as const, assigneeName: "Mohamed Elkholaey", hours: 6 },
-        { key: "BR-3", role: "be" as const, assigneeName: "Silvia Hassan", hours: 5 },
-        { key: "BR-4", role: "be" as const, assigneeName: "Silvia Hassan", hours: 1 },
+        { key: "BR-2", role: "be" as const, assigneeName: "Parker Quinn", hours: 6 },
+        { key: "BR-3", role: "be" as const, assigneeName: "Avery Chen", hours: 5 },
+        { key: "BR-4", role: "be" as const, assigneeName: "Avery Chen", hours: 1 },
         { key: "BR-5", role: "fe" as const, assigneeName: "Not On Roster", hours: 2 },
       ],
     },
@@ -122,9 +122,9 @@ describe("subtaskAssigneesOutsideRole", () => {
 
   it("lists roster people the role does not allow, once per role", () => {
     const skipped = subtaskAssigneesOutsideRole(jira("Story"), roster);
-    expect(skipped).toEqual([{ name: "Silvia Hassan", role: "be", type: "OtherSquad" }]);
+    expect(skipped).toEqual([{ name: "Avery Chen", role: "be", type: "OtherSquad" }]);
     expect(formatSubtaskAssigneesOutsideRole(skipped)).toEqual([
-      "Silvia Hassan (Other squad) has a BE subtask in Jira — not added to BE",
+      "Avery Chen (Other squad) has a BE subtask in Jira — not added to BE",
     ]);
   });
 

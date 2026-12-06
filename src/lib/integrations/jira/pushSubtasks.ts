@@ -1,6 +1,7 @@
 import type { Task } from "@/lib/scheduler/types";
 import {
   createJiraSubtask,
+  getJiraIssueFieldValue,
   JiraApiError,
   updateJiraParentIssue,
   updateJiraSubtask,
@@ -15,7 +16,7 @@ import {
 import { isJiraStoryLink, parseJiraIssueKey, projectKeyFromIssueKey } from "./issueKey";
 import { taskHasJiraDevWork } from "./syncEligibility";
 import { buildJiraSyncedFields, listJiraPendingChanges } from "./syncedFields";
-import { buildParentJiraFieldPayload } from "./parentFields";
+import { branchNameToPush, buildParentJiraFieldPayload } from "./parentFields";
 import { SUBTASK_DONE_STATUS, subtaskStatusLeftAlone } from "./subtaskDone";
 import { pushPlannerStatusToJira } from "./syncIssueStatus";
 import { isSameJiraStatus } from "./statusMap";
@@ -244,6 +245,17 @@ export const syncTaskToJira = async (
     for (const row of subtasks) {
       const status = createdStatusByKey.get(row.key);
       if (!row.status && status) row.status = status;
+    }
+  }
+
+  const branchFieldId = squadConfig.parentStoryFields.branchName.trim();
+  if (branchFieldId && parentPlan.branchName) {
+    try {
+      const existing = await getJiraIssueFieldValue(credentials, parentIssueKey, branchFieldId);
+      parentPlan.branchName = branchNameToPush(existing, parentPlan.branchName);
+    } catch {
+      warnings.push(`Could not read the branch name on ${parentIssueKey} — left it unchanged.`);
+      parentPlan.branchName = "";
     }
   }
 

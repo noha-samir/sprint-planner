@@ -34,6 +34,14 @@ import {
   type JiraPendingChange,
 } from "@/lib/integrations/jira/syncedFields";
 import type { RemoteChangedTask } from "@/lib/integrations/jira/remoteChanges";
+import {
+  PULL_SUGGEST_INTERVAL_MS,
+  storiesSafeToSuggestPull,
+  tasksEligibleForPullSuggestion,
+  tasksForSuggestedPull,
+  type PullSuggestStory,
+} from "@/lib/integrations/jira/suggestPull";
+import { getPlannerServerReadySquadId, subscribePlannerServerReady } from "@/lib/planner/plannerServerReady";
 import { formatBulkSyncConfirmMessage, formatBulkSyncSummaryModel, bulkSyncHasActionErrors, type BulkSyncTaskResult } from "@/lib/integrations/jira/bulkSyncMessages";
 import { formatJiraStatusJumpWarning, jiraStatusJump } from "@/lib/integrations/jira/statusWalk";
 import {
@@ -65,12 +73,11 @@ import {
 import { buildTaskDetailsSummaryChips, buildTaskDetailsSummaryRows } from "@/lib/planner/taskDetailsSummary";
 import { taskMatchesBoardSearch } from "@/lib/planner/boardSearch";
 import {
-  ACTIONS_MENU_NOTE,
+  ACTIONS_MENU_PULL_HOVER,
+  ACTIONS_MENU_PUSH_HOVER,
   ADD_SINGULAR_HINT,
   BULK_INSERT_HINT,
   JIRA_SPRINT_ACTION_HINT,
-  PULL_ACTION_HINT,
-  PUSH_ACTION_HINT,
   PUSH_CREATES_NOTE,
   SPRINT_FILTER_ALL_HINT,
   SPRINT_FILTER_NONE_HINT,
@@ -78,7 +85,9 @@ import {
   SPRINT_FILTER_SUBTITLE,
   STORY_LINK_HINT,
   TASKS_MENU_NOTE,
+  ZERO_HOUR_TICKETS_HINT,
 } from "@/lib/planner/jiraTaskFlowCopy";
+import { gatherZeroHourTickets } from "@/lib/planner/zeroHourTickets";
 import { buildReleaseGroupColorMap } from "@/lib/planner/releaseGroupColors";
 import { savePlannerAfterJiraSync, type PlannerSaveResult } from "@/lib/planner/flushPlannerState";
 import { mapWithConcurrency } from "@/lib/async/mapWithConcurrency";
@@ -115,6 +124,10 @@ import { hasMissingAssignees } from "@/lib/planner/bulkAssignees";
 import { StoryLinkWithPreview } from "@/components/tasks/StoryLinkWithPreview";
 import { MobileStartDateModal } from "@/components/tasks/MobileStartDateModal";
 import { ReleaseGroupInput } from "@/components/tasks/ReleaseGroupInput";
+import { markProgressTaskIds } from "@/lib/planner/markProgressScope";
+import { MarkProgressDialog } from "@/components/tasks/MarkProgressDialog";
+import { ZeroHourTicketsDialog } from "@/components/tasks/ZeroHourTicketsDialog";
+import { JiraPullSuggestBanner } from "@/components/sync/JiraPullSuggestBanner";
 import { JiraSyncBanner } from "@/components/sync/JiraSyncBanner";
 import { JiraSyncLoadingScreen } from "@/components/sync/JiraSyncLoadingScreen";
 import {
@@ -122,6 +135,7 @@ import {
   type JiraPushConflictChoice,
   type JiraPushConflictStory,
 } from "@/components/sync/JiraPushConflictDialog";
+import { JiraPushConfirmDialog } from "@/components/sync/JiraPushConfirmDialog";
 import { StoryPhaseFlow } from "@/components/timeline/StoryPhaseFlow";
 import { activeSprintTasks } from "@/store/taskRules";
 import { taskStatuses, usePlannerStore } from "@/store/usePlannerStore";
@@ -458,9 +472,80 @@ function BulkMenuItem({
   );
 }
 
+type DiscoveredBoardStory = {
+  key: string;
+  summary: string;
+  storyLink: string;
+  issueType?: string | null;
+  isEmStory?: boolean;
+  isPmStory?: boolean;
+  feHours?: number;
+  beHours?: number;
+  qcHours?: number;
+  androidHours?: number;
+  iosHours?: number;
+  feDevs?: string[];
+  beDevs?: string[];
+  qcs?: string[];
+  androidDevs?: string[];
+  iosDevs?: string[];
+};
+
+type PullSuggestModel = {
+  changed: PullSuggestStory[];
+  newStories: { key: string; summary: string }[];
+};
+
+/**
+ * Search Jira for squad tickets that are not on the board yet.
+ * Same search as Actions → Pull: open sprint, leftover open work, and EM tickets with no sprint.
+ * @param squadId - Active squad.
+ * @returns Stories to add, a warning, and an error when the search failed.
+ */
+const searchMissingJiraStories = async (
+  squadId: string,
+): Promise<{ stories: DiscoveredBoardStory[]; warning: string | null; error: string | null }> => {
+  try {
+    const response = await fetch("/api/integrations/jira/tasks/discover-em", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-squad-id": squadId },
+      body: JSON.stringify({
+        existingStoryLinks: usePlannerStore.getState().tasks.map((task) => task.storyLink),
+        plannerResources: usePlannerStore.getState().resources.map((resource) => ({
+          name: resource.name,
+          type: resource.type,
+        })),
+      }),
+    });
+    const body = await readJsonBody<{
+      error?: string;
+      stories?: DiscoveredBoardStory[];
+      warning?: string | null;
+      truncated?: boolean;
+    }>(response);
+    if (!response.ok) {
+      return {
+        stories: [],
+        warning: null,
+        error: body.error ?? "Failed to search Jira for tickets that are not on the board.",
+      };
+    }
+    const warning = [
+      body.warning,
+      body.truncated ? "Jira returned more than 200 matching stories — imported the first 200." : null,
+    ]
+      .filter(Boolean)
+      .join(" ");
+    return { stories: body.stories ?? [], warning: warning || null, error: null };
+  } catch {
+    return { stories: [], warning: null, error: "Failed to search Jira for tickets that are not on the board." };
+  }
+};
+
 export function TaskTable() {
   const { data: session } = useSession();
   const activeSquadId = usePlannerStore((state) => state.activeSquadId);
+  const hasHydrated = usePlannerStore((state) => state.hasHydrated);
   const role = session?.user?.role;
   const caps = sessionCapabilities(session, activeSquadId);
   const isEditor = Boolean(caps?.canWrite);
@@ -517,9 +602,17 @@ export function TaskTable() {
     eligibleCount: number;
     changed: JiraPushConflictStory[];
     leftOut: ReturnType<typeof listBulkSyncLeftOutStories>;
+    statusJump: string | null;
   } | null>(null);
   const pushConflictResolveRef = useRef<((choice: JiraPushConflictChoice) => void) | null>(null);
+  const [pushConfirm, setPushConfirm] = useState<{ message: string; statusJump: string | null } | null>(null);
+  const pushConfirmResolveRef = useRef<((confirmed: boolean) => void) | null>(null);
+  const [pullSuggest, setPullSuggest] = useState<PullSuggestModel | null>(null);
+  const [plannerReadySquadId, setPlannerReadySquadId] = useState(getPlannerServerReadySquadId);
+  const pullSuggestRequestRef = useRef(0);
   const [isMarkingProgress, setIsMarkingProgress] = useState(false);
+  const [markProgressOpen, setMarkProgressOpen] = useState(false);
+  const [zeroHourOpen, setZeroHourOpen] = useState(false);
   const [selectedTaskIds, setSelectedTaskIds] = useState<string[]>([]);
   const [expandedJiraTaskIds, setExpandedJiraTaskIds] = useState<string[]>([]);
   const [expandedDetailsTaskIds, setExpandedDetailsTaskIds] = useState<string[]>([]);
@@ -720,6 +813,11 @@ export function TaskTable() {
     () => getTasksNeedingRemark(plannerMeta, activeTasks.map((task) => task.id)),
     [plannerMeta, activeTasks],
   );
+  const markProgressCounts = useMemo(() => {
+    const em = markProgressTaskIds(activeTasks, "em").length;
+    const withTechnical = markProgressTaskIds(activeTasks, "em-and-technical").length;
+    return { em, technical: withTechnical - em };
+  }, [activeTasks]);
   const pendingJiraChangesById = useMemo(() => {
     const byId = new Map<string, JiraPendingChange[]>();
     for (const task of tasks) {
@@ -1051,12 +1149,12 @@ export function TaskTable() {
     const pendingCount = pendingMarkProgressIds.size;
     if (pendingCount > 0) {
       const noun = pendingCount === 1 ? "story needs" : "stories need";
-      return `${pendingCount} ${noun} remark. Use Mark Progress Now to refresh Cur UAT/Production dates after hours or schedule edits.`;
+      return `${pendingCount} ${noun} remark. Use Mark Progress Now to refresh Cur UAT/Production dates for EM stories, and technical tasks if you include them.`;
     }
     if (isUatTrackingEnabled) {
-      return "Replan remaining work from the current time and refresh Cur UAT/Production dates.";
+      return "Replan EM stories from the current time. You can include technical tasks as well. Other stories keep their Cur dates.";
     }
-    return "Start release tracking and lock Cur UAT/Production dates from the current schedule.";
+    return "Start release tracking. Choose EM stories only, or EM stories and technical tasks.";
   }, [pendingMarkProgressIds.size, isUatTrackingEnabled]);
 
   useEffect(() => {
@@ -1533,16 +1631,30 @@ export function TaskTable() {
     eligibleCount: number,
     changed: JiraPushConflictStory[],
     leftOut: ReturnType<typeof listBulkSyncLeftOutStories>,
+    statusJump: string | null,
   ): Promise<JiraPushConflictChoice> =>
     new Promise((resolve) => {
       pushConflictResolveRef.current = resolve;
-      setPushConflict({ eligibleCount, changed, leftOut });
+      setPushConflict({ eligibleCount, changed, leftOut, statusJump });
     });
 
   const resolvePushConflict = (choice: JiraPushConflictChoice) => {
     pushConflictResolveRef.current?.(choice);
     pushConflictResolveRef.current = null;
     setPushConflict(null);
+  };
+
+  /** One confirm for the push and any status walk. */
+  const askPushConfirm = (message: string, statusJump: string | null): Promise<boolean> =>
+    new Promise((resolve) => {
+      pushConfirmResolveRef.current = resolve;
+      setPushConfirm({ message, statusJump });
+    });
+
+  const resolvePushConfirm = (confirmed: boolean) => {
+    pushConfirmResolveRef.current?.(confirmed);
+    pushConfirmResolveRef.current = null;
+    setPushConfirm(null);
   };
 
   /**
@@ -1647,7 +1759,7 @@ export function TaskTable() {
           const task = taskById.get(change.taskId);
           return task ? [{ ...change, storyName: storyLabelForSync(task) }] : [];
         });
-        const choice = await askPushConflict(eligibleTasks.length, changedStories, leftOutStories);
+        const choice = await askPushConflict(eligibleTasks.length, changedStories, leftOutStories, statusJumpWarning);
         if (choice === "cancel") return;
         if (choice === "pull") {
           const tasksToPull = changedStories
@@ -1668,17 +1780,14 @@ export function TaskTable() {
             leftOutStories,
           ),
           remoteChanges === null
-            ? "Could not check Jira for newer changes — pushing will overwrite anything changed in Jira since your last pull."
+            ? "Could not check Jira for newer changes. Pushing will overwrite anything changed in Jira since your last pull."
             : null,
         ]
           .filter(Boolean)
-          .join("\n\n");
-        if (!window.confirm(confirmMessage)) {
-          return;
-        }
+          .join("\n");
+        const confirmed = await askPushConfirm(confirmMessage, statusJumpWarning);
+        if (!confirmed) return;
       }
-
-      if (statusJumpWarning && !window.confirm(statusJumpWarning)) return;
 
       startJiraSync({
         mode: "push",
@@ -1809,6 +1918,43 @@ export function TaskTable() {
   const bulkSyncToJira = () =>
     pushTasksToJira(orderedTasks.filter((task) => selectedTaskIdSet.has(task.id)).map((task) => task.id));
 
+  /**
+   * Add discovered Jira tickets as board rows.
+   * @param stories - Tickets missing from the board.
+   * @returns Ids of the new rows.
+   */
+  const importDiscoveredStories = (stories: DiscoveredBoardStory[]): string[] => {
+    if (stories.length === 0) return [];
+    if (!visibleStatuses.includes(DEFAULT_TASK_STATUS)) {
+      setVisibleStatuses((current) => [...current, DEFAULT_TASK_STATUS]);
+    }
+    const newIds = addTasks(
+      stories.map((story) => ({
+        storyName: story.summary,
+        storyLink: story.storyLink,
+        feDevs: story.feDevs ?? [],
+        beDevs: story.beDevs ?? [],
+        androidDevs: story.androidDevs ?? [],
+        iosDevs: story.iosDevs ?? [],
+        qcs: story.qcs ?? [],
+        productManagers: [],
+        feHours: story.feHours ?? 0,
+        beHours: story.beHours ?? 0,
+        androidHours: story.androidHours ?? 0,
+        iosHours: story.iosHours ?? 0,
+        qcHours: story.qcHours ?? 0,
+        issueType: story.issueType ?? undefined,
+        isEmStory: story.isEmStory ?? false,
+        isPmStory: story.isPmStory ?? false,
+        tags: [JIRA_SYNC_ADDED_TAG],
+        warnings: [],
+        isValid: true,
+      })),
+    );
+    if (newIds[0]) setFocusTaskId(newIds[0]);
+    return newIds;
+  };
+
   const bulkPullFromJira = () => {
     runAfterBulkMenuClose(async () => {
       if (!activeSquadId) {
@@ -1824,65 +1970,21 @@ export function TaskTable() {
       const eligibleTasks = selectedTasksForSync.filter(isTaskEligibleForJiraPull);
       const discopedTasks = selectedTasksForSync.filter((task) => isDiscopedTaskStatus(task.status));
 
-      let missingStories: Array<{
-        key: string;
-        summary: string;
-        storyLink: string;
-        issueType?: string | null;
-        isEmStory?: boolean;
-        isPmStory?: boolean;
-        feHours?: number; beHours?: number; qcHours?: number; androidHours?: number; iosHours?: number;
-        feDevs?: string[]; beDevs?: string[]; qcs?: string[]; androidDevs?: string[]; iosDevs?: string[];
-      }> = [];
-      let discoverWarning: string | null = null;
       setJiraSyncPreparing({
         mode: "pull",
         title: "Getting ready to pull",
         detail: "Searching Jira for this squad's open-sprint tickets, leftover open work from closed sprints, and EM tickets with no sprint…",
       });
-      let discoverResponse: Response | null = null;
-      let discoverBody: Partial<{
-        error: string;
-        stories: typeof missingStories;
-        warning: string | null;
-        truncated: boolean;
-      }> = {};
-      try {
-        const dashboardTasks = usePlannerStore.getState().tasks;
-        discoverResponse = await fetch("/api/integrations/jira/tasks/discover-em", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "x-squad-id": activeSquadId,
-          },
-          body: JSON.stringify({
-            existingStoryLinks: dashboardTasks.map((task) => task.storyLink),
-            plannerResources: usePlannerStore.getState().resources.map((r) => ({
-              name: r.name,
-              type: r.type,
-            })),
-          }),
-        });
-        discoverBody = await readJsonBody<typeof discoverBody>(discoverResponse);
-      } catch {
-        discoverResponse = null;
-      } finally {
-        setJiraSyncPreparing(null);
-      }
-      if (!discoverResponse?.ok) {
+      const found = await searchMissingJiraStories(activeSquadId);
+      setJiraSyncPreparing(null);
+      const missingStories = found.stories;
+      let discoverWarning = found.warning;
+      if (found.error) {
         if (eligibleTasks.length === 0) {
-          window.alert(discoverBody.error ?? "Failed to search Jira for EM stories.");
+          window.alert(found.error);
           return;
         }
-        discoverWarning = discoverBody.error ?? "Could not search Jira for missing EM stories.";
-      } else {
-        missingStories = discoverBody.stories ?? [];
-        discoverWarning = discoverBody.warning ?? null;
-        if (discoverBody.truncated) {
-          discoverWarning = [discoverWarning, "Jira returned more than 200 matching stories — imported the first 200."]
-            .filter(Boolean)
-            .join(" ");
-        }
+        discoverWarning = found.error;
       }
 
       if (eligibleTasks.length === 0 && missingStories.length === 0) {
@@ -1914,39 +2016,7 @@ export function TaskTable() {
         return;
       }
 
-      let addedTaskIds: string[] = [];
-      if (missingStories.length > 0) {
-        if (!visibleStatuses.includes(DEFAULT_TASK_STATUS)) {
-          setVisibleStatuses((current) => [...current, DEFAULT_TASK_STATUS]);
-        }
-        const newIds = addTasks(
-          missingStories.map((story) => ({
-            storyName: story.summary,
-            storyLink: story.storyLink,
-            feDevs: story.feDevs ?? [],
-            beDevs: story.beDevs ?? [],
-            androidDevs: story.androidDevs ?? [],
-            iosDevs: story.iosDevs ?? [],
-            qcs: story.qcs ?? [],
-            productManagers: [],
-            feHours: story.feHours ?? 0,
-            beHours: story.beHours ?? 0,
-            androidHours: story.androidHours ?? 0,
-            iosHours: story.iosHours ?? 0,
-            qcHours: story.qcHours ?? 0,
-            issueType: story.issueType ?? undefined,
-            isEmStory: story.isEmStory ?? false,
-            isPmStory: story.isPmStory ?? false,
-            tags: [JIRA_SYNC_ADDED_TAG],
-            warnings: [],
-            isValid: true,
-          })),
-        );
-        addedTaskIds = newIds;
-        if (newIds[0]) {
-          setFocusTaskId(newIds[0]);
-        }
-      }
+      const addedTaskIds = importDiscoveredStories(missingStories);
 
       const importedTasks = missingStories
         .map((story) =>
@@ -1968,6 +2038,118 @@ export function TaskTable() {
       });
       openBulkAssigneesForNewTasks(addedTaskIds, "jira");
     });
+  };
+
+  useEffect(() => {
+    setPlannerReadySquadId(getPlannerServerReadySquadId());
+    return subscribePlannerServerReady(() => setPlannerReadySquadId(getPlannerServerReadySquadId()));
+  }, []);
+
+  useEffect(() => {
+    const clearPullNotice = () => {
+      pullSuggestRequestRef.current += 1;
+      setPullSuggest(null);
+    };
+    window.addEventListener("squad-switch-started", clearPullNotice);
+    return () => window.removeEventListener("squad-switch-started", clearPullNotice);
+  }, []);
+
+  /**
+   * On dashboard open, and every 3 hours after that, offer to pull the stories Jira changed
+   * and add tickets that are not on the board.
+   */
+  useEffect(() => {
+    if (!isEditor || !hasHydrated || !activeSquadId) return;
+    if (plannerReadySquadId !== activeSquadId) return;
+
+    let cancelled = false;
+    const run = async () => {
+      if (useJiraSyncStore.getState().active || useJiraSyncStore.getState().preparing) return;
+      const requestId = ++pullSuggestRequestRef.current;
+      const squadId = activeSquadId;
+      const board = usePlannerStore.getState().tasks;
+      const candidates = tasksEligibleForPullSuggestion(board);
+      const [remote, found] = await Promise.all([
+        candidates.length > 0 ? checkRemoteJiraChanges(squadId, candidates) : Promise.resolve([]),
+        searchMissingJiraStories(squadId),
+      ]);
+      if (cancelled || requestId !== pullSuggestRequestRef.current) return;
+      if (usePlannerStore.getState().activeSquadId !== squadId) return;
+      const latest = usePlannerStore.getState().tasks;
+      const changed = remote ? storiesSafeToSuggestPull(latest, remote) : [];
+      const newStories = found.stories.map((story) => ({ key: story.key, summary: story.summary }));
+      if (changed.length === 0 && newStories.length === 0) {
+        setPullSuggest(null);
+        return;
+      }
+      setPullSuggest({ changed, newStories });
+    };
+
+    setPullSuggest(null);
+    void run();
+    const intervalId = window.setInterval(() => {
+      void run();
+    }, PULL_SUGGEST_INTERVAL_MS);
+    return () => {
+      cancelled = true;
+      window.clearInterval(intervalId);
+      setPullSuggest(null);
+    };
+  }, [isEditor, hasHydrated, activeSquadId, plannerReadySquadId]);
+
+  /** Hide the pull banner until the next dashboard open or the next 3-hour check. */
+  const dismissPullSuggestion = () => {
+    pullSuggestRequestRef.current += 1;
+    setPullSuggest(null);
+  };
+
+  /**
+   * Pull the stories the banner sensed, and add tickets Jira has that are not here yet.
+   * Stories edited in the planner, and stories Jira did not change, are left as they are.
+   */
+  const acceptPullSuggestion = () => {
+    if (!activeSquadId || !pullSuggest) return;
+    if (useJiraSyncStore.getState().active || useJiraSyncStore.getState().preparing) return;
+    const squadId = activeSquadId;
+    const suggestedChanged = pullSuggest.changed;
+    pullSuggestRequestRef.current += 1;
+    setPullSuggest(null);
+    void (async () => {
+      setJiraSyncPreparing({
+        mode: "pull",
+        title: "Getting ready to pull",
+        detail: "Searching Jira for tickets that are not on the board yet…",
+      });
+      const found = await searchMissingJiraStories(squadId);
+      setJiraSyncPreparing(null);
+      if (usePlannerStore.getState().activeSquadId !== squadId) return;
+      const addedTaskIds = importDiscoveredStories(found.stories);
+      const board = usePlannerStore.getState().tasks;
+      const changedTasks = tasksForSuggestedPull(board, suggestedChanged);
+      const changedIds = new Set(changedTasks.map((task) => task.id));
+      const addedIds = new Set(addedTaskIds);
+      const importedTasks = board.filter(
+        (task) => addedIds.has(task.id) && isTaskEligibleForJiraPull(task) && !changedIds.has(task.id),
+      );
+      const tasksToPull = [...changedTasks, ...importedTasks];
+      const skippedCount = suggestedChanged.filter((story) => !changedIds.has(story.taskId)).length;
+      if (tasksToPull.length === 0 && addedTaskIds.length === 0) {
+        window.alert(found.error || "No changed stories to pull, and no new tickets to add.");
+        return;
+      }
+      const importedLine =
+        found.stories.length > 0
+          ? `Added ${found.stories.length === 1 ? "1 story" : `${found.stories.length} stories`} from Jira that ${found.stories.length === 1 ? "was" : "were"} not on the dashboard.`
+          : "";
+      await runJiraPullForTasks(squadId, tasksToPull, {
+        skippedCount,
+        discoverWarning: found.warning ?? found.error,
+        headlinePrefix: importedLine,
+        forceSave: addedTaskIds.length > 0,
+        addedTaskIds,
+      });
+      openBulkAssigneesForNewTasks(addedTaskIds, "jira");
+    })();
   };
 
   // eslint-disable-next-line react-hooks/preserve-manual-memoization -- sort depends on live schedule map
@@ -3255,7 +3437,7 @@ export function TaskTable() {
           <div className="task-table-toolbar-sort">
             <div className="task-table-toolbar-divider" aria-hidden />
             <span className="task-table-toolbar-group-label">Sorting</span>
-            <div className="relative flex shrink-0 items-center" ref={sortMenuRef}>
+            <div className="relative shrink-0" ref={sortMenuRef}>
             <button
               type="button"
               className={toolbarTriggerClass(isSortMenuOpen || dashboardSort !== "default")}
@@ -3280,7 +3462,11 @@ export function TaskTable() {
               </span>
             </button>
             {isSortMenuOpen ? (
-              <div className="toolbar-dropdown-shell absolute left-1/2 z-40 mt-2 w-[min(18rem,calc(100vw-2rem))] -translate-x-1/2">
+              <div
+                className="toolbar-dropdown-shell absolute left-0 top-full z-30 mt-2 w-[min(100vw-1.5rem,24rem)]"
+                role="listbox"
+                aria-label="Sort"
+              >
                 <ToolbarDropdownHeader
                   title="Sort"
                   subtitle="A release group always stays together. Default is Order, then status, then release date."
@@ -3299,6 +3485,8 @@ export function TaskTable() {
                       <button
                         key={mode}
                         type="button"
+                        role="option"
+                        aria-selected={on}
                         className={`toolbar-menu-item ${on ? "toolbar-menu-item-active" : ""}`}
                         title={hint}
                         onClick={() => {
@@ -3307,7 +3495,10 @@ export function TaskTable() {
                           setIsSortMenuOpen(false);
                         }}
                       >
-                        {label}
+                        <span className="min-w-0">
+                          <span className="block">{label}</span>
+                          <span className="toolbar-dropdown-subtitle block">{hint}</span>
+                        </span>
                       </button>
                     );
                   })}
@@ -3331,22 +3522,7 @@ export function TaskTable() {
                 title={markProgressHoverHint}
                 onClick={() => {
                   setTasksMenuOpen(false);
-                  if (
-                    !window.confirm(
-                      isUatTrackingEnabled
-                        ? "Mark progress from now? UAT and production dates will replan from the current time."
-                        : "Start release tracking? UAT and production dates will be tracked from the current schedule.",
-                    )
-                  ) {
-                    return;
-                  }
-                  setIsMarkingProgress(true);
-                  try {
-                    markProgressNow();
-                    setActionFeedback("Marked progress — Cur UAT/Production dates refreshed.");
-                  } finally {
-                    window.setTimeout(() => setIsMarkingProgress(false), 250);
-                  }
+                  setMarkProgressOpen(true);
                 }}
               >
                 <span>{isMarkingProgress ? "Marking…" : "Mark Progress Now"}</span>
@@ -3433,6 +3609,18 @@ export function TaskTable() {
                         Bulk edit details
                       </button>
                     ) : null}
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="toolbar-menu-item"
+                      title={ZERO_HOUR_TICKETS_HINT}
+                      onClick={() => {
+                        setTasksMenuOpen(false);
+                        setZeroHourOpen(true);
+                      }}
+                    >
+                      Zero-hour tickets
+                    </button>
                   </div>
                 </div>
               ) : null}
@@ -3440,6 +3628,15 @@ export function TaskTable() {
           </div>
         </div>
       </div>
+      {pullSuggest ? (
+        <JiraPullSuggestBanner
+          changed={pullSuggest.changed}
+          newStories={pullSuggest.newStories}
+          busy={jiraSyncInProgress}
+          onPull={acceptPullSuggestion}
+          onDismiss={dismissPullSuggestion}
+        />
+      ) : null}
       <JiraSyncBanner />
       <JiraSyncLoadingScreen />
       {pushConflict ? (
@@ -3447,7 +3644,41 @@ export function TaskTable() {
           eligibleCount={pushConflict.eligibleCount}
           changed={pushConflict.changed}
           leftOut={pushConflict.leftOut}
+          statusJump={pushConflict.statusJump}
           onChoose={resolvePushConflict}
+        />
+      ) : null}
+      {pushConfirm ? (
+        <JiraPushConfirmDialog
+          message={pushConfirm.message}
+          statusJump={pushConfirm.statusJump}
+          onChoose={resolvePushConfirm}
+        />
+      ) : null}
+      {zeroHourOpen ? (
+        <ZeroHourTicketsDialog tickets={gatherZeroHourTickets(tasks)} onClose={() => setZeroHourOpen(false)} />
+      ) : null}
+      {markProgressOpen ? (
+        <MarkProgressDialog
+          emCount={markProgressCounts.em}
+          technicalCount={markProgressCounts.technical}
+          onChoose={(scope) => {
+            setMarkProgressOpen(false);
+            if (!scope) return;
+            setIsMarkingProgress(true);
+            try {
+              markProgressNow(scope);
+              const count = scope === "em" ? markProgressCounts.em : markProgressCounts.em + markProgressCounts.technical;
+              const label = scope === "em" ? "EM" : "EM and technical";
+              setActionFeedback(
+                count === 0
+                  ? "Marked progress. No EM or technical stories were on the board, so Cur dates stayed as they were."
+                  : `Marked progress for ${count} ${label} ${count === 1 ? "story" : "stories"}. Other stories kept their Cur dates.`,
+              );
+            } finally {
+              window.setTimeout(() => setIsMarkingProgress(false), 250);
+            }
+          }}
         />
       ) : null}
       {actionFeedback ? (
@@ -3582,7 +3813,6 @@ export function TaskTable() {
                               zIndex: 1000,
                             }}
                           >
-                            <p className="menu-flow-note">{ACTIONS_MENU_NOTE}</p>
                             <div className="space-y-0.5 p-1.5">
                               <button
                                 type="button"
@@ -3591,10 +3821,10 @@ export function TaskTable() {
                                 disabled={visibleSelectedCount === 0 || jiraSyncInProgress || selectedJiraPushEligibleCount === 0}
                                 title={
                                   visibleSelectedCount === 0
-                                    ? "Select stories first"
+                                    ? `Select stories first. ${ACTIONS_MENU_PUSH_HOVER} ${PUSH_CREATES_NOTE}`
                                     : selectedJiraPushEligibleCount === 0
-                                      ? PUSH_ACTION_HINT
-                                      : `${PUSH_ACTION_HINT} ${selectedJiraPushEligibleCount} selected.`
+                                      ? `${ACTIONS_MENU_PUSH_HOVER} ${PUSH_CREATES_NOTE}`
+                                      : `${ACTIONS_MENU_PUSH_HOVER} ${selectedJiraPushEligibleCount} selected. ${PUSH_CREATES_NOTE}`
                                 }
                                 onClick={bulkSyncToJira}
                               >
@@ -3603,13 +3833,12 @@ export function TaskTable() {
                                 </span>
                                 Push to Jira
                               </button>
-                              <p className="menu-flow-note">{PUSH_CREATES_NOTE}</p>
                               <button
                                 type="button"
                                 role="menuitem"
                                 className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[12px] font-semibold text-sky-900 hover:bg-sky-50 disabled:opacity-45"
                                 disabled={jiraSyncInProgress}
-                                title={PULL_ACTION_HINT}
+                                title={ACTIONS_MENU_PULL_HOVER}
                                 onClick={bulkPullFromJira}
                               >
                                 <span className="jira-sync-glyph jira-sync-glyph-pull" aria-hidden>

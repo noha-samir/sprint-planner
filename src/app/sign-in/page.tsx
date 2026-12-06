@@ -26,6 +26,17 @@ function SignInForm() {
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [returnedFromTokenCreate, setReturnedFromTokenCreate] = useState(false);
+  const [emailDomain, setEmailDomain] = useState(SIGN_IN_EMAIL_DOMAIN);
+
+  useEffect(() => {
+    void fetch("/api/app-config", { cache: "no-store" })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((body: { allowedEmailDomain?: string } | null) => {
+        const domain = body?.allowedEmailDomain?.trim().toLowerCase();
+        if (domain) setEmailDomain(domain);
+      })
+      .catch(() => undefined);
+  }, []);
 
   useEffect(() => {
     const markReturned = () => {
@@ -86,8 +97,8 @@ function SignInForm() {
     event.preventDefault();
     setError(null);
     const normalizedEmail = email.trim().toLowerCase();
-    if (!isSignInAllowedEmail(normalizedEmail)) {
-      setError(`Only @${SIGN_IN_EMAIL_DOMAIN} emails can sign in.`);
+    if (!isSignInAllowedEmail(normalizedEmail, emailDomain)) {
+      setError(`Only @${emailDomain} emails can sign in.`);
       return;
     }
     if (!apiKey.trim()) {
@@ -155,7 +166,7 @@ function SignInForm() {
                 <p className="sign-in-kicker">Account</p>
                 <h1 className="sign-in-heading">Sign in</h1>
                 <p className="sign-in-sub">
-                  Use your @{SIGN_IN_EMAIL_DOMAIN} email and a personal Jira API token. Verified with Jira each time.
+                  Use your @{emailDomain} email and a personal Jira API token. Verified with Jira each time.
                 </p>
               </header>
 
@@ -173,7 +184,7 @@ function SignInForm() {
                     autoComplete="email"
                     required
                     className="sign-in-control"
-                    placeholder={`you@${SIGN_IN_EMAIL_DOMAIN}`}
+                    placeholder={`you@${emailDomain}`}
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                   />

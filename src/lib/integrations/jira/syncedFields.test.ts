@@ -13,9 +13,9 @@ const baseTask = (overrides: Partial<Task> = {}): Task => ({
   storyName: "Pricing Engine",
   storyLink: "https://example.atlassian.net/browse/BR-1",
   poPriority: null,
-  feDevs: ["Karim"],
+  feDevs: ["Jordan"],
   feHours: 4,
-  beDevs: ["Zeyad", "Abbas"],
+  beDevs: ["Zeyad", "Morgan"],
   beHours: 6,
   androidDevs: [],
   androidHours: 0,
@@ -23,8 +23,8 @@ const baseTask = (overrides: Partial<Task> = {}): Task => ({
   iosHours: 5,
   needsIos: false,
   integrationHours: 0,
-  qcs: ["Hala"],
-  productManagers: ["Nour"],
+  qcs: ["Taylor"],
+  productManagers: ["Avery"],
   qcHours: 3,
   bufferHours: 0,
   status: "In Progress",
@@ -43,16 +43,16 @@ const syncedTask = (overrides: Partial<Task> = {}): Task => {
 describe("buildJiraSyncedFields", () => {
   it("sorts and dedupes names, rounds hours and ignores iOS when not needed", () => {
     const fields = buildJiraSyncedFields(
-      baseTask({ beDevs: ["Zeyad", " Abbas ", "Zeyad"], feHours: 1.23456 }),
+      baseTask({ beDevs: ["Zeyad", " Morgan ", "Zeyad"], feHours: 1.23456 }),
       "Ready for QC",
     );
-    expect(fields.beDevs).toEqual(["Abbas", "Zeyad"]);
+    expect(fields.beDevs).toEqual(["Morgan", "Zeyad"]);
     expect(fields.feHours).toBe(1.23);
     expect(fields.iosHours).toBe(0);
     expect(fields.iosDevs).toEqual([]);
     expect(fields.status).toBe("Ready for QC");
-    expect(fields.qcEngineer).toBe("Hala");
-    expect(fields.productManager).toBe("Nour");
+    expect(fields.qcEngineer).toBe("Taylor");
+    expect(fields.productManager).toBe("Avery");
   });
 });
 
@@ -94,10 +94,10 @@ describe("listJiraPendingChanges", () => {
   });
 
   it("lists edited push fields in display order", () => {
-    const task = { ...syncedTask(), qcHours: 0, beDevs: ["Abbas"], storyName: "Pricing v2", status: "in progress" };
+    const task = { ...syncedTask(), qcHours: 0, beDevs: ["Morgan"], storyName: "Pricing v2", status: "in progress" };
     expect(listJiraPendingChanges(task)).toEqual([
       { field: "storyName", label: "Story name", from: "Pricing Engine", to: "Pricing v2" },
-      { field: "beDevs", label: "BE developers", from: "Abbas, Zeyad", to: "Abbas" },
+      { field: "beDevs", label: "BE developers", from: "Morgan, Zeyad", to: "Morgan" },
       { field: "qcHours", label: "Testing (QC) hours", from: "3h", to: "0h" },
     ]);
   });
@@ -123,9 +123,9 @@ describe("buildRevertToJiraPatch", () => {
       ...syncedTask(),
       storyName: "Pricing v2",
       status: "Blocked",
-      beDevs: ["Abbas"],
+      beDevs: ["Morgan"],
       beHours: 10,
-      qcs: ["Mona", "Hala"],
+      qcs: ["Quinn", "Taylor"],
       productManagers: [],
       bufferHours: 4,
     };
@@ -135,10 +135,10 @@ describe("buildRevertToJiraPatch", () => {
     expect(patch).toEqual({
       storyName: "Pricing Engine",
       status: "In Progress",
-      beDevs: ["Abbas", "Zeyad"],
+      beDevs: ["Morgan", "Zeyad"],
       beHours: 6,
-      qcs: ["Hala", "Mona"],
-      productManagers: ["Nour"],
+      qcs: ["Taylor", "Quinn"],
+      productManagers: ["Avery"],
     });
     expect(listJiraPendingChanges({ ...edited, ...patch })).toEqual([]);
   });
@@ -162,6 +162,7 @@ describe("formatJiraPendingChangesHint", () => {
     expect(hint).toContain("last synced 01 Oct 13:20");
     expect(hint).toContain("• Testing (QC) hours: 3h → 0h");
     expect(hint).toContain("Click to push this story now");
+    expect(hint).toContain("one Jira subtask for each BE, FE, and Mobile person");
   });
 
   it("tells viewers an editor must push and caps long lists", () => {

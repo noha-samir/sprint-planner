@@ -54,7 +54,7 @@ Browse archived sprint snapshots.
 Jira delivery history for the active squad. Super admins and engineering managers open this tab. This is not the planner board and not a History snapshot.
 
 - A ticket is listed when the squad worked it or released it inside the dates. One of those is enough. Created inside the dates is not enough on its own. An epic is not its own row. Its stories, bugs, tasks, and technical tasks are the rows, and the epic name stays on the row. **Worked**, **Completed**, **Released**, and **In progress** are separate flags. One ticket can count in more than one and still counts once in **Total**. Done is completed. A Bug, Production Bug, Task, Technical Task, or Spike ends at Done, so that day is its release. A subtask is not listed when its parent is in this squad. When the parent is another squad, our subtask stays and its release date is the parent's. Production, Released, and Closed count as on production. Click a summary card to show that list.
-- Click **Get report**. The page stays locked until the list is ready. The lock screen shows elapsed time and an estimate of the time left. A custom range can be at most 1 year. Click a summary card to filter the table. Returned to backlog counts a move back to Backlog or To Do inside the dates, after the ticket had been in a sprint. Product backlog that never entered a sprint is left out.
+- Issue types saved under People & Jira stay off this report, and so do automation and design tickets. Click **Get report**. The page stays locked until the list is ready. The lock screen shows elapsed time and an estimate of the time left. A custom range can be at most 1 year. Click a summary card to filter the table. Returned to backlog counts a move back to Backlog or To Do inside the dates, after the ticket had been in a sprint. Product backlog that never entered a sprint is left out.
 - The hours column is the Development and Testing **estimate** fields. Dev is the development estimate, test is the testing estimate, and total is those two added. An empty field is -, not zero. Logged worklogs are kept in the data and are not shown.
 - Durations are calendar days. Excel export downloads only when you click Export.
 
@@ -65,7 +65,7 @@ Roster by team (BE/FE/MO/QC/PM/Other Squad). Super admins add people from Jira a
 Sprint start, hours/day, workday start, holidays. Edit: super admin only.
 
 ### User Management (`/user-management`)
-Squads and user roles. Edit: super admin only. Squad leads only see users in their own squad(s). Super admins can filter the users list by squad. Each squad has an **EM email** and one or more **Squad PM** emails (used by the dashboard Owner filter).
+Squads and user roles. Edit: super admin only. Squad leads only see users in their own squad(s). Super admins can filter the users list by squad. Each squad has an **EM email** and one or more **Squad PM** emails (used by the dashboard Owner filter). Saving a new squad copies Jira field ids from a squad that is already connected and sets the Squad option from a Jira ticket whose Squad label matches the new squad name.
 
 ### Help (`/docs`)
 This guide inside the app.
@@ -85,7 +85,7 @@ flowchart LR
 2. Add a task, or use Bulk insertion to paste several. There is no spreadsheet file import or template download. Paste a Jira link on each row you want to sync. Tickets already in Jira can be left there and pulled instead.
 3. Fill hours and assignees; set status.
 4. Use Timeline to spot overload.
-5. EM/Super Admin: **Mark Progress Now** when you want Cur UAT/Production tracking.
+5. EM/Super Admin: **Mark Progress Now**, then choose EM stories only or EM stories and technical tasks. Other stories keep their Cur dates.
 6. Push/pull Jira for linked stories as needed.
 
 ### Jira sprint on a story (Editor / EM / Super Admin)
@@ -106,7 +106,7 @@ Use History after sprint data is snapshotted via the history APIs / flows your t
 | UAT | Tracks after Mark Progress |
 | Production | Next business day after UAT |
 
-If stories show **Need remark**, an EM/Super Admin should run **Mark Progress Now** after schedule/hours edits.
+If stories show **Need remark**, an EM/Super Admin should run **Mark Progress Now** after schedule/hours edits. The remark clears for the EM stories you include, and for technical tasks when you include those too.
 
 ## Adding a task and syncing Jira
 
@@ -115,7 +115,7 @@ A row you type yourself stays local until it has a Jira link. Pull can also brin
 - **Add singular task.** Creates one local row. Choose its type and whether the board shows it on an open sprint or under No sprint. Paste a Jira link afterwards so Push and Pull can sync it. This does not write to Jira. If the board has no open sprint yet, add the row under No sprint and use Pull to load the current sprint.
 - **Bulk insertion.** Paste several rows. Put the Jira link in the Link column for each row you want to sync. Tickets already in the open sprint, leftover from a closed sprint, or assigned to the EM with no sprint can be left in Jira and pulled instead.
 - **Push to Jira.** Sends the selected rows that already have a Jira link to those tickets. It does not create a ticket and does not change the sprint. Rows with no link are skipped. Discoped never pushes. Push creates or updates one Jira subtask for each BE, FE, and Mobile person on the story (Android, and iOS when Needs iOS is on), even when their hours are 0. That person's hours are written on the subtask. The story's Development estimate is those hours added together, and the Testing estimate is the QC hours. A Technical Task does not get those subtasks; its Development estimate stays on the story. An existing subtask for the same person is updated instead of creating another one.
-- **Pull from Jira.** Refreshes the selected rows that have a Jira link, and also adds this squad's tickets that are not on the board: every ticket in the current open sprint, leftover open work from closed sprints (not Done, Production, or In Design), and tickets with no sprint whose Jira assignee is the squad EM. Needs Squad field + option under People → Jira fields. The no-sprint match uses the User Management EM email. New rows get a **Jira sync** tag. Closed-sprint leftovers show under **Sprint → All**. EM backlog tickets show under **Sprint → No sprint**.
+- **Pull from Jira.** Refreshes the selected rows that have a Jira link, and also adds this squad's tickets that are not on the board: every ticket in the current open sprint, leftover open work from closed sprints (not Done, Production, or In Design), and tickets with no sprint whose Jira assignee is the squad EM. Needs Squad field + option under People → Jira fields. The no-sprint match uses the User Management EM email. New rows get a **Jira sync** tag. Closed-sprint leftovers show under **Sprint → All**. EM backlog tickets show under **Sprint → No sprint**. When the dashboard opens, and again every 3 hours, a banner offers to pull the stories Jira changed and add tickets that are not on the board. Other linked stories stay as they are. Stories edited in the planner are left as they are.
 - **Sprint filter.** Open sprint is Jira's active sprint. No sprint is a missing link or a backlog ticket. All also shows closed sprints, future sprints, and linked rows whose sprint has not been read.
 - **Jira sprint actions.** Need a Jira link. Add puts the ticket on an open Jira sprint. Remove takes it out of an active or future sprint. A ticket that is only in a closed sprint stays there. If the sprint has not been read, pull first.
 

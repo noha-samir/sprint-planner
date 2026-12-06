@@ -622,7 +622,7 @@ describe("scheduler behavior", () => {
       workdayStartHour: 9,
     };
     const resources: Resource[] = [
-      { name: "BE-Noha", type: "BE" },
+      { name: "BE-Alex", type: "BE" },
       { name: "BE-Sara", type: "BE" },
       { name: "FE-Mina", type: "FE" },
       { name: "FE-Yara", type: "FE" },
@@ -634,7 +634,7 @@ describe("scheduler behavior", () => {
         storyName: "Checkout Refactor",
         storyLink: "https://example.com/story-a",
         poPriority: 1,
-        beDevs: ["BE-Noha"],
+        beDevs: ["BE-Alex"],
         beHours: 16,
         androidDevs: [],
         androidHours: 0,
@@ -655,7 +655,7 @@ describe("scheduler behavior", () => {
         storyName: "Address Validation",
         storyLink: "https://example.com/story-b",
         poPriority: null,
-        beDevs: ["BE-Noha", "BE-Sara"],
+        beDevs: ["BE-Alex", "BE-Sara"],
         beHours: 14,
         androidDevs: [],
         androidHours: 0,

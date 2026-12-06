@@ -40,11 +40,11 @@ describe("buildTaskDetailsSummaryRows", () => {
     const rows = buildTaskDetailsSummaryRows(
       baseTask({
         beHours: 10,
-        beDevs: ["Abbas"],
+        beDevs: ["Morgan"],
         feHours: 4,
-        feDevs: ["Karim"],
+        feDevs: ["Jordan"],
         androidHours: 12,
-        androidDevs: ["Nour"],
+        androidDevs: ["Avery"],
         integrationHours: 2,
         integrationFlags: {
           needsDevOps: true,
@@ -79,7 +79,7 @@ describe("buildTaskDetailsSummaryRows", () => {
   });
 
   it("marks people without hours as Np incomplete", () => {
-    const rows = buildTaskDetailsSummaryRows(baseTask({ feDevs: ["Karim"] }));
+    const rows = buildTaskDetailsSummaryRows(baseTask({ feDevs: ["Jordan"] }));
     expect(rows.map((row) => [row.left?.label ?? null, row.right?.label ?? null])).toEqual([
       ["Dev 1p", null],
     ]);
@@ -88,7 +88,7 @@ describe("buildTaskDetailsSummaryRows", () => {
 
   it("keeps FE label when BE is also present", () => {
     const rows = buildTaskDetailsSummaryRows(
-      baseTask({ feDevs: ["Karim"], beDevs: ["Abbas"] }),
+      baseTask({ feDevs: ["Jordan"], beDevs: ["Morgan"] }),
     );
     expect(rows.map((row) => [row.left?.label ?? null, row.right?.label ?? null])).toEqual([
       ["BE 1p", "FE 1p"],
@@ -159,11 +159,11 @@ describe("buildTaskDetailsSummaryChips", () => {
       buildTaskDetailsSummaryChips(
         baseTask({
           beHours: 8,
-          beDevs: ["Abbas"],
+          beDevs: ["Morgan"],
           feHours: 4.5,
-          feDevs: ["Karim"],
+          feDevs: ["Jordan"],
           androidHours: 12,
-          androidDevs: ["Nour"],
+          androidDevs: ["Avery"],
           integrationHours: 2,
           integrationFlags: {
             needsDevOps: true,

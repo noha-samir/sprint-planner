@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { buildJiraIssueBrowseUrl, parseJiraIssueKey } from "@/lib/integrations/jira/issueKey";
 import { safeStoryHref } from "@/lib/ui/safeStoryHref";
 import { usePlannerStore } from "@/store/usePlannerStore";
@@ -82,6 +82,7 @@ export function DeliveryReportView() {
   const [sortAsc, setSortAsc] = useState(false);
   const [summaryFilter, setSummaryFilter] = useState<SummaryFilter>("total");
   const [replacePreset, setReplacePreset] = useState<DeliveryPreset | null>(null);
+  const reportSquadRef = useRef(activeSquadId);
 
   const listUrl = (chosen: DeliveryPreset) => {
     const params = new URLSearchParams({ preset: chosen, phase: "list" });
@@ -94,6 +95,16 @@ export function DeliveryReportView() {
   };
 
   const receiving = loadingList || detailProgress != null;
+
+  useEffect(() => {
+    reportSquadRef.current = activeSquadId;
+    setReport(null);
+    setError(null);
+    setDetailProgress(null);
+    setLoadingList(false);
+    setBusySince(null);
+    setReplacePreset(null);
+  }, [activeSquadId]);
 
   useEffect(() => {
     if (!receiving) return;
@@ -120,9 +131,11 @@ export function DeliveryReportView() {
     setDetailProgress(null);
     setSummaryFilter("total");
     setReport(null);
+    const squadAtStart = activeSquadId;
     try {
       const response = await fetch(listUrl(chosen), { cache: "no-store" });
       const data = (await response.json()) as DeliveryReport & { error?: string };
+      if (reportSquadRef.current !== squadAtStart) return;
       if (!response.ok) {
         setError(data.error || "Could not load the delivery report.");
         return;
@@ -153,6 +166,7 @@ export function DeliveryReportView() {
         const batchStarted = Date.now();
         const detailResponse = await fetch(`/api/integrations/jira/delivery?${params.toString()}`, { cache: "no-store" });
         const detail = (await detailResponse.json()) as { patches?: DeliveryDetailPatch[]; error?: string };
+        if (reportSquadRef.current !== squadAtStart) return;
         if (!detailResponse.ok) {
           setError(detail.error || "Some hours could not be loaded.");
           break;
@@ -173,6 +187,7 @@ export function DeliveryReportView() {
           batchMs,
         });
       }
+      if (reportSquadRef.current !== squadAtStart) return;
       setReport((current) => {
         if (!current) return current;
         const stillKeys = new Set((current.stillWorking ?? []).map((row) => row.key));
@@ -185,11 +200,15 @@ export function DeliveryReportView() {
         };
       });
     } catch {
-      setError("Could not load the delivery report.");
+      if (reportSquadRef.current === squadAtStart) {
+        setError("Could not load the delivery report.");
+      }
     } finally {
-      setLoadingList(false);
-      setDetailProgress(null);
-      setBusySince(null);
+      if (reportSquadRef.current === squadAtStart) {
+        setLoadingList(false);
+        setDetailProgress(null);
+        setBusySince(null);
+      }
     }
   };
 

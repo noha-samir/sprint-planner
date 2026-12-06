@@ -55,7 +55,7 @@ describe("getSessionVersion cache", () => {
 });
 
 const base = (): AccessRegistry => ({
-  squads: [{ id: "ventures", name: "Ventures", emEmail: "admin@example.com", pmEmails: [], hidden: false }],
+  squads: [{ id: "ventures", name: "Alpha", emEmail: "admin@example.com", pmEmails: [], hidden: false }],
   users: [
     { email: "admin@example.com", role: "super_admin", squadId: "ventures" },
     { email: "user@example.com", role: "reviewer", squadId: "ventures" },
@@ -88,7 +88,7 @@ describe("emailsNeedingSessionRevoke", () => {
   it("does not revoke when nothing access-related changed", () => {
     const previous = base();
     const next = base();
-    next.squads[0] = { ...next.squads[0], name: "Ventures Squad" };
+    next.squads[0] = { ...next.squads[0], name: "Alpha Squad" };
     expect(emailsNeedingSessionRevoke(previous, next)).toEqual([]);
   });
 

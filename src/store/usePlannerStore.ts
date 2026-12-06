@@ -19,12 +19,13 @@ import {
 } from "@/lib/planner/plannerMeta";
 import {
   applyPlannerMetaForTaskPatch,
-  clearTasksNeedRemark,
+  clearTaskIdsFromNeedRemark,
   filterTaskPatchToActualChanges,
   markTaskIdsNeedRemark,
   removeTaskIdFromNeedRemark,
   TASK_PATCH_KEYS_IGNORED_FOR_REMARK,
 } from "@/lib/planner/pendingMarkProgress";
+import { markProgressTaskIds, mergeMarkProgressSchedule, type MarkProgressScope } from "@/lib/planner/markProgressScope";
 import { markSubtasksDone } from "@/lib/integrations/jira/subtaskDone";
 import { normalizeJiraSyncedFields } from "@/lib/integrations/jira/syncedFields";
 import {
@@ -82,6 +83,8 @@ export type ServerPlannerSnapshot = {
 interface PlannerState {
   hasHydrated: boolean;
   activeSquadId: string | null;
+  /** Squad the tasks and people on screen were loaded for. Null until a load lands. */
+  boardSquadId: string | null;
   timelineStartDate: string | null;
   /** ISO time of last local edit; used to avoid server hydrate overwriting unsynced pulls. */
   lastLocalMutationAt: string | null;
@@ -134,7 +137,9 @@ interface PlannerState {
     resources: Resource[];
     config: Config;
   }) => void;
-  hydrateFromServer: (data: ServerPlannerSnapshot) => void;
+  hydrateFromServer: (data: ServerPlannerSnapshot, options?: { force?: boolean; squadId?: string }) => void;
+  /** Open one squad's saved board and select that squad in the same update. */
+  openSquadBoard: (squadId: string, data: ServerPlannerSnapshot | null) => void;
   /**
    * After a save conflict: take the saved planner and re-apply only our local versions of `keepLocalTaskIds`
    * (e.g. stories a Jira pull/push just changed). Stays dirty so the next save writes the merge.
@@ -142,7 +147,7 @@ interface PlannerState {
   rebaseOntoServerSnapshot: (data: ServerPlannerSnapshot, keepLocalTaskIds: string[]) => void;
   /** Drop unsaved local edits and load the saved planner as-is. */
   replaceWithServerSnapshot: (data: ServerPlannerSnapshot) => void;
-  markProgressNow: () => void;
+  markProgressNow: (scope: MarkProgressScope) => void;
   /**
    * Record a successful save. Clears `lastLocalMutationAt` only when it still equals `savedMutationAt`
    * (the stamp captured when the save started); omit it to clear unconditionally.
@@ -150,6 +155,7 @@ interface PlannerState {
   markPlannerSyncedToServer: (serverUpdatedAt?: string | null, savedMutationAt?: string | null) => void;
   setHasHydrated: (value: boolean) => void;
   setActiveSquadId: (squadId: string | null) => void;
+  setBoardSquadId: (squadId: string | null) => void;
   setTimelineStartDate: (timelineStartDate: string | null) => void;
   hydrateEmptySquad: () => void;
 }
@@ -248,6 +254,10 @@ type BuildPlannerOptions = {
    * Default collapses same-link duplicates on normal builds.
    */
   preserveDuplicateStoryLinks?: boolean;
+  /** With rescheduleCur, only these stories take the new Cur dates. */
+  markProgressTaskIds?: ReadonlySet<string>;
+  /** Schedule on screen before a scoped Mark Progress. Unmarked stories keep these dates. */
+  previousSchedule?: ScheduleResult;
 };
 
 const captureCurScheduleMeta = (meta: PlannerMeta, result: ScheduleResult, takenAt: string): PlannerMeta => ({
@@ -605,6 +615,10 @@ const finalizePlannerBuild = (
 
   if (shouldRescheduleCur) {
     const takenAt = new Date().toISOString();
+    if (options?.markProgressTaskIds && options.previousSchedule) {
+      result = mergeMarkProgressSchedule(options.previousSchedule, result, options.markProgressTaskIds);
+      remainingUtilization = computeUtilization(builtState.resources, result, builtState.config);
+    }
     if (nextMeta.uatTrackingEnabled) {
       nextMeta = captureCurScheduleMeta(nextMeta, result, takenAt);
     }
@@ -631,6 +645,7 @@ type PersistedSlice = Pick<
   | "plannerMeta"
   | "timelineStartDate"
   | "activeSquadId"
+  | "boardSquadId"
   | "lastLocalMutationAt"
   | "lastServerUpdatedAt"
 >;
@@ -682,6 +697,7 @@ export const usePlannerStore = create<PlannerState>()(
       return ({
       hasHydrated: false,
       activeSquadId: null,
+      boardSquadId: null,
       timelineStartDate: null,
       lastLocalMutationAt: null,
       lastServerUpdatedAt: null,
@@ -690,6 +706,7 @@ export const usePlannerStore = create<PlannerState>()(
       plannerMeta: defaultPlannerMeta(),
       setHasHydrated: (value) => set({ hasHydrated: value }),
       setActiveSquadId: (activeSquadId) => set({ activeSquadId }),
+      setBoardSquadId: (boardSquadId) => set({ boardSquadId }),
       setTimelineStartDate: (timelineStartDate) => set({ timelineStartDate }),
       markPlannerSyncedToServer: (serverUpdatedAt, savedMutationAt) =>
         set((state) => ({
@@ -1207,11 +1224,13 @@ export const usePlannerStore = create<PlannerState>()(
           ...touchMutation(),
         });
       },
-      hydrateFromServer: (data) => {
-        const localMutationAt = get().lastLocalMutationAt;
+      hydrateFromServer: (data, options) => {
+        const force = Boolean(options?.force);
+        const localMutationAt = force ? null : get().lastLocalMutationAt;
         const serverUpdatedAt =
           typeof data.serverUpdatedAt === "string" ? data.serverUpdatedAt : null;
         if (
+          !force &&
           shouldSkipIncomingPlannerSnapshot({
             incomingUpdatedAt: serverUpdatedAt,
             localMutationAt,
@@ -1222,8 +1241,8 @@ export const usePlannerStore = create<PlannerState>()(
           return;
         }
         const mergedMeta = mergePlannerMetaPatch(data.plannerMeta);
-        const mergedTasks = mergeIncomingTasksWithCurrent(data.tasks, get().tasks, {
-          keepLocalOnly: Boolean(localMutationAt),
+        const mergedTasks = mergeIncomingTasksWithCurrent(data.tasks, force ? [] : get().tasks, {
+          keepLocalOnly: !force && Boolean(localMutationAt),
         });
         const normalizedConfig = normalizeConfig(data.config);
         const built = buildState(
@@ -1236,12 +1255,39 @@ export const usePlannerStore = create<PlannerState>()(
           ...finalized,
           timelineStartDate:
             typeof data.timelineStartDate === "string" ? data.timelineStartDate : null,
-          lastLocalMutationAt:
-            built.removedDuplicateTaskIds.length > 0
+          lastLocalMutationAt: force
+            ? null
+            : built.removedDuplicateTaskIds.length > 0
               ? new Date().toISOString()
               : localMutationAt,
-          lastServerUpdatedAt: serverUpdatedAt ?? get().lastServerUpdatedAt,
+          lastServerUpdatedAt: serverUpdatedAt ?? (force ? null : get().lastServerUpdatedAt),
+          ...(options?.squadId ? { activeSquadId: options.squadId, boardSquadId: options.squadId } : {}),
         });
+      },
+      openSquadBoard: (squadId, data) => {
+        if (!data) {
+          const today = todayDateKey();
+          set({
+            ...buildWithPlannerMeta(
+              [],
+              [],
+              normalizeConfig({
+                ...createDefaultConfig(),
+                sprintStartDate: today,
+                planningSunday: today,
+              }),
+              defaultPlannerMeta(),
+            ),
+            plannerMeta: defaultPlannerMeta(),
+            timelineStartDate: null,
+            lastLocalMutationAt: null,
+            lastServerUpdatedAt: null,
+            activeSquadId: squadId,
+            boardSquadId: squadId,
+          });
+          return;
+        }
+        get().hydrateFromServer(data, { force: true, squadId });
       },
       rebaseOntoServerSnapshot: (data, keepLocalTaskIds) => {
         const keepIds = new Set(keepLocalTaskIds);
@@ -1277,10 +1323,11 @@ export const usePlannerStore = create<PlannerState>()(
         set({ lastLocalMutationAt: null, lastServerUpdatedAt: null });
         get().hydrateFromServer(data);
       },
-      markProgressNow: () => {
+      markProgressNow: (scope) => {
         set((s) => {
           const iso = new Date().toISOString();
           const nextConfig = normalizeConfig({ ...s.config, replanAsOf: iso });
+          const markedIds = new Set(markProgressTaskIds(activeSprintTasks(s.tasks), scope));
           const baseMeta = ensureEstimatedBaseline(s.plannerMeta, s.result, iso);
           const nextMeta: PlannerMeta = {
             ...baseMeta,
@@ -1288,16 +1335,23 @@ export const usePlannerStore = create<PlannerState>()(
             rulesVersion: PLANNER_META_RULES_VERSION,
             replanAsOf: iso,
           };
-          const built = buildWithPlannerMeta(s.tasks, s.resources, nextConfig, nextMeta, { rescheduleCur: true });
+          const built = buildWithPlannerMeta(s.tasks, s.resources, nextConfig, nextMeta, {
+            rescheduleCur: true,
+            markProgressTaskIds: markedIds,
+            previousSchedule: s.result,
+          });
           const dashboardTaskOrder = buildDashboardTaskOrder(activeSprintTasks(built.tasks), built.result);
           return {
             ...built,
-            plannerMeta: clearTasksNeedRemark({
-              ...built.plannerMeta,
-              uatTrackingEnabled: true,
-              replanAsOf: iso,
-              dashboardTaskOrder,
-            }),
+            plannerMeta: clearTaskIdsFromNeedRemark(
+              {
+                ...built.plannerMeta,
+                uatTrackingEnabled: true,
+                replanAsOf: iso,
+                dashboardTaskOrder,
+              },
+              [...markedIds],
+            ),
             ...touchMutation(),
           };
         });
@@ -1313,6 +1367,7 @@ export const usePlannerStore = create<PlannerState>()(
         plannerMeta,
         timelineStartDate,
         activeSquadId,
+        boardSquadId,
         lastLocalMutationAt,
         lastServerUpdatedAt,
       }) => ({
@@ -1322,6 +1377,7 @@ export const usePlannerStore = create<PlannerState>()(
         plannerMeta,
         timelineStartDate,
         activeSquadId,
+        boardSquadId,
         lastLocalMutationAt,
         lastServerUpdatedAt,
       }),

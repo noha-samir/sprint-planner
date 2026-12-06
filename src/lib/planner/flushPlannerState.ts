@@ -68,6 +68,47 @@ const postPlannerState = async (sid: string): Promise<PlannerSaveResult> => {
   }
 };
 
+export type SquadBoardLoad =
+  | { status: "ready"; snapshot: ServerPlannerSnapshot }
+  | { status: "empty" }
+  | { status: "failed" };
+
+/**
+ * Load a squad's saved board without writing it into the store.
+ * @returns ready with the snapshot, empty when that squad has no board, or failed.
+ */
+export const loadSquadBoard = async (squadId: string): Promise<SquadBoardLoad> => {
+  const sid = squadId.trim();
+  if (!sid) return { status: "failed" };
+  try {
+    const response = await fetch("/api/planner-state", {
+      cache: "no-store",
+      headers: { "x-squad-id": sid },
+    });
+    if (!response.ok) return { status: "failed" };
+    const data = (await response.json()) as Partial<ServerPlannerSnapshot> & { updatedAt?: string | null };
+    if (data.config == null && Array.isArray(data.tasks) && Array.isArray(data.resources)) {
+      return { status: "empty" };
+    }
+    if (data.config == null || !Array.isArray(data.tasks) || !Array.isArray(data.resources)) {
+      return { status: "failed" };
+    }
+    return {
+      status: "ready",
+      snapshot: {
+        tasks: data.tasks,
+        resources: data.resources,
+        config: data.config,
+        plannerMeta: data.plannerMeta,
+        timelineStartDate: data.timelineStartDate ?? null,
+        serverUpdatedAt: typeof data.updatedAt === "string" ? data.updatedAt : null,
+      },
+    };
+  } catch {
+    return { status: "failed" };
+  }
+};
+
 /**
  * Load the squad's saved planner.
  * @returns Snapshot for the planner store, or null when the request fails / squad has no saved board.

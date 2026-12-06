@@ -4,6 +4,7 @@ import {
   ADD_SINGULAR_HINT,
   BULK_INSERT_HINT,
   JIRA_SPRINT_ACTION_HINT,
+  ZERO_HOUR_TICKETS_HINT,
   PULL_ACTION_HINT,
   PUSH_ACTION_HINT,
   PUSH_CREATES_NOTE,
@@ -92,8 +93,8 @@ export function HelpDocs() {
           ))}
         </div>
         <p className="text-sm text-slate-600">
-          Estimated dates freeze on first valid calculation. UAT/Production track after Mark Progress Now
-          (EM / Super Admin).
+          Estimated dates freeze on first valid calculation. Mark Progress Now asks whether to replan EM
+          stories only, or EM stories and technical tasks. Other stories keep their Cur dates. EM / Super Admin.
         </p>
       </section>
 
@@ -107,7 +108,7 @@ export function HelpDocs() {
             { name: "Delivery", desc: "Jira delivery history for the active squad (super admin and engineering managers)" },
             { name: "People & Jira", desc: "Roster + Jira fields (edit: super admin)" },
             { name: "Sprint Settings", desc: "Window, hours, holidays, appearance (calendar edit: super admin)" },
-            { name: "User Management", desc: "Squads, EM/PM emails & roles (edit: super admin; others see only their squad)" },
+            { name: "User Management", desc: "Squads, EM/PM emails & roles. Saving a new squad fills Jira fields from a connected squad and the squad name (edit: super admin; others see only their squad)" },
           ].map((item) => (
             <li
               key={item.name}
@@ -126,7 +127,7 @@ export function HelpDocs() {
           <li>Confirm sprint window and roster (super admin when changes are needed).</li>
           <li>Add a story, or paste several with Bulk insertion. Then set hours and assignees.</li>
           <li>Check Timeline for overload.</li>
-          <li>EM / Super Admin: Mark Progress Now when locking Cur dates.</li>
+          <li>EM / Super Admin: Mark Progress Now, then choose EM stories only or EM stories and technical tasks.</li>
           <li>
             Push / pull Jira as needed. See <strong>Adding a task and syncing Jira</strong> below. Owner
             filter: tick any mix of EM, Team, and PM (All clears them). A story shows when it matches one
@@ -155,6 +156,9 @@ export function HelpDocs() {
             <strong>Bulk insertion.</strong> {BULK_INSERT_HINT}
           </li>
           <li>
+            <strong>Zero-hour tickets.</strong> {ZERO_HOUR_TICKETS_HINT}
+          </li>
+          <li>
             <strong>Push to Jira.</strong> {PUSH_ACTION_HINT} {PUSH_CREATES_NOTE} A Technical Task does not
             get those subtasks; its Development estimate stays on the story. An existing subtask for the same
             person is updated instead of creating another one.
@@ -163,7 +167,10 @@ export function HelpDocs() {
             <strong>Pull from Jira.</strong> {PULL_ACTION_HINT} Closed-sprint leftovers are not Done,
             Production, or In Design, and they show under Sprint → All. EM backlog tickets show under Sprint
             → No sprint. Needs Squad field + option under People → Jira fields (must match this squad). The
-            no-sprint match uses the User Management EM email. New rows get a Jira sync tag.
+            no-sprint match uses the User Management EM email. New rows get a Jira sync tag. When the
+            dashboard opens, and again every 3 hours, a banner offers to pull the stories Jira changed and
+            add tickets that are not on the board. Other linked stories stay as they are. Stories edited in
+            the planner are left as they are.
           </li>
           <li>
             <strong>Sprint filter.</strong> Open sprint: {SPRINT_FILTER_OPEN_HINT} No sprint:{" "}
@@ -213,7 +220,7 @@ export function HelpDocs() {
             release date is the parent's. Production, Released, and Closed count as on production. A Bug, Production Bug, Task, Technical Task, or Spike also counts Done. Click a summary card to show that list. Click <strong>Get report</strong>.
             The page stays locked until the list and flags are ready, with elapsed time and an estimate of the time
             left. A custom range can be at most 1 year. Hover a number to see what it counts. Product backlog that
-            never entered a sprint is left out. Automation and test-only issue types are left out.
+            never entered a sprint is left out. Automation and design tickets are left out, and so are the issue types saved under People & Jira.
           </li>
           <li>
             Worked means a status change, logged time, or a sprint inside the dates. A move to Production or Closed by itself

@@ -71,7 +71,7 @@ describe("resolveSquadPmRosterNames", () => {
     } as never);
     vi.mocked(prisma.resource.findMany).mockResolvedValue([] as never);
     vi.mocked(readSquadJiraConfig).mockResolvedValue({
-      assigneeMap: { "Hala Nagmeldin": "acct-hala" },
+      assigneeMap: { "Taylor Lee": "acct-taylor" },
       productManagerName: "",
       productManagerJiraAccountId: "",
     } as never);
@@ -80,15 +80,15 @@ describe("resolveSquadPmRosterNames", () => {
       apiToken: "tok",
       siteUrl: "https://example.atlassian.net",
     } as never);
-    vi.mocked(resolveEmJiraAccountId).mockResolvedValue("acct-hala");
+    vi.mocked(resolveEmJiraAccountId).mockResolvedValue("acct-taylor");
     vi.mocked(searchJiraUsers).mockResolvedValue([
-      { accountId: "acct-hala", displayName: "Hala Nagmeldin" },
+      { accountId: "acct-taylor", displayName: "Taylor Lee" },
     ]);
 
     const result = await resolveSquadPmRosterNames("ventures");
 
     expect(result.pmEmails).toEqual(["pm@example.com"]);
-    expect(result.pmAccountIds).toContain("acct-hala");
-    expect(result.pmNames).toEqual(expect.arrayContaining(["Hala Nagmeldin"]));
+    expect(result.pmAccountIds).toContain("acct-taylor");
+    expect(result.pmNames).toEqual(expect.arrayContaining(["Taylor Lee"]));
   });
 });

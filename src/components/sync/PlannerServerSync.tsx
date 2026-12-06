@@ -4,10 +4,34 @@ import { useSession } from "next-auth/react";
 import { useEffect, useMemo, useRef } from "react";
 import { sessionCapabilities } from "@/lib/access/control";
 import { flushPlannerStateToServer } from "@/lib/planner/flushPlannerState";
+import { clearPlannerServerReady, markPlannerServerReady } from "@/lib/planner/plannerServerReady";
 import { shouldSkipIncomingPlannerSnapshot } from "@/store/replanMerge";
 import { useJiraSyncStore } from "@/store/useJiraSyncStore";
 import { usePlannerSaveStore } from "@/store/usePlannerSaveStore";
 import { usePlannerStore } from "@/store/usePlannerStore";
+
+const taskIds = (tasks: unknown): Set<string> => {
+  if (!Array.isArray(tasks)) return new Set();
+  const ids = new Set<string>();
+  for (const task of tasks) {
+    if (task && typeof task === "object" && typeof (task as { id?: unknown }).id === "string") {
+      const id = (task as { id: string }).id.trim();
+      if (id) ids.add(id);
+    }
+  }
+  return ids;
+};
+
+/** True when both boards have stories and none of the ids match, so this is another squad's board. */
+const localBoardIsAnotherSquad = (localTasks: unknown, incomingTasks: unknown): boolean => {
+  const localIds = taskIds(localTasks);
+  const incomingIds = taskIds(incomingTasks);
+  if (localIds.size === 0 || incomingIds.size === 0) return false;
+  for (const id of localIds) {
+    if (incomingIds.has(id)) return false;
+  }
+  return true;
+};
 
 const applyServerPlannerPayload = async (
   data: {
@@ -90,8 +114,21 @@ export function PlannerServerSync() {
 
     const controller = new AbortController();
     const squadAtStart = activeSquadId;
+    const previousSquad = initializedSquadRef.current;
+    const squadChanged = previousSquad !== activeSquadId;
+    const replacingSquad = squadChanged && previousSquad !== null;
+    const boardAlreadyOpen =
+      Boolean(squadAtStart) &&
+      usePlannerStore.getState().boardSquadId === squadAtStart &&
+      previousSquad !== null &&
+      previousSquad !== squadAtStart;
+    if (boardAlreadyOpen) {
+      initializedSquadRef.current = squadAtStart ?? null;
+      markPlannerServerReady(squadAtStart);
+      return;
+    }
+    if (squadChanged) clearPlannerServerReady();
     void (async () => {
-      const squadChanged = initializedSquadRef.current !== activeSquadId;
       if (squadChanged) {
         switchingSquadRef.current = true;
         initializedSquadRef.current = activeSquadId ?? null;
@@ -102,24 +139,57 @@ export function PlannerServerSync() {
           headers: squadHeaders,
           signal: controller.signal,
         });
-        if (!response.ok || controller.signal.aborted) return;
+        if (controller.signal.aborted) return;
+        if (!response.ok) {
+          if (replacingSquad) {
+            initializedSquadRef.current = previousSquad;
+            usePlannerStore.getState().setActiveSquadId(previousSquad);
+            usePlannerSaveStore.getState().markError("Could not load that squad");
+          }
+          return;
+        }
         if (usePlannerStore.getState().activeSquadId !== squadAtStart) return;
         const data = await response.json();
         if (controller.signal.aborted) return;
+        const planner = usePlannerStore.getState();
+        const boardMismatch = planner.boardSquadId != null && planner.boardSquadId !== squadAtStart;
+        const foreignBoard = localBoardIsAnotherSquad(planner.tasks, data.tasks);
+        const mustReplace = replacingSquad || boardMismatch || foreignBoard;
         if (data.config == null && Array.isArray(data.tasks) && Array.isArray(data.resources)) {
-          const local = usePlannerStore.getState();
-          const hasLocalData = local.tasks.length > 0 || local.resources.length > 0;
-          if (!hasLocalData) {
+          const hasLocalData = planner.tasks.length > 0 || planner.resources.length > 0;
+          if (mustReplace || !hasLocalData) {
             usePlannerStore.getState().hydrateEmptySquad();
+            usePlannerStore.getState().markPlannerSyncedToServer(null);
+            if (squadAtStart) usePlannerStore.getState().setBoardSquadId(squadAtStart);
           }
           switchingSquadRef.current = false;
           return;
         }
-        await applyServerPlannerPayload(data, activeSquadId, { canWrite: true });
+        if (mustReplace) {
+          usePlannerStore.getState().replaceWithServerSnapshot({
+            tasks: data.tasks,
+            resources: data.resources,
+            config: data.config,
+            plannerMeta: data.plannerMeta,
+            timelineStartDate: data.timelineStartDate ?? null,
+            serverUpdatedAt: typeof data.updatedAt === "string" ? data.updatedAt : null,
+          });
+          if (squadAtStart) usePlannerStore.getState().setBoardSquadId(squadAtStart);
+        } else {
+          await applyServerPlannerPayload(data, activeSquadId, { canWrite: true });
+          const after = usePlannerStore.getState();
+          if (squadAtStart && after.boardSquadId !== squadAtStart && !localBoardIsAnotherSquad(after.tasks, data.tasks)) {
+            after.setBoardSquadId(squadAtStart);
+          }
+        }
         switchingSquadRef.current = false;
       } catch {
         if (!controller.signal.aborted) {
           switchingSquadRef.current = false;
+        }
+      } finally {
+        if (!controller.signal.aborted && usePlannerStore.getState().activeSquadId === squadAtStart) {
+          markPlannerServerReady(squadAtStart);
         }
       }
     })();
@@ -140,8 +210,10 @@ export function PlannerServerSync() {
 
     const flushToServer = async () => {
       if (useJiraSyncStore.getState().active) return;
+      const planner = usePlannerStore.getState();
       // Skip if another sync already cleared the dirty flag (or hydrate won).
-      if (!usePlannerStore.getState().lastLocalMutationAt) return;
+      if (!planner.lastLocalMutationAt) return;
+      if (planner.boardSquadId && planner.boardSquadId !== planner.activeSquadId) return;
       const saveStore = usePlannerSaveStore.getState();
       saveStore.markSaving();
       const result = await flushPlannerStateToServer(activeSquadId);

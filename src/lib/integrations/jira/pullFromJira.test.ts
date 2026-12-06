@@ -246,14 +246,14 @@ describe("syncTaskFromJira", () => {
             : { ok: false, text: async () => "missing" },
         ),
       );
-      const config = { ...defaultSquadJiraConfig(), assigneeMap: { "Mohamed Elkholaey": "acc-kh" } };
-      const result = await syncTaskFromJira(baseTask(), config, [{ name: "Mohamed Elkholaey", type: "BE" }]);
+      const config = { ...defaultSquadJiraConfig(), assigneeMap: { "Parker Quinn": "acc-pq" } };
+      const result = await syncTaskFromJira(baseTask(), config, [{ name: "Parker Quinn", type: "BE" }]);
       vi.unstubAllGlobals();
       return result.patch.jiraAssigneeName;
     };
 
-    await expect(pullWithParentAssignee({ accountId: "acc-kh", displayName: "M. Elkholaey" })).resolves.toBe(
-      "Mohamed Elkholaey",
+    await expect(pullWithParentAssignee({ accountId: "acc-pq", displayName: "P. Quinn" })).resolves.toBe(
+      "Parker Quinn",
     );
     await expect(pullWithParentAssignee({ accountId: "acc-x", displayName: "Guest Engineer" })).resolves.toBe(
       "Guest Engineer",
@@ -407,7 +407,7 @@ describe("syncTaskFromJira", () => {
       productManager: "customfield_10004",
       branchName: "customfield_10005",
     };
-    config.assigneeMap = { Karim: "acc-dev" };
+    config.assigneeMap = { Jordan: "acc-dev" };
     const fetchMock = vi.fn(async (url: string) => {
       if (url.includes("/issue/BR-1?")) {
         return {
@@ -416,7 +416,7 @@ describe("syncTaskFromJira", () => {
             fields: {
               status: { name: "To Do" },
               issuetype: { name: "Technical Task" },
-              assignee: { accountId: "acc-dev", displayName: "Karim" },
+              assignee: { accountId: "acc-dev", displayName: "Jordan" },
               customfield_10001: 8,
               customfield_10002: 3,
             },
@@ -430,7 +430,7 @@ describe("syncTaskFromJira", () => {
     const result = await syncTaskFromJira(
       baseTask({ issueType: "Technical Task", feDevs: ["OldFe"], beDevs: ["OldBe"], beHours: 4 }),
       config,
-      [{ name: "Karim", type: "FE" }],
+      [{ name: "Jordan", type: "FE" }],
     );
     expect(result.warnings).not.toContain("No FE subtask");
     expect(result.warnings).not.toContain("No BE subtask");
@@ -458,7 +458,7 @@ describe("syncTaskFromJira", () => {
       productManager: "customfield_10004",
       branchName: "customfield_10005",
     };
-    config.assigneeMap = { Karim: "acc-dev", Casey: "acc-fe", Abbas: "acc-be" };
+    config.assigneeMap = { Jordan: "acc-dev", Casey: "acc-fe", Morgan: "acc-be" };
     const fetchMock = vi.fn(async (url: string) => {
       if (url.includes("/issue/BR-1?")) {
         return {
@@ -467,7 +467,7 @@ describe("syncTaskFromJira", () => {
             fields: {
               status: { name: "To Do" },
               issuetype: { name: "Technical Task" },
-              assignee: { accountId: "acc-dev", displayName: "Karim" },
+              assignee: { accountId: "acc-dev", displayName: "Jordan" },
               customfield_10001: 8,
             },
           }),
@@ -489,7 +489,7 @@ describe("syncTaskFromJira", () => {
           ok: true,
           json: async () => ({
             fields: {
-              assignee: { accountId: "acc-be", displayName: "Abbas" },
+              assignee: { accountId: "acc-be", displayName: "Morgan" },
               timetracking: { originalEstimateSeconds: 3600 },
             },
           }),
@@ -500,9 +500,9 @@ describe("syncTaskFromJira", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     const result = await syncTaskFromJira(baseTask({ issueType: "Technical Task" }), config, [
-      { name: "Karim", type: "FE" },
+      { name: "Jordan", type: "FE" },
       { name: "Casey", type: "FE" },
-      { name: "Abbas", type: "BE" },
+      { name: "Morgan", type: "BE" },
     ]);
     expect(result.patch.feDevs).toEqual([]);
     expect(result.patch.beDevs).toEqual([]);
@@ -515,16 +515,16 @@ describe("syncTaskFromJira", () => {
   it("pulls every [BE] subtask and sums hours across assignees", async () => {
     mockedListParentSubtasks.mockResolvedValueOnce([
       { key: "BR-10", summary: "[FE] Pricing" },
-      { key: "BR-11", summary: "[BE] Pricing — Abbas" },
-      { key: "BR-13", summary: "[BE] Pricing — kholaey" },
+      { key: "BR-11", summary: "[BE] Pricing — Riley" },
+      { key: "BR-13", summary: "[BE] Pricing — parker" },
       { key: "BR-14", summary: "[BE] Pricing — extra" },
     ]);
 
     const config = defaultSquadJiraConfig();
     config.assigneeMap = {
       Casey: "acc-fe",
-      Abbas: "acc-be-1",
-      kholaey: "acc-be-2",
+      Riley: "acc-be-1",
+      parker: "acc-be-2",
       Morgan: "acc-be-3",
     };
 
@@ -551,7 +551,7 @@ describe("syncTaskFromJira", () => {
           ok: true,
           json: async () => ({
             fields: {
-              assignee: { accountId: "acc-be-1", displayName: "Abbas" },
+              assignee: { accountId: "acc-be-1", displayName: "Riley" },
               timetracking: { originalEstimateSeconds: 14400 },
             },
           }),
@@ -562,7 +562,7 @@ describe("syncTaskFromJira", () => {
           ok: true,
           json: async () => ({
             fields: {
-              assignee: { accountId: "acc-be-2", displayName: "kholaey" },
+              assignee: { accountId: "acc-be-2", displayName: "parker" },
               timetracking: { originalEstimateSeconds: 10800 },
             },
           }),
@@ -585,15 +585,15 @@ describe("syncTaskFromJira", () => {
 
     const result = await syncTaskFromJira(baseTask(), config, [
       { name: "Casey" },
-      { name: "Abbas" },
-      { name: "kholaey" },
+      { name: "Riley" },
+      { name: "parker" },
       { name: "Morgan" },
     ]);
 
     expect(result.patch.feHours).toBe(2);
     expect(result.patch.feDevs).toEqual(["Casey"]);
     expect(result.patch.beHours).toBe(8);
-    expect(result.patch.beDevs).toEqual(["Abbas", "kholaey", "Morgan"]);
+    expect(result.patch.beDevs).toEqual(["Riley", "parker", "Morgan"]);
     expect(result.jira.subtasks.filter((row) => row.role === "be")).toHaveLength(3);
     expect(result.warnings.some((warning) => /keeps one|extra/i.test(warning))).toBe(false);
     vi.unstubAllGlobals();
@@ -601,12 +601,12 @@ describe("syncTaskFromJira", () => {
 
   it("keeps other subtasks when one BE child fetch fails", async () => {
     mockedListParentSubtasks.mockResolvedValueOnce([
-      { key: "BR-11", summary: "[BE] Pricing — Abbas" },
-      { key: "BR-13", summary: "[BE] Pricing — kholaey" },
+      { key: "BR-11", summary: "[BE] Pricing — Morgan" },
+      { key: "BR-13", summary: "[BE] Pricing — parker" },
     ]);
 
     const config = defaultSquadJiraConfig();
-    config.assigneeMap = { Abbas: "acc-be-1", kholaey: "acc-be-2" };
+    config.assigneeMap = { Morgan: "acc-be-1", parker: "acc-be-2" };
 
     const fetchMock = vi.fn(async (url: string) => {
       if (url.includes("/issue/BR-1?")) {
@@ -620,7 +620,7 @@ describe("syncTaskFromJira", () => {
           ok: true,
           json: async () => ({
             fields: {
-              assignee: { accountId: "acc-be-1", displayName: "Abbas" },
+              assignee: { accountId: "acc-be-1", displayName: "Morgan" },
               timetracking: { originalEstimateSeconds: 14400 },
             },
           }),
@@ -630,8 +630,8 @@ describe("syncTaskFromJira", () => {
     });
     vi.stubGlobal("fetch", fetchMock);
 
-    const result = await syncTaskFromJira(baseTask(), config, [{ name: "Abbas" }, { name: "kholaey" }]);
-    expect(result.patch.beDevs).toEqual(["Abbas"]);
+    const result = await syncTaskFromJira(baseTask(), config, [{ name: "Morgan" }, { name: "parker" }]);
+    expect(result.patch.beDevs).toEqual(["Morgan"]);
     expect(result.patch.beHours).toBe(4);
     expect(result.jira.subtasks).toHaveLength(1);
     expect(result.warnings.some((warning) => warning.includes("BR-13"))).toBe(true);

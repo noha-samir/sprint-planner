@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Task } from "@/lib/scheduler/types";
-import { buildBranchName, buildParentJiraFieldPayload } from "./parentFields";
+import { branchNameToPush, buildBranchName, buildParentJiraFieldPayload } from "./parentFields";
 import { buildParentIssuePlan, buildSubtaskPlan, subtaskPlanAssigneeErrors, subtaskPlanWarnings, unmappedAssigneeNamesForSync } from "./subtaskPlan";
 import { defaultSquadJiraConfig } from "./types";
 
@@ -9,9 +9,9 @@ const baseTask = (): Task => ({
   storyName: "Pricing Engine",
   storyLink: "https://example.atlassian.net/browse/VEN-1",
   poPriority: 3,
-  feDevs: ["Karim"],
+  feDevs: ["Jordan"],
   feHours: 6,
-  beDevs: ["Abbas", "kholaey"],
+  beDevs: ["Morgan", "parker"],
   beHours: 10,
   androidDevs: [],
   androidHours: 0,
@@ -19,7 +19,7 @@ const baseTask = (): Task => ({
   iosHours: 0,
   needsIos: false,
   integrationHours: 4,
-  qcs: ["Hala"],
+  qcs: ["Taylor"],
   qcHours: 3,
   productManagers: [],
   bufferHours: 2,
@@ -30,10 +30,10 @@ describe("buildSubtaskPlan", () => {
   it("creates one FE subtask and one BE subtask per assignee", () => {
     const config = defaultSquadJiraConfig();
     config.assigneeMap = {
-      Karim: "fe-1",
-      Abbas: "be-1",
-      kholaey: "be-2",
-      Hala: "qc-1",
+      Jordan: "fe-1",
+      Morgan: "be-1",
+      parker: "be-2",
+      Taylor: "qc-1",
     };
 
     const plan = buildSubtaskPlan(baseTask(), config);
@@ -45,30 +45,30 @@ describe("buildSubtaskPlan", () => {
     });
     expect(plan[1]).toMatchObject({
       role: "be",
-      assigneeName: "Abbas",
+      assigneeName: "Morgan",
       hours: 5,
-      summary: "[BE] Pricing Engine — Abbas",
+      summary: "[BE] Pricing Engine — Morgan",
       jiraAccountId: "be-1",
     });
     expect(plan[2]).toMatchObject({
       role: "be",
-      assigneeName: "kholaey",
+      assigneeName: "parker",
       hours: 5,
-      summary: "[BE] Pricing Engine — kholaey",
+      summary: "[BE] Pricing Engine — parker",
       jiraAccountId: "be-2",
     });
   });
 
   it("reuses existing BE keys by assignee then leftover keys", () => {
     const config = defaultSquadJiraConfig();
-    config.assigneeMap = { Karim: "fe-1", Abbas: "be-1", kholaey: "be-2" };
+    config.assigneeMap = { Jordan: "fe-1", Morgan: "be-1", parker: "be-2" };
     const plan = buildSubtaskPlan(baseTask(), config, {
       parentIssueKey: "VEN-1",
       lastPushedAt: null,
       subtasks: [
-        { key: "VEN-90", role: "be", assigneeName: "kholaey", hours: 5 },
-        { key: "VEN-91", role: "be", assigneeName: "Abbas", hours: 5 },
-        { key: "VEN-80", role: "fe", assigneeName: "Karim", hours: 6 },
+        { key: "VEN-90", role: "be", assigneeName: "parker", hours: 5 },
+        { key: "VEN-91", role: "be", assigneeName: "Morgan", hours: 5 },
+        { key: "VEN-80", role: "fe", assigneeName: "Jordan", hours: 6 },
       ],
     });
     expect(plan[0].existingKey).toBe("VEN-80");
@@ -78,9 +78,9 @@ describe("buildSubtaskPlan", () => {
 
   it("creates an Android subtask when android assignee is present", () => {
     const config = defaultSquadJiraConfig();
-    config.assigneeMap = { Nour: "mo-1" };
+    config.assigneeMap = { Avery: "mo-1" };
     const plan = buildSubtaskPlan(
-      { ...baseTask(), feDevs: [], beDevs: [], androidDevs: ["Nour"], androidHours: 5 },
+      { ...baseTask(), feDevs: [], beDevs: [], androidDevs: ["Avery"], androidHours: 5 },
       config,
     );
     expect(plan).toHaveLength(1);
@@ -93,13 +93,13 @@ describe("buildSubtaskPlan", () => {
 
   it("creates an IOS subtask when needsIos and ios assignee are present", () => {
     const config = defaultSquadJiraConfig();
-    config.assigneeMap = { Nour: "mo-1", Mina: "ios-1" };
+    config.assigneeMap = { Avery: "mo-1", Mina: "ios-1" };
     const plan = buildSubtaskPlan(
       {
         ...baseTask(),
         feDevs: [],
         beDevs: [],
-        androidDevs: ["Nour"],
+        androidDevs: ["Avery"],
         androidHours: 5,
         needsIos: true,
         iosDevs: ["Mina"],
@@ -116,13 +116,13 @@ describe("buildSubtaskPlan", () => {
 
   it("appends Star/Hubs app marker after Android/IOS role in subtask summary", () => {
     const config = defaultSquadJiraConfig();
-    config.assigneeMap = { Nour: "mo-1", Mina: "ios-1" };
+    config.assigneeMap = { Avery: "mo-1", Mina: "ios-1" };
     const plan = buildSubtaskPlan(
       {
         ...baseTask(),
         feDevs: [],
         beDevs: [],
-        androidDevs: ["Nour"],
+        androidDevs: ["Avery"],
         androidHours: 5,
         needsIos: true,
         iosDevs: ["Mina"],
@@ -139,15 +139,15 @@ describe("buildSubtaskPlan", () => {
 
   it("creates a 0h subtask when an assignee is present", () => {
     const config = defaultSquadJiraConfig();
-    config.assigneeMap = { Karim: "fe-1" };
+    config.assigneeMap = { Jordan: "fe-1" };
     const plan = buildSubtaskPlan({ ...baseTask(), feHours: 0, beDevs: [], beHours: 0 }, config);
     expect(plan).toHaveLength(1);
-    expect(plan[0]).toMatchObject({ role: "fe", assigneeName: "Karim", hours: 0 });
+    expect(plan[0]).toMatchObject({ role: "fe", assigneeName: "Jordan", hours: 0 });
   });
 
   it("skips a role with hours but no assignee", () => {
     const config = defaultSquadJiraConfig();
-    const plan = buildSubtaskPlan({ ...baseTask(), feDevs: [], beDevs: ["Abbas"] }, config);
+    const plan = buildSubtaskPlan({ ...baseTask(), feDevs: [], beDevs: ["Morgan"] }, config);
     expect(plan).toHaveLength(1);
     expect(plan[0].role).toBe("be");
   });
@@ -156,7 +156,7 @@ describe("buildSubtaskPlan", () => {
 describe("subtaskPlanWarnings and assignee errors", () => {
   it("warns for zero-hour assignees and errors for hours without a person", () => {
     const config = defaultSquadJiraConfig();
-    config.assigneeMap = { Karim: "fe-1" };
+    config.assigneeMap = { Jordan: "fe-1" };
     const task = {
       ...baseTask(),
       feHours: 0,
@@ -191,20 +191,32 @@ describe("subtaskPlanWarnings and assignee errors", () => {
   });
 });
 
-describe("buildBranchName", () => {
-  it("uses story name and Jira issue number", () => {
-    expect(buildBranchName(baseTask())).toBe("Pricing Engine - 1");
+describe("branchNameToPush", () => {
+  it("keeps a branch name that Jira already has", () => {
+    expect(branchNameToPush("feature/pay-screen", "VEN-1")).toBe("");
   });
 
-  it("falls back to story name when there is no Jira link", () => {
-    expect(buildBranchName({ ...baseTask(), storyLink: "" })).toBe("Pricing Engine");
+  it("uses the generated name when Jira's field is empty", () => {
+    expect(branchNameToPush("", "VEN-1")).toBe("VEN-1");
+    expect(branchNameToPush(null, "VEN-1")).toBe("VEN-1");
+    expect(branchNameToPush("   ", "VEN-1")).toBe("VEN-1");
+  });
+});
+
+describe("buildBranchName", () => {
+  it("uses the Jira issue key", () => {
+    expect(buildBranchName(baseTask())).toBe("VEN-1");
+  });
+
+  it("is empty when the story has no Jira key", () => {
+    expect(buildBranchName({ ...baseTask(), storyLink: "" })).toBe("");
   });
 });
 
 describe("buildParentIssuePlan", () => {
   it("maps parent custom field values from planner row", () => {
     const config = defaultSquadJiraConfig();
-    config.assigneeMap = { Hala: "qc-1", "Alex Rivera": "pm-1" };
+    config.assigneeMap = { Taylor: "qc-1", "Alex Rivera": "pm-1" };
 
     const parent = buildParentIssuePlan(
       { ...baseTask(), productManagers: ["Alex Rivera"] },
@@ -212,13 +224,13 @@ describe("buildParentIssuePlan", () => {
       16,
     );
     expect(parent).toMatchObject({
-      qcEngineerName: "Hala",
+      qcEngineerName: "Taylor",
       qcJiraAccountId: "qc-1",
       developmentHours: 16,
       testingHours: 3,
       productManagerName: "Alex Rivera",
       productManagerJiraAccountId: "pm-1",
-      branchName: "Pricing Engine - 1",
+      branchName: "VEN-1",
     });
   });
 
@@ -247,13 +259,13 @@ describe("buildParentJiraFieldPayload", () => {
     };
 
     const fields = buildParentJiraFieldPayload(config, {
-      qcEngineerName: "Hala",
+      qcEngineerName: "Taylor",
       qcJiraAccountId: "qc-1",
       developmentHours: 16,
       testingHours: 3,
       productManagerName: "Alex Rivera",
       productManagerJiraAccountId: "pm-1",
-      branchName: "Pricing Engine - 1",
+      branchName: "VEN-1",
     });
 
     expect(fields).toEqual({
@@ -261,7 +273,7 @@ describe("buildParentJiraFieldPayload", () => {
       customfield_10002: 3,
       customfield_10003: { accountId: "qc-1" },
       customfield_10004: { accountId: "pm-1" },
-      customfield_10005: "Pricing Engine - 1",
+      customfield_10005: "VEN-1",
     });
   });
 });
@@ -275,23 +287,23 @@ describe("unmappedAssigneeNamesForSync", () => {
       [
         {
           role: "fe",
-          assigneeName: "Karim",
+          assigneeName: "Jordan",
           jiraAccountId: null,
           hours: 4,
           summary: "[FE] Pricing Engine",
         },
       ],
       {
-        qcEngineerName: "Hala",
+        qcEngineerName: "Taylor",
         qcJiraAccountId: null,
         developmentHours: 10,
         testingHours: 3,
         productManagerName: "Alex Rivera",
         productManagerJiraAccountId: null,
-        branchName: "Pricing Engine - 1",
+        branchName: "VEN-1",
       },
       config,
     );
-    expect(names).toEqual(["Karim", "Hala", "Alex Rivera"]);
+    expect(names).toEqual(["Jordan", "Taylor", "Alex Rivera"]);
   });
 });

@@ -47,6 +47,8 @@ export interface SquadJiraConfig {
   subtaskSquadFieldId: string;
   /** Jira select option id for Squad (e.g. 10001). */
   subtaskSquadOptionId: string;
+  /** Jira issue type names left out of the Delivery report. */
+  excludedDeliveryIssueTypes: string[];
   assigneeMap: Record<string, string>;
   /** ISO timestamp of last successful account sync from Jira (read-only for clients). */
   assigneesSyncedAt?: string | null;
@@ -91,6 +93,7 @@ export const defaultSquadJiraConfig = (): SquadJiraConfig => ({
   productManagerFieldIsUser: true,
   subtaskSquadFieldId: "",
   subtaskSquadOptionId: "",
+  excludedDeliveryIssueTypes: [],
   assigneeMap: {},
   assigneesSyncedAt: null,
 });

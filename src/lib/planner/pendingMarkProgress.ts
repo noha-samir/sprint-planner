@@ -160,6 +160,20 @@ export const clearTasksNeedRemark = (meta: PlannerMeta): PlannerMeta => ({
   taskIdsNeedRemark: [],
 });
 
+/**
+ * Drop need-remark flags for the stories this Mark Progress refreshed.
+ * Stories left out of the mark keep their flag.
+ * @param meta - Planner meta that holds the pending ids.
+ * @param taskIds - Stories included in this mark.
+ * @returns Meta with those ids removed. Unchanged when none of them were pending.
+ */
+export const clearTaskIdsFromNeedRemark = (meta: PlannerMeta, taskIds: readonly string[]): PlannerMeta => {
+  if (taskIds.length === 0) return meta;
+  const drop = new Set(taskIds);
+  const pending = (meta.taskIdsNeedRemark ?? []).filter((id) => !drop.has(id));
+  return pending.length === (meta.taskIdsNeedRemark ?? []).length ? meta : { ...meta, taskIdsNeedRemark: pending };
+};
+
 /** Stories with schedule/hours edits since the last Mark Progress Now. */
 export const getTasksNeedingRemark = (meta: PlannerMeta, activeTaskIds: Iterable<string>): Set<string> => {
   if (!meta.uatTrackingEnabled || !meta.curScheduleTakenAt) {

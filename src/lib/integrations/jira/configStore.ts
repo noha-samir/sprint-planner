@@ -8,6 +8,22 @@ import {
 } from "./types";
 import { normalizeJiraSiteUrl } from "./credentials";
 
+const normalizeExcludedDeliveryIssueTypes = (value: unknown): string[] => {
+  if (!Array.isArray(value)) return [];
+  const seen = new Set<string>();
+  const names: string[] = [];
+  for (const item of value) {
+    if (typeof item !== "string") continue;
+    const name = item.trim();
+    if (!name) continue;
+    const key = name.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    names.push(name);
+  }
+  return names;
+};
+
 const mergeParentStoryFields = (
   current: JiraParentStoryFieldIds,
   incoming?: Partial<JiraParentStoryFieldIds>,
@@ -50,6 +66,7 @@ const normalizeConfig = (parsed: Record<string, unknown>): SquadJiraConfig => {
       typeof parsed.subtaskSquadFieldId === "string" ? parsed.subtaskSquadFieldId : defaults.subtaskSquadFieldId,
     subtaskSquadOptionId:
       typeof parsed.subtaskSquadOptionId === "string" ? parsed.subtaskSquadOptionId : defaults.subtaskSquadOptionId,
+    excludedDeliveryIssueTypes: normalizeExcludedDeliveryIssueTypes(parsed.excludedDeliveryIssueTypes),
     assigneeMap:
       parsed.assigneeMap && typeof parsed.assigneeMap === "object"
         ? (parsed.assigneeMap as Record<string, string>)
@@ -91,6 +108,7 @@ const compactSquadJiraConfigForStorage = (config: SquadJiraConfig): Record<strin
     productManagerFieldIsUser: config.productManagerFieldIsUser,
     subtaskSquadFieldId: config.subtaskSquadFieldId.trim() || null,
     subtaskSquadOptionId: config.subtaskSquadOptionId.trim() || null,
+    excludedDeliveryIssueTypes: normalizeExcludedDeliveryIssueTypes(config.excludedDeliveryIssueTypes),
     /** Cleared — EM discovery uses Squad field; EM identity is squad.emEmail. */
     engineeringManagerFieldId: null,
     assigneesSyncedAt: config.assigneesSyncedAt ? new Date(config.assigneesSyncedAt) : null,
@@ -167,6 +185,7 @@ export async function readSquadJiraConfig(squadId: string): Promise<SquadJiraCon
     productManagerFieldIsUser: row.productManagerFieldIsUser ?? undefined,
     subtaskSquadFieldId: row.subtaskSquadFieldId ?? undefined,
     subtaskSquadOptionId: row.subtaskSquadOptionId ?? undefined,
+    excludedDeliveryIssueTypes: row.excludedDeliveryIssueTypes ?? [],
     assigneeMap,
     assigneesSyncedAt: row.assigneesSyncedAt ?? undefined,
   });
@@ -211,6 +230,9 @@ export async function writeSquadJiraConfig(squadId: string, config: SquadJiraCon
           typeof compact.subtaskSquadFieldId === "string" ? compact.subtaskSquadFieldId : null,
         subtaskSquadOptionId:
           typeof compact.subtaskSquadOptionId === "string" ? compact.subtaskSquadOptionId : null,
+        excludedDeliveryIssueTypes: Array.isArray(compact.excludedDeliveryIssueTypes)
+          ? compact.excludedDeliveryIssueTypes.filter((item): item is string => typeof item === "string")
+          : [],
         engineeringManagerFieldId: null,
         assigneesSyncedAt:
           compact.assigneesSyncedAt instanceof Date ? compact.assigneesSyncedAt : null,
@@ -238,6 +260,9 @@ export async function writeSquadJiraConfig(squadId: string, config: SquadJiraCon
           typeof compact.subtaskSquadFieldId === "string" ? compact.subtaskSquadFieldId : null,
         subtaskSquadOptionId:
           typeof compact.subtaskSquadOptionId === "string" ? compact.subtaskSquadOptionId : null,
+        excludedDeliveryIssueTypes: Array.isArray(compact.excludedDeliveryIssueTypes)
+          ? compact.excludedDeliveryIssueTypes.filter((item): item is string => typeof item === "string")
+          : [],
         engineeringManagerFieldId: null,
         assigneesSyncedAt:
           compact.assigneesSyncedAt instanceof Date

@@ -48,23 +48,23 @@ describe("computeSprintUtilizationFromTasks", () => {
 
   it("gives a Technical Task's Dev hours to its Jira assignee on the roster", () => {
     const resources: Resource[] = [
-      { name: "Abdelrahman Abbas", type: "BE", ownershipMode: "shared", ourSquadHours: 40, capacityHours: 40 },
+      { name: "Morgan Price", type: "BE", ownershipMode: "shared", ourSquadHours: 40, capacityHours: 40 },
       { name: "QC-1", type: "QC", ownershipMode: "shared", ourSquadHours: 40, capacityHours: 40 },
     ];
     const result = computeSprintUtilizationFromTasks(
       [
-        technicalTask({ id: "mine", jiraAssigneeName: "Abdelrahman Abbas", carriedFromPreviousSprint: true }),
+        technicalTask({ id: "mine", jiraAssigneeName: "Morgan Price", carriedFromPreviousSprint: true }),
         technicalTask({ id: "qc-owned", jiraAssigneeName: "QC-1", feHours: 4 }),
       ],
       resources,
       config,
     );
 
-    const abbas = result.perMember.find((entry) => entry.name === "Abdelrahman Abbas");
-    const abbasOrigin = result.perMemberByOrigin.find((entry) => entry.name === "Abdelrahman Abbas");
+    const morgan = result.perMember.find((entry) => entry.name === "Morgan Price");
+    const morganOrigin = result.perMemberByOrigin.find((entry) => entry.name === "Morgan Price");
     const qc = result.perMember.find((entry) => entry.name === "QC-1");
-    expect(abbas?.takenHours).toBe(6);
-    expect(abbasOrigin).toMatchObject({ newSprintTakenHours: 0, carryOverTakenHours: 6 });
+    expect(morgan?.takenHours).toBe(6);
+    expect(morganOrigin).toMatchObject({ newSprintTakenHours: 0, carryOverTakenHours: 6 });
     expect(qc?.takenHours).toBe(0);
   });
 

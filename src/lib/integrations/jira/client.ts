@@ -176,6 +176,35 @@ export const createJiraSubtask = async (
   return body.key;
 };
 
+/**
+ * Read one field from a Jira issue.
+ * @param credentials - Jira API credentials of the signed-in user.
+ * @param issueKey - Issue key, e.g. BR-1.
+ * @param fieldId - Field id, e.g. customfield_10005.
+ * @returns The raw field value, or null when the field is empty or not configured.
+ */
+export const getJiraIssueFieldValue = async (
+  credentials: JiraApiCredentials,
+  issueKey: string,
+  fieldId: string,
+): Promise<unknown> => {
+  const id = fieldId.trim();
+  if (!id) return null;
+  const response = await jiraFetch(
+    credentials,
+    `/issue/${encodeURIComponent(issueKey)}?fields=${encodeURIComponent(id)}`,
+  );
+  if (!response.ok) {
+    await response.text().catch(() => "");
+    throw new JiraApiError(
+      publicJiraErrorMessage(response.status, `Failed to load Jira issue ${issueKey}`),
+      response.status,
+    );
+  }
+  const body = (await response.json()) as { fields?: Record<string, unknown> };
+  return body.fields?.[id] ?? null;
+};
+
 export const updateJiraParentIssue = async (
   credentials: JiraApiCredentials,
   issueKey: string,

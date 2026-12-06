@@ -12,11 +12,11 @@ import {
 import type { Resource } from "@/lib/scheduler/types";
 
 const resources: Resource[] = [
-  { name: "Abbas", type: "BE", ownershipMode: "shared", ourSquadHours: 40, capacityHours: 40 },
-  { name: "Karim", type: "BE", ownershipMode: "shared", ourSquadHours: 40, capacityHours: 40 },
+  { name: "Morgan", type: "BE", ownershipMode: "shared", ourSquadHours: 40, capacityHours: 40 },
+  { name: "Jordan", type: "BE", ownershipMode: "shared", ourSquadHours: 40, capacityHours: 40 },
   { name: "Alice", type: "FE", ownershipMode: "shared", ourSquadHours: 40, capacityHours: 40 },
   { name: "Bob", type: "FE", ownershipMode: "shared", ourSquadHours: 40, capacityHours: 40 },
-  { name: "Nour", type: "MO", ownershipMode: "shared", ourSquadHours: 40, capacityHours: 40 },
+  { name: "Avery", type: "MO", ownershipMode: "shared", ourSquadHours: 40, capacityHours: 40 },
   { name: "QC-One", type: "QC", ownershipMode: "shared", ourSquadHours: 40, capacityHours: 40 },
   { name: "PM-One", type: "PM", ownershipMode: "shared", ourSquadHours: 40, capacityHours: 40 },
 ];
@@ -47,8 +47,8 @@ describe("parseBulkTaskPaste", () => {
 
   it("parses five-column Excel rows with assignees", () => {
     const text = [
-      "Order Creation\thttps://jira/1\tAbbas, Karim\tAlice\tQC-One",
-      "Payments\thttps://jira/2\tKarim\tBob; Alice\tQC-One",
+      "Order Creation\thttps://jira/1\tMorgan, Jordan\tAlice\tQC-One",
+      "Payments\thttps://jira/2\tJordan\tBob; Alice\tQC-One",
     ].join("\n");
 
     const result = parseBulkTaskPaste(text, resources);
@@ -56,7 +56,7 @@ describe("parseBulkTaskPaste", () => {
     expect(result.rows[0]).toMatchObject({
       storyName: "Order Creation",
       storyLink: "https://jira/1",
-      beDevs: ["Abbas", "Karim"],
+      beDevs: ["Morgan", "Jordan"],
       feDevs: ["Alice"],
       qcs: ["QC-One"],
     });
@@ -67,7 +67,7 @@ describe("parseBulkTaskPaste", () => {
   });
 
   it("skips header row when first cell looks like a header", () => {
-    const text = "Story Name\tStory Link\tBE Devs\tFE Devs\tQC\nOrder\tlink\tAbbas\tAlice\tQC-One";
+    const text = "Story Name\tStory Link\tBE Devs\tFE Devs\tQC\nOrder\tlink\tMorgan\tAlice\tQC-One";
     const result = parseBulkTaskPaste(text, resources);
     expect(result.rows).toHaveLength(1);
     expect(result.rows[0].storyName).toBe("Order");
@@ -94,15 +94,15 @@ describe("parseBulkTaskPaste", () => {
 
   it("parses eight-column Excel rows with name then estimation hours per role", () => {
     const text = [
-      "Order Creation\thttps://jira/1\tAbbas, Karim\t8\tAlice\t4\tQC-One\t2",
-      "Payments\thttps://jira/2\tKarim\t10\tBob; Alice\t6\tQC-One\t3",
+      "Order Creation\thttps://jira/1\tMorgan, Jordan\t8\tAlice\t4\tQC-One\t2",
+      "Payments\thttps://jira/2\tJordan\t10\tBob; Alice\t6\tQC-One\t3",
     ].join("\n");
 
     const result = parseBulkTaskPaste(text, resources);
     expect(result.rows).toHaveLength(2);
     expect(result.rows[0]).toMatchObject({
       storyName: "Order Creation",
-      beDevs: ["Abbas", "Karim"],
+      beDevs: ["Morgan", "Jordan"],
       feDevs: ["Alice"],
       androidDevs: [],
       androidHours: 0,
@@ -128,12 +128,12 @@ describe("parseBulkTaskPaste", () => {
   });
 
   it("parses ten-column rows with MO assignees and hours mapped to Android", () => {
-    const text = "Order\thttps://jira/1\tAbbas\t8\tAlice\t4\tNour\t6\tQC-One\t2";
+    const text = "Order\thttps://jira/1\tMorgan\t8\tAlice\t4\tAvery\t6\tQC-One\t2";
     const result = parseBulkTaskPaste(text, resources);
     expect(result.rows[0]).toMatchObject({
-      beDevs: ["Abbas"],
+      beDevs: ["Morgan"],
       feDevs: ["Alice"],
-      androidDevs: ["Nour"],
+      androidDevs: ["Avery"],
       beHours: 8,
       feHours: 4,
       androidHours: 6,
@@ -145,10 +145,10 @@ describe("parseBulkTaskPaste", () => {
   });
 
   it("parses eleven-column rows and ignores legacy MO start (defaults to squad start)", () => {
-    const text = "Order\thttps://jira/1\tAbbas\t8\tAlice\t4\tNour\t6\t2026-08-12\tQC-One\t2";
+    const text = "Order\thttps://jira/1\tMorgan\t8\tAlice\t4\tAvery\t6\t2026-08-12\tQC-One\t2";
     const result = parseBulkTaskPaste(text, resources);
     expect(result.rows[0]).toMatchObject({
-      androidDevs: ["Nour"],
+      androidDevs: ["Avery"],
       androidHours: 6,
       moStartDate: null,
       qcs: ["QC-One"],
@@ -157,13 +157,13 @@ describe("parseBulkTaskPaste", () => {
   });
 
   it("infers Needs iOS from IOS assignee or hours without a flag column", () => {
-    const text = "Order\thttps://jira/1\tAbbas\t8\tAlice\t4\tNour\t6\tstar\tNour\t5\tQC-One\t2";
+    const text = "Order\thttps://jira/1\tMorgan\t8\tAlice\t4\tAvery\t6\tstar\tAvery\t5\tQC-One\t2";
     const result = parseBulkTaskPaste(text, resources);
     expect(result.rows[0]).toMatchObject({
-      androidDevs: ["Nour"],
+      androidDevs: ["Avery"],
       androidHours: 6,
       mobileApp: "star",
-      iosDevs: ["Nour"],
+      iosDevs: ["Avery"],
       iosHours: 5,
       needsIos: true,
       moStartDate: null,
@@ -179,7 +179,7 @@ describe("parseBulkTaskPaste", () => {
         storyLink: "link",
         beDevsRaw: "UnknownBE",
         feDevsRaw: "Alice",
-        androidDevsRaw: "Nour",
+        androidDevsRaw: "Avery",
         iosDevsRaw: "",
         qcsRaw: "QC-One",
         productManagersRaw: "",
@@ -195,7 +195,7 @@ describe("parseBulkTaskPaste", () => {
     expect(resolved.isValid).toBe(true);
     expect(resolved.beDevs).toEqual([]);
     expect(resolved.feDevs).toEqual(["Alice"]);
-    expect(resolved.androidDevs).toEqual(["Nour"]);
+    expect(resolved.androidDevs).toEqual(["Avery"]);
     expect(resolved.beHours).toBe(8);
     expect(resolved.feHours).toBe(4);
     expect(resolved.androidHours).toBe(6);
@@ -222,13 +222,13 @@ describe("parseBulkTaskPaste", () => {
     current[0].storyName = "Story A";
     current[1].storyName = "Story B";
 
-    const next = applyClipboardPasteToDrafts(current, [[{ text: "Abbas", href: null }]], {
+    const next = applyClipboardPasteToDrafts(current, [[{ text: "Morgan", href: null }]], {
       rowIndex: 1,
       colIndex: 2,
     });
 
     expect(next[0].beDevsRaw).toBe("");
-    expect(next[1].beDevsRaw).toBe("Abbas");
+    expect(next[1].beDevsRaw).toBe("Morgan");
     expect(next[2].beDevsRaw).toBe("");
   });
 
@@ -237,20 +237,20 @@ describe("parseBulkTaskPaste", () => {
 
     const next = applyClipboardPasteToDrafts(
       current,
-      [[{ text: "Abbas", href: null }]],
+      [[{ text: "Morgan", href: null }]],
       { rowIndex: 1, colIndex: 2 },
       { startRow: 1, startCol: 2, endRow: 3, endCol: 2 },
     );
 
     expect(next[0].beDevsRaw).toBe("");
-    expect(next[1].beDevsRaw).toBe("Abbas");
-    expect(next[2].beDevsRaw).toBe("Abbas");
-    expect(next[3].beDevsRaw).toBe("Abbas");
+    expect(next[1].beDevsRaw).toBe("Morgan");
+    expect(next[2].beDevsRaw).toBe("Morgan");
+    expect(next[3].beDevsRaw).toBe("Morgan");
   });
 
   it("maps a pasted column list into a selected column range", () => {
     const current = createEmptyBulkDraftRows(3);
-    const table = [[{ text: "Abbas", href: null }], [{ text: "Karim", href: null }]];
+    const table = [[{ text: "Morgan", href: null }], [{ text: "Jordan", href: null }]];
 
     const next = applyClipboardPasteToDrafts(
       current,
@@ -260,18 +260,18 @@ describe("parseBulkTaskPaste", () => {
     );
 
     expect(next[0].beDevsRaw).toBe("");
-    expect(next[1].beDevsRaw).toBe("Abbas");
-    expect(next[2].beDevsRaw).toBe("Karim");
+    expect(next[1].beDevsRaw).toBe("Morgan");
+    expect(next[2].beDevsRaw).toBe("Jordan");
   });
 
   it("fills values down from the focused cell when pasting a column list without a selection", () => {
     const current = createEmptyBulkDraftRows(2);
-    const table = [[{ text: "Abbas", href: null }], [{ text: "Karim", href: null }]];
+    const table = [[{ text: "Morgan", href: null }], [{ text: "Jordan", href: null }]];
 
     const next = applyClipboardPasteToDrafts(current, table, { rowIndex: 0, colIndex: 2 });
 
-    expect(next[0].beDevsRaw).toBe("Abbas");
-    expect(next[1].beDevsRaw).toBe("Karim");
+    expect(next[0].beDevsRaw).toBe("Morgan");
+    expect(next[1].beDevsRaw).toBe("Jordan");
   });
 
   it("maps hyperlinked story cells into story name and link fields", () => {
@@ -515,9 +515,9 @@ describe("parseBulkTaskPaste", () => {
   it("clears all values inside a multi-cell selection", () => {
     const current = createEmptyBulkDraftRows(3);
     current[0].storyName = "A";
-    current[0].beDevsRaw = "Abbas";
+    current[0].beDevsRaw = "Morgan";
     current[1].storyName = "B";
-    current[1].beDevsRaw = "Karim";
+    current[1].beDevsRaw = "Jordan";
     current[2].storyName = "C";
     current[2].beDevsRaw = "Alice";
 

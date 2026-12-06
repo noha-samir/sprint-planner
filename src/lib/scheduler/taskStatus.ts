@@ -4,7 +4,7 @@ import type { TaskWorkflowStatus } from "./types";
 export const DISCOPED_STATUS: TaskWorkflowStatus = "Discoped";
 
 /**
- * Default Story statuses for Bosta BR (Jira), plus planner-only Discoped.
+ * Planner story statuses, plus planner-only Discoped.
  */
 export const DEFAULT_JIRA_STORY_STATUSES: TaskWorkflowStatus[] = [
   DISCOPED_STATUS,

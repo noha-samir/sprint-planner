@@ -69,8 +69,8 @@ describe("stashNativeTitle", () => {
     expect(element.getAttribute("title")).toBeNull();
     expect(element.getAttribute("data-hover-hint")).toBe("Pull from Jira");
     restoreNativeTitle(element);
-    expect(element.getAttribute("title")).toBe("Pull from Jira");
-    expect(element.getAttribute("data-hover-hint")).toBeNull();
+    expect(element.getAttribute("title")).toBeNull();
+    expect(element.getAttribute("data-hover-hint")).toBe("Pull from Jira");
   });
 
   it("leaves an authored hint in place and does not copy it onto the browser title", () => {

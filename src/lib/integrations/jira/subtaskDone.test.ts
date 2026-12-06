@@ -42,10 +42,10 @@ describe("markSubtasksDone", () => {
 
     const updated = markSubtasksDone(
       task([
-        { key: "BR-2", role: "fe", assigneeName: "Karim", hours: 4, status: "In Progress" },
-        { key: "BR-3", role: "be", assigneeName: "Mona", hours: 2, status: "Done" },
+        { key: "BR-2", role: "fe", assigneeName: "Jordan", hours: 4, status: "In Progress" },
+        { key: "BR-3", role: "be", assigneeName: "Quinn", hours: 2, status: "Done" },
         { key: "BR-4", role: "fe", assigneeName: "Ali", hours: 1, status: "Cancelled" },
-        { key: "BR-5", role: "ios", assigneeName: "Nour", hours: 3 },
+        { key: "BR-5", role: "ios", assigneeName: "Avery", hours: 3 },
       ]),
     );
 

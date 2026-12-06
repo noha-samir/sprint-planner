@@ -220,7 +220,7 @@ const RESOURCE_TYPE_LABELS: Record<ResourceType, string> = {
 /**
  * Warning lines for subtask assignees the planner skips.
  * @param skipped - Output of subtaskAssigneesOutsideRole.
- * @returns e.g. `Silvia Hassan (Other squad) has a BE subtask in Jira — not added to BE`.
+ * @returns e.g. `Avery Chen (Other squad) has a BE subtask in Jira — not added to BE`.
  */
 export const formatSubtaskAssigneesOutsideRole = (skipped: SubtaskAssigneeOutsideRole[]): string[] =>
   skipped.map(({ name, role, type }) => {

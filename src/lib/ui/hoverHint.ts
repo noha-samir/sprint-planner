@@ -94,9 +94,8 @@ export const stashNativeTitle = (element: HTMLElement, text: string): void => {
 export const restoreNativeTitle = (element: HTMLElement): void => {
   const stashed = element.getAttribute(STASHED_TITLE);
   if (stashed == null) return;
-  element.setAttribute("title", stashed);
   element.removeAttribute(STASHED_TITLE);
-  if (element.getAttribute(HINT_ATTR) === stashed) {
-    element.removeAttribute(HINT_ATTR);
+  if (!element.getAttribute(HINT_ATTR)) {
+    element.setAttribute(HINT_ATTR, stashed);
   }
 };

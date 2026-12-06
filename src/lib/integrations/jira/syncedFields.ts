@@ -1,6 +1,7 @@
 import type { JiraSyncedFields, Task } from "@/lib/scheduler/types";
 import { isDiscopedTaskStatus } from "@/lib/scheduler/taskStatus";
 import { isTechnicalTaskIssueType } from "@/lib/planner/taskIssueFilters";
+import { PUSH_CREATES_NOTE } from "@/lib/planner/jiraTaskFlowCopy";
 import { isJiraStoryLink } from "./issueKey";
 
 type HoursField = "feHours" | "beHours" | "androidHours" | "iosHours" | "qcHours";
@@ -226,7 +227,7 @@ export const formatRevertToJiraHint = (changes: JiraPendingChange[]): string => 
 };
 
 /**
- * Hover text for a story that needs a push.
+ * Hover text for a story that needs a push. Editors also see what the push will create in Jira.
  * @param changes - Output of listJiraPendingChanges (non-empty).
  * @param lastSyncedLabel - Formatted time of the last pull/push (e.g. "01 Oct 13:20"), or null.
  * @param canPush - Whether the viewer may push (adds the click hint).
@@ -247,7 +248,7 @@ export const formatJiraPendingChangesHint = (
   }
   lines.push(
     canPush
-      ? "Click to push this story now so Jira matches the planner. Unchanged subtasks are left alone."
+      ? `Click to push this story now so Jira matches the planner. ${PUSH_CREATES_NOTE}`
       : "An editor needs to push this story to update Jira.",
   );
   return lines.join("\n");

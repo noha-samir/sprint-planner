@@ -27,6 +27,33 @@ const FORWARD_STEP_RANK: Record<string, number> = {
 const PRE_DEVELOPMENT_RANK = -1;
 
 /**
+ * Statuses that sit before engineering To Do. Jira will not move these straight to To Do.
+ * Kept beside the delivery report's product-status list.
+ */
+const PRE_DEVELOPMENT_STATUSES = new Set([
+  "backlog",
+  "ready for development",
+  "in design",
+  "initial design",
+  "final design",
+  "product backlog",
+  "new",
+  "draft",
+  "inbox",
+  "open",
+  "ready for design",
+  "in discovery",
+  "discovery",
+  "problem discovery",
+  "story writing",
+  "design",
+  "design review",
+  "product review",
+  "ready for product",
+  "specification",
+]);
+
+/**
  * Position of a status on the forward workflow.
  * Pre-development statuses (Ready for Development, Backlog, design / discovery) sit one step before To Do,
  * since Jira usually only allows them to move to To Do first.
@@ -36,7 +63,25 @@ const PRE_DEVELOPMENT_RANK = -1;
 export const jiraStatusForwardRank = (status: string): number | null => {
   const value = status.trim().toLowerCase();
   if (value in FORWARD_STEP_RANK) return FORWARD_STEP_RANK[value];
+  if (PRE_DEVELOPMENT_STATUSES.has(value)) return PRE_DEVELOPMENT_RANK;
   return isTodoTaskStatus(status) && !value.includes("review") ? PRE_DEVELOPMENT_RANK : null;
+};
+
+/**
+ * True when the status is still with product, before engineering To Do.
+ * @param status - Planner or Jira status name.
+ */
+export const isPreDevelopmentJiraStatus = (status: string): boolean =>
+  jiraStatusForwardRank(status) === PRE_DEVELOPMENT_RANK;
+
+/**
+ * Product-team status that must pass through Ready for Development before To Do.
+ * Ready for Development and Backlog are already the step before To Do.
+ * @param status - Planner or Jira status name.
+ */
+export const isProductHandoffStatus = (status: string): boolean => {
+  const value = status.trim().toLowerCase();
+  return PRE_DEVELOPMENT_STATUSES.has(value) && value !== "backlog" && value !== "ready for development";
 };
 
 export type JiraStatusJump = {
@@ -45,15 +90,18 @@ export type JiraStatusJump = {
 };
 
 /**
- * A push that must walk Jira: the planner status is more than one step ahead of the status Jira last held.
+ * A push that must walk Jira: the planner status is more than one step ahead of the status Jira last held,
+ * or the story is leaving a product status for To Do or later. Jira will not take that shortcut.
  * @param fromStatus - Status from the last pull or push.
  * @param toStatus - Status the planner will send.
- * @returns The two names, or null when the move is one step, backward, or off the release path.
+ * @returns The two names, or null when the move is one engineering step, backward, or off the release path.
  */
 export const jiraStatusJump = (fromStatus: string, toStatus: string): JiraStatusJump | null => {
   const fromRank = jiraStatusForwardRank(fromStatus);
   const toRank = jiraStatusForwardRank(toStatus);
-  if (fromRank == null || toRank == null || toRank - fromRank <= 1) return null;
+  if (fromRank == null || toRank == null || toRank < fromRank) return null;
+  const leavesProduct = isProductHandoffStatus(fromStatus) && toRank >= 0;
+  if (!leavesProduct && toRank - fromRank <= 1) return null;
   return { fromStatus: fromStatus.trim(), toStatus: toStatus.trim() };
 };
 
@@ -73,9 +121,9 @@ export const formatJiraStatusJumpWarning = (
   if (jumps.length > shown.length) {
     lines.push(`• and ${jumps.length - shown.length} more`);
   }
-  return [
-    "Status jump. Jira will be moved through the statuses in between, one request at a time, until it reaches the planner status.",
-    "Accept to continue.",
-    ...lines,
-  ].join("\n");
+  const leavesProduct = jumps.some((jump) => isProductHandoffStatus(jump.fromStatus));
+  const lead = leavesProduct
+    ? "Jira cannot move a product status straight to To Do. Push will move it to Ready for Development, then To Do. If that path stops early, the story stays on the last status Jira accepted."
+    : "Jira will walk through each status in between, one step at a time, until it matches the planner.";
+  return [lead, ...lines].join("\n");
 };

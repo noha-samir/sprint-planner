@@ -34,12 +34,12 @@ const task = (overrides: Partial<Task> = {}): Task => ({
 describe("syncEligibility", () => {
   it("detects dev work from FE/BE/Android/iOS hours or assignees", () => {
     expect(taskHasJiraDevWork(task({ feHours: 2 }))).toBe(true);
-    expect(taskHasJiraDevWork(task({ feDevs: ["Karim"] }))).toBe(true);
+    expect(taskHasJiraDevWork(task({ feDevs: ["Jordan"] }))).toBe(true);
     expect(taskHasJiraDevWork(task({ androidHours: 3 }))).toBe(true);
-    expect(taskHasJiraDevWork(task({ androidDevs: ["Nour"] }))).toBe(true);
+    expect(taskHasJiraDevWork(task({ androidDevs: ["Avery"] }))).toBe(true);
     expect(taskHasJiraDevWork(task({ iosDevs: ["Omar"], needsIos: true }))).toBe(true);
     expect(taskHasJiraDevWork(task({ iosDevs: ["Omar"] }))).toBe(false);
-    expect(taskHasJiraDevWork(task({ qcHours: 2, qcs: ["Alice"], productManagers: ["Hala"] }))).toBe(false);
+    expect(taskHasJiraDevWork(task({ qcHours: 2, qcs: ["Alice"], productManagers: ["Taylor"] }))).toBe(false);
     expect(taskHasJiraDevWork(task())).toBe(false);
   });
 

@@ -1,20 +1,44 @@
 import type { Task } from "@/lib/scheduler/types";
-import { parseJiraIssueNumber } from "./issueKey";
+import { parseJiraIssueKey } from "./issueKey";
 import type { PlannedJiraParentUpdate, SquadJiraConfig } from "./types";
 
 /**
- * Branch name = story title and Jira issue number (e.g. "Pricing Engine - 123").
+ * True when a Jira field already holds text (plain string, option, or document).
+ * @param value - Raw field value from a Jira issue.
+ * @returns True when there is something to keep.
+ */
+export const jiraFieldHasText = (value: unknown): boolean => {
+  if (value == null) return false;
+  if (typeof value === "string") return value.trim().length > 0;
+  if (typeof value === "number") return Number.isFinite(value);
+  if (Array.isArray(value)) return value.some((item) => jiraFieldHasText(item));
+  if (typeof value === "object") {
+    const record = value as Record<string, unknown>;
+    if ("value" in record) return jiraFieldHasText(record.value);
+    if (typeof record.name === "string") return record.name.trim().length > 0;
+    if ("text" in record || "content" in record) return jiraFieldHasText(record.text ?? record.content);
+    return Object.keys(record).length > 0;
+  }
+  return false;
+};
+
+/**
+ * Branch name to send on push. Jira's text stays; the generated name is used only when the field is empty.
+ * @param existing - Current Branch name on the Jira issue.
+ * @param generated - Placeholder such as "BR-123".
+ * @returns The placeholder, or "" when the field must be left alone.
+ */
+export const branchNameToPush = (existing: unknown, generated: string): string =>
+  jiraFieldHasText(existing) ? "" : generated.trim();
+
+/**
+ * Placeholder branch name written only when Jira's field is empty (the issue key, e.g. "BR-123").
+ * @param task - Planner story. The Jira key comes from its link.
+ * @returns The issue key, or "" when the story has no Jira key.
  */
 export const buildBranchName = (task: Task): string => {
-  const name = task.storyName.trim();
-  if (!name) {
-    return "";
-  }
-  const issueNumber = parseJiraIssueNumber(task.storyLink);
-  if (issueNumber != null) {
-    return `${name} - ${issueNumber}`;
-  }
-  return name;
+  const issueKey = parseJiraIssueKey(task.storyLink);
+  return issueKey ?? "";
 };
 
 /**

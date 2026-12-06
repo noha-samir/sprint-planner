@@ -658,17 +658,6 @@ export const recordTypeForIssue = (issueType: string | null | undefined): string
   return issueType?.trim() || "Story";
 };
 
-const EXCLUDED_DELIVERY_TYPE_NAMES = [
-  "IR",
-  "Infra Request",
-  "Bosta Test",
-  "Bosta Test Set",
-  "Test Automation",
-  "Test Automation Task",
-  "Design",
-  "Design Task",
-] as const;
-
 const DESIGN_STATUSES = new Set([
   "design",
   "in design",
@@ -705,30 +694,46 @@ export const isDesignDeliveryTicket = (
 };
 
 /**
- * Test records, infra requests, automation tickets, and design tickets stay out of the delivery list.
+ * Saved issue types, automation tickets, and design tickets stay out of the delivery list.
  * Automation and design are matched on the issue type and on the title. Design is also matched on the current status.
  * @param issueType - Jira issue type name.
  * @param summary - Jira summary, the ticket title.
  * @param status - Current Jira status.
+ * @param excludedIssueTypes - Issue type names saved on the squad Jira config.
  */
 export const isExcludedDeliveryTicket = (
   issueType: string | null | undefined,
   summary?: string | null,
   status?: string | null,
+  excludedIssueTypes: readonly string[] = [],
 ): boolean => {
   const value = issueType?.trim().toLowerCase() ?? "";
   if (isAutomationTaskTitle(summary) || isDesignDeliveryTicket(issueType, summary, status)) return true;
   if (!value) return false;
-  if (EXCLUDED_DELIVERY_TYPE_NAMES.some((name) => name.toLowerCase() === value)) return true;
-  if (value.startsWith("bosta test") || value.includes("test automation")) return true;
+  if (excludedIssueTypes.some((name) => name.trim().toLowerCase() === value)) return true;
   return /\bautomation\b/.test(value);
 };
 
+const quoteDeliveryType = (name: string): string => `"${name.replace(/"/g, '\\"')}"`;
+
 /**
- * JQL piece that drops automation and design titles, and the ticket types the delivery report does not show.
+ * JQL piece that drops automation and design titles, and the saved issue types the delivery report does not show.
+ * @param excludedIssueTypes - Issue type names saved on the squad Jira config.
  */
-export const excludedDeliveryTypeJql = (): string =>
-  `issuetype not in (${EXCLUDED_DELIVERY_TYPE_NAMES.map((name) => `"${name}"`).join(", ")}) AND summary !~ "automation" AND summary !~ "design"`;
+export const excludedDeliveryTypeJql = (excludedIssueTypes: readonly string[] = []): string => {
+  const names: string[] = [];
+  const seen = new Set<string>();
+  for (const item of excludedIssueTypes) {
+    const name = item.trim();
+    const key = name.toLowerCase();
+    if (!name || seen.has(key)) continue;
+    seen.add(key);
+    names.push(name);
+  }
+  const typeClause =
+    names.length > 0 ? `issuetype not in (${names.map((name) => quoteDeliveryType(name)).join(", ")}) AND ` : "";
+  return `${typeClause}summary !~ "automation" AND summary !~ "design"`;
+};
 
 /**
  * Add two hour figures. Both missing stays missing. A missing side is not treated as zero unless the other side exists.
@@ -1822,10 +1827,11 @@ export const buildDeliveryRecords = (
   overlappingSprintIds: ReadonlySet<number>,
   nowIso: string,
   trustKeys?: ReadonlySet<string>,
+  excludedIssueTypes: readonly string[] = [],
 ): DeliveryRecord[] => {
   const byKey = new Map<string, DeliveryIssueInput>();
   for (const issue of issues) {
-    if (!issue.key || isExcludedDeliveryTicket(issue.issueType, issue.summary, issue.status)) continue;
+    if (!issue.key || isExcludedDeliveryTicket(issue.issueType, issue.summary, issue.status, excludedIssueTypes)) continue;
     if (isUntouchedProductBacklog(issue)) continue;
     byKey.set(issue.key, issue);
   }
@@ -1989,12 +1995,13 @@ export const buildReturnedBacklogJql = (input: {
   projectKey: string;
   squadClause: string;
   keys: string[];
+  excludedIssueTypes?: readonly string[];
 }): string | null => {
   const projectKey = input.projectKey.trim().toUpperCase();
   const squadClause = input.squadClause.trim();
   const keys = [...new Set(input.keys.map((key) => key.trim().toUpperCase()).filter((key) => /^[A-Z][A-Z0-9]+-\d+$/.test(key)))];
   if (!/^[A-Z][A-Z0-9]+$/.test(projectKey) || !squadClause || keys.length === 0) return null;
-  return `project = "${projectKey}" AND key in (${keys.join(", ")}) AND issuetype not in subTaskIssueTypes() AND ${excludedDeliveryTypeJql()} AND ${squadClause} AND status in ("Backlog", "To Do") ORDER BY key ASC`;
+  return `project = "${projectKey}" AND key in (${keys.join(", ")}) AND issuetype not in subTaskIssueTypes() AND ${excludedDeliveryTypeJql(input.excludedIssueTypes)} AND ${squadClause} AND status in ("Backlog", "To Do") ORDER BY key ASC`;
 };
 
 /**
@@ -2035,13 +2042,14 @@ export const buildDeliverySearchJql = (input: {
   from: string;
   to: string;
   sprintIds?: number[];
+  excludedIssueTypes?: readonly string[];
 }): string | null => {
   const projectKey = input.projectKey.trim().toUpperCase();
   if (!/^[A-Z][A-Z0-9]+$/.test(projectKey)) return null;
   const squadClause = input.squadClause.trim();
   if (!squadClause || !/^\d{4}-\d{2}-\d{2}$/.test(input.from) || !/^\d{4}-\d{2}-\d{2}$/.test(input.to)) return null;
   const typeClause = input.scope === "subtask" ? "issuetype in subTaskIssueTypes()" : "issuetype not in subTaskIssueTypes()";
-  return `project = "${projectKey}" AND ${typeClause} AND ${excludedDeliveryTypeJql()} AND ${squadClause} AND ${deliveryOutcomeJql(input.from, input.to, input.sprintIds ?? [])} ORDER BY updated DESC`;
+  return `project = "${projectKey}" AND ${typeClause} AND ${excludedDeliveryTypeJql(input.excludedIssueTypes)} AND ${squadClause} AND ${deliveryOutcomeJql(input.from, input.to, input.sprintIds ?? [])} ORDER BY updated DESC`;
 };
 
 /**
@@ -2053,12 +2061,13 @@ export const buildDeliveryStillWorkingJql = (input: {
   projectKey: string;
   squadClause: string;
   sprintIds: number[];
+  excludedIssueTypes?: readonly string[];
 }): string | null => {
   const projectKey = input.projectKey.trim().toUpperCase();
   const squadClause = input.squadClause.trim();
   const sprintIds = [...new Set(input.sprintIds.filter((id) => Number.isInteger(id) && id > 0))];
   if (!/^[A-Z][A-Z0-9]+$/.test(projectKey) || !squadClause || sprintIds.length === 0) return null;
-  return `project = "${projectKey}" AND issuetype not in subTaskIssueTypes() AND ${excludedDeliveryTypeJql()} AND ${squadClause} AND sprint in (${sprintIds.join(", ")}) AND status not in (${quotedStatusList(DELIVERY_OUTCOME_STATUSES)}) ORDER BY updated DESC`;
+  return `project = "${projectKey}" AND issuetype not in subTaskIssueTypes() AND ${excludedDeliveryTypeJql(input.excludedIssueTypes)} AND ${squadClause} AND sprint in (${sprintIds.join(", ")}) AND status not in (${quotedStatusList(DELIVERY_OUTCOME_STATUSES)}) ORDER BY updated DESC`;
 };
 
 const SPRINT_REPORT_GROUPS = ["issuesNotCompletedInCurrentSprint", "puntedIssues"] as const;
@@ -2133,8 +2142,10 @@ export const assembleDeliveryReport = (input: {
   nowIso: string;
   trustSearchKeys?: string[];
   trustStillWorkingKeys?: string[];
+  excludedIssueTypes?: readonly string[];
 }): DeliveryReport => {
   const sprintIds = new Set(input.overlappingSprintIds);
+  const excludedIssueTypes = input.excludedIssueTypes ?? [];
   const records = buildDeliveryRecords(
     input.issues,
     input.mode,
@@ -2143,6 +2154,7 @@ export const assembleDeliveryReport = (input: {
     sprintIds,
     input.nowIso,
     input.trustSearchKeys ? new Set(input.trustSearchKeys) : undefined,
+    excludedIssueTypes,
   );
   const stillWorking = buildDeliveryRecords(
     input.stillWorkingIssues ?? [],
@@ -2152,6 +2164,7 @@ export const assembleDeliveryReport = (input: {
     sprintIds,
     input.nowIso,
     input.trustStillWorkingKeys ? new Set(input.trustStillWorkingKeys) : undefined,
+    excludedIssueTypes,
   );
   const settled = input.trustSearchKeys || input.trustStillWorkingKeys
     ? { records, stillWorking }

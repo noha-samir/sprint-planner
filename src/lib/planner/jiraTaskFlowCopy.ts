@@ -12,6 +12,9 @@ export const ADD_SINGULAR_HINT =
 export const BULK_INSERT_HINT =
   "Paste several rows. Put the Jira link in the Link column for each row you want to sync. Tickets already in the open sprint, leftover from a closed sprint, or assigned to the EM with no sprint can be left in Jira and pulled instead.";
 
+export const ZERO_HOUR_TICKETS_HINT =
+  "Lists open subtasks whose own hours are missing or 0, then parents whose development or testing estimate is missing or 0, ignoring filters, and copies their Jira links. Finished tickets are left out, and so are design, test, and automation tickets.";
+
 export const ADD_TASK_INTRO =
   "This adds a row on the board. It does not create a Jira ticket. Paste the ticket's link on the row afterwards so Push and Pull can sync it. To import tickets that are already in Jira, use Actions → Pull from Jira.";
 
@@ -24,13 +27,18 @@ export const BULK_ADD_LINK_NOTE =
 export const STORY_LINK_HINT =
   "Paste the Jira link so this row can sync. Without a link, Push and Pull skip it.";
 
-export const ACTIONS_MENU_NOTE =
-  "Push updates selected rows that have a Jira link. Pull updates those rows and also adds missing squad tickets from the open sprint, leftover open work from closed sprints, and tickets with no sprint assigned to the EM.";
+/** Hover on Push to Jira in the Actions menu. */
+export const ACTIONS_MENU_PUSH_HOVER =
+  "Push updates selected rows that have a Jira link.";
+
+/** Hover on Pull from Jira in the Actions menu. */
+export const ACTIONS_MENU_PULL_HOVER =
+  "Pull updates those rows and also adds missing squad tickets from the open sprint, leftover open work from closed sprints, and tickets with no sprint assigned to the EM.";
 
 export const PUSH_ACTION_HINT =
   "Send the selected rows that already have a Jira link to those tickets. Does not create a ticket and does not change the sprint. Rows with no link are skipped. Discoped never pushes.";
 
-/** Shown on Push, in the confirm dialog, and in Help. */
+/** Hover on Push to Jira, the Needs push hint, both confirm dialogs, and Help. */
 export const PUSH_CREATES_NOTE =
   "Push creates or updates one Jira subtask for each BE, FE, and Mobile person on the story (Android, and iOS when Needs iOS is on), even when their hours are 0. That person's hours are written on the subtask. The story's Development estimate is those hours added together, and the Testing estimate is the QC hours.";
 

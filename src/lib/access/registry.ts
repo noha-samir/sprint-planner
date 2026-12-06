@@ -31,7 +31,7 @@ const defaultRegistry = (): AccessRegistry => ({
   squads: [
     {
       id: DEFAULT_SQUAD_ID,
-      name: "Ventures",
+      name: "Squad",
       emEmail: SUPER_ADMIN_EMAIL || "admin@localhost",
       pmEmails: [],
     },

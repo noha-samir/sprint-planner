@@ -60,7 +60,7 @@ async function seedAccessControl() {
       data: registry.users.map((user) => ({
         email: user.email.toLowerCase(),
         role: toRole(user.role),
-        squadId: user.squadId || registry.squads[0]?.id || "ventures",
+        squadId: user.squadId || registry.squads[0]?.id || "squad",
       })),
     });
   }
@@ -71,7 +71,7 @@ async function seedAccessControl() {
       data: registry.squadAccounts.map((user) => ({
         email: user.email.toLowerCase(),
         role: toRole(user.role),
-        squadId: user.squadId || registry.squads[0]?.id || "ventures",
+        squadId: user.squadId || registry.squads[0]?.id || "squad",
       })),
     });
   }
@@ -161,7 +161,7 @@ async function seedHistory() {
   let imported = 0;
   let skipped = 0;
   for (const entry of entries) {
-    const squadId = (entry.squadId || "ventures").toLowerCase();
+    const squadId = (entry.squadId || "squad").toLowerCase();
     // Skip legacy stub squads not in the live access registry.
     if (squadId === "squad-1") {
       skipped += 1;
