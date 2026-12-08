@@ -101,6 +101,8 @@ model Squad {
   resources       Resource[]
   jiraConfig      SquadJiraConfig?
   sprintHistories SprintHistory[]
+  personHomes     PersonHome[]
+  personBorrows   PersonBorrow[]
 
   @@index([hidden])
 }
@@ -109,8 +111,16 @@ model User {
   id        String   @id @default(cuid())
   email     String   @unique
   role      UserRole
-  squadId   String
-  squad     Squad    @relation(fields: [squadId], references: [id], onDelete: Restrict)
+  squadId   String?
+  /// People-tab title from Access: Backend, Frontend, Mobile, Engineering Manager, Senior Engineering Manager, Product Manager, or Quality Control. Empty until someone sets it.
+  title     String?
+  /// False until Access turns sign-in on. Existing accounts are backfilled to true.
+  plannerAccess Boolean @default(true)
+  /// Set only after a Jira lookup saved both the display name and the email. Null means Needs sync.
+  jiraSyncedAt DateTime?
+  /// Last name-and-email lookup failure. Cleared when that lookup succeeds.
+  jiraSyncError String?
+  squad     Squad?   @relation(fields: [squadId], references: [id], onDelete: Restrict)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -404,6 +414,47 @@ model JiraAssigneeMap {
   updatedAt     DateTime        @updatedAt
 
   @@unique([squadId, resourceName])
+}
+
+/** One Jira account belongs to one home squad. Matched by account id because resource rows are recreated on save. */
+model PersonHome {
+  jiraAccountId String   @id
+  squadId       String
+  squad         Squad    @relation(fields: [squadId], references: [id], onDelete: Cascade)
+  resourceName  String
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  vacations PersonVacation[]
+  borrows   PersonBorrow[]
+
+  @@index([squadId])
+}
+
+/** A home person used on another squad. The hours they join with are that squad's resource ourSquadHours. */
+model PersonBorrow {
+  id               String     @id @default(cuid())
+  homeAccountId    String
+  home             PersonHome @relation(fields: [homeAccountId], references: [jiraAccountId], onDelete: Cascade)
+  borrowingSquadId String
+  squad            Squad      @relation(fields: [borrowingSquadId], references: [id], onDelete: Cascade)
+  resourceName     String
+  createdAt        DateTime   @default(now())
+
+  @@unique([homeAccountId, borrowingSquadId])
+  @@index([borrowingSquadId])
+}
+
+/** Full-day leave for a home person. Applied only on the home squad's plan. */
+model PersonVacation {
+  id            String     @id @default(cuid())
+  jiraAccountId String
+  home          PersonHome @relation(fields: [jiraAccountId], references: [jiraAccountId], onDelete: Cascade)
+  startDate     String
+  endDate       String
+  createdAt     DateTime   @default(now())
+
+  @@index([jiraAccountId])
 }
 
 model SprintHistory {

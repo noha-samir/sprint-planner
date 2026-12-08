@@ -1,0 +1,1 @@
+ALTER TABLE "User" ADD COLUMN "plannerAccess" BOOLEAN NOT NULL DEFAULT true;

@@ -34,8 +34,10 @@ flowchart TB
 | Edit stories / hours / assignees | Yes | Yes (squad) | Yes (squad) | No |
 | Mark Progress / New Sprint / buffer | Yes | Yes | No | No |
 | Add or remove a Jira sprint | Yes | Yes | Yes | No |
-| Edit People & Jira / Sprint Settings / users | Yes | No (view) | No (view) | No (view) |
-| Switch any squad | Yes | Multi-squad if entitled | Locked to own | Multi-squad if entitled |
+| Add or remove Squad people | Yes | Yes (own squad) | No | No |
+| Edit days off | Yes | Anyone on own squad | Own days only | No |
+| Edit sprint calendar / Jira fields / access | Yes | No (view) | No (view) | No (view) |
+| Switch any squad | Yes | Own squad only | Locked to own | Own squad in the sidebar |
 
 **Sprint lifecycle** = set buffer hours, Mark Progress Now, New Sprint. Adding or removing a Jira sprint is a separate story action.
 
@@ -58,14 +60,13 @@ Jira delivery history for the active squad. Super admins and engineering manager
 - The hours column is the Development and Testing **estimate** fields. Dev is the development estimate, test is the testing estimate, and total is those two added. An empty field is -, not zero. Logged worklogs are kept in the data and are not shown.
 - Durations are calendar days. Excel export downloads only when you click Export.
 
-### People & Jira (`/resources`)
-Roster by team (BE/FE/MO/QC/PM/Other Squad). Super admins add people from Jira and edit Jira field connection. Others view.
+### Squad (`/squad`)
+One page for the open squad, in four tabs.
 
-### Sprint Settings (`/config`)
-Sprint start, hours/day, workday start, holidays. Edit: super admin only.
-
-### User Management (`/user-management`)
-Squads and user roles. Edit: super admin only. Squad leads only see users in their own squad(s). Super admins can filter the users list by squad. Each squad has an **EM email** and one or more **Squad PM** emails (used by the dashboard Owner filter). Saving a new squad copies Jira field ids from a squad that is already connected and sets the Squad option from a Jira ticket whose Squad label matches the new squad name.
+- **People.** Search any Jira user. Add them as a home member, or borrow someone whose home is another squad from Other squads. A second home squad is refused and the message names the home squad. Borrowed people are grouped by that home squad name, and only hours assigned on this squad count here. Home people show carried hours, new hours, and hours left after their days off. Days off are full-day ranges on the home squad and move that person's plan. An editor adds and edits only their own ranges. An engineering manager edits anyone on the squad. The Vacation tab lists everyone on the squad once, with the sprint calendar above that list. Public holidays stay on the Sprint tab and still apply to everyone. Carried hours can be edited on the person's stories; saving changes that story's remaining hours by the difference.
+- **Sprint.** This squad's start, hours per day, and public holidays. Edit: super admin.
+- **Jira.** Site, project, field ids, Squad option, and delivery types. Super admin edits. An engineering manager can view the open squad. Saving a new squad still fills shared field ids and looks up that squad's own option.
+- **Access.** Squads, EM and PM emails, and who can sign in. Super admin only. An engineering manager does not get this tab. Saving a new squad copies shared Jira field ids from a connected squad and sets the Squad option from a Jira ticket whose Squad label matches the new squad name.
 
 ### Help (`/docs`)
 This guide inside the app.

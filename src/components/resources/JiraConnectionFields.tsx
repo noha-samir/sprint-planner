@@ -41,13 +41,16 @@ const parentFieldLabels: Array<{ key: keyof SquadJiraConfig["parentStoryFields"]
 
 type Props = {
   squadHeaders: Record<string, string>;
+  readOnly?: boolean;
+  /** Sit inside the Squad page instead of drawing a second card. */
+  plain?: boolean;
 };
 
 /**
  * Super-admin panel: Jira site/project/field settings with a single Save.
  * Designed as a full scrollable page section (not a cramped accordion).
  */
-export function JiraConnectionFields({ squadHeaders }: Props) {
+export function JiraConnectionFields({ squadHeaders, readOnly = false, plain = false }: Props) {
   const [status, setStatus] = useState<JiraStatus | null>(null);
   const [config, setConfig] = useState<SquadJiraConfig>(() => defaultSquadJiraConfig());
   const [loading, setLoading] = useState(true);
@@ -127,32 +130,45 @@ export function JiraConnectionFields({ squadHeaders }: Props) {
     }
   };
 
+  const shellClass = plain
+    ? "flex min-h-0 flex-1 flex-col overflow-hidden"
+    : "flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm";
+
   return (
-    <section
-      id="jira-connection"
-      className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"
-    >
-      <header className="shrink-0 border-b border-slate-100 px-4 py-3">
-        <h2 className="text-sm font-semibold text-slate-900">Jira connection & fields</h2>
-        <p className="text-[11px] text-slate-500">{headerHint}</p>
-      </header>
+    <section id="jira-connection" className={shellClass}>
+      {plain ? null : (
+        <header className="shrink-0 border-b border-slate-100 px-4 py-3">
+          <h2 className="text-sm font-semibold text-slate-900">Jira connection & fields</h2>
+          <p className="text-[11px] text-slate-500">{headerHint}</p>
+        </header>
+      )}
 
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 [scrollbar-width:thin]">
         {loading ? (
           <p className="text-sm text-slate-500">Loading…</p>
         ) : (
-          <div className="mx-auto max-w-3xl space-y-4 pb-6">
+          <fieldset disabled={readOnly} className="mx-auto max-w-5xl space-y-4 pb-6 disabled:opacity-80">
             {message ? (
               <p className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-blue-900">
                 {message}
               </p>
             ) : null}
 
-            <div className="space-y-3">
+            <section className="squad-panel space-y-3 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-sm font-semibold text-slate-900">Connection</h3>
+                <p
+                  className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
+                    status?.connected ? "bg-emerald-50 text-emerald-800" : "bg-slate-100 text-slate-600"
+                  }`}
+                >
+                  {headerHint}
+                </p>
+              </div>
               <label className="block text-sm">
                 <span className="font-medium text-slate-800">Jira site URL</span>
                 <input
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2"
+                  className="field-input mt-1"
                   value={config.siteUrl}
                   onChange={(event) =>
                     setConfig((current) => ({ ...current, siteUrl: event.target.value }))
@@ -164,7 +180,7 @@ export function JiraConnectionFields({ squadHeaders }: Props) {
                 <label className="block text-sm">
                   <span className="font-medium text-slate-800">Project key</span>
                   <input
-                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2"
+                    className="field-input mt-1"
                     value={config.projectKey}
                     onChange={(event) =>
                       setConfig((current) => ({ ...current, projectKey: event.target.value }))
@@ -175,7 +191,7 @@ export function JiraConnectionFields({ squadHeaders }: Props) {
                 <label className="block text-sm">
                   <span className="font-medium text-slate-800">Sub-task issue type</span>
                   <input
-                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2"
+                    className="field-input mt-1"
                     value={config.issueTypeSubTask}
                     onChange={(event) =>
                       setConfig((current) => ({ ...current, issueTypeSubTask: event.target.value }))
@@ -184,16 +200,17 @@ export function JiraConnectionFields({ squadHeaders }: Props) {
                   />
                 </label>
               </div>
-            </div>
+            </section>
 
-            <div className="space-y-3">
+            <section className="squad-panel space-y-3 p-4">
               <h3 className="text-sm font-semibold text-slate-900">Parent story fields</h3>
+              <div className="grid gap-3 md:grid-cols-2">
               {parentFieldLabels.map((field) => (
                 <label key={field.key} className="block text-sm">
                   <span className="font-medium text-slate-800">{field.label}</span>
                   <span className="mt-0.5 block text-xs text-slate-500">{field.hint}</span>
                   <input
-                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-xs"
+                    className="field-input mt-1 font-mono text-xs"
                     value={config.parentStoryFields[field.key]}
                     onChange={(event) =>
                       setConfig((current) => ({
@@ -208,6 +225,7 @@ export function JiraConnectionFields({ squadHeaders }: Props) {
                   />
                 </label>
               ))}
+              </div>
               <div className="flex flex-wrap gap-4 text-sm">
                 <label className="inline-flex items-center gap-2">
                   <input
@@ -236,16 +254,18 @@ export function JiraConnectionFields({ squadHeaders }: Props) {
                   Product Manager is a Jira user field
                 </label>
               </div>
-            </div>
+            </section>
 
-            <div className="grid gap-3 md:grid-cols-2">
+            <section className="squad-panel space-y-3 p-4">
+              <h3 className="text-sm font-semibold text-slate-900">Squad field</h3>
+              <div className="grid gap-3 md:grid-cols-2">
               <label className="block text-sm">
                 <span className="font-medium text-slate-800">Sub-task Squad field id</span>
                 <span className="mt-0.5 block text-xs text-slate-500">
                   Required for Pull discovery. Must match the Squad custom field on parent stories.
                 </span>
                 <input
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-xs"
+                  className="field-input mt-1 font-mono text-xs"
                   value={config.subtaskSquadFieldId}
                   onChange={(event) =>
                     setConfig((current) => ({ ...current, subtaskSquadFieldId: event.target.value }))
@@ -259,7 +279,7 @@ export function JiraConnectionFields({ squadHeaders }: Props) {
                   The Squad option id for the squad that is open. Required for Pull.
                 </span>
                 <input
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-xs"
+                  className="field-input mt-1 font-mono text-xs"
                   value={config.subtaskSquadOptionId}
                   onChange={(event) =>
                     setConfig((current) => ({ ...current, subtaskSquadOptionId: event.target.value }))
@@ -267,32 +287,39 @@ export function JiraConnectionFields({ squadHeaders }: Props) {
                   placeholder="10001"
                 />
               </label>
-            </div>
+              </div>
+            </section>
 
+            <section className="squad-panel p-4">
             <label className="block text-sm">
               <span className="font-medium text-slate-800">Issue types left out of Delivery</span>
               <span className="mt-0.5 block text-xs text-slate-500">
                 One Jira issue type per line. Tickets of these types stay off the Delivery report.
               </span>
               <textarea
-                className="mt-1 min-h-28 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                className="field-input mt-1 min-h-28"
                 value={excludedTypesText}
                 onChange={(event) => setExcludedTypesText(event.target.value)}
                 placeholder={"Infra Request\nDesign Task"}
               />
             </label>
+            </section>
 
-            <div className="sticky bottom-0 flex justify-end border-t border-slate-100 bg-white pt-3">
-              <button
-                type="button"
-                className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white disabled:opacity-60"
-                disabled={saving}
-                onClick={() => void saveConfig()}
-              >
-                {saving ? "Saving…" : "Save Jira settings"}
-              </button>
-            </div>
-          </div>
+            {readOnly ? (
+              <p className="text-xs text-slate-500">View only. A super admin can edit these fields.</p>
+            ) : (
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  className="btn-primary px-4 py-2 text-sm disabled:opacity-60"
+                  disabled={saving}
+                  onClick={() => void saveConfig()}
+                >
+                  {saving ? "Saving…" : "Save Jira settings"}
+                </button>
+              </div>
+            )}
+          </fieldset>
         )}
       </div>
     </section>

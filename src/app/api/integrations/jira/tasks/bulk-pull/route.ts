@@ -2,10 +2,8 @@ import { NextResponse } from "next/server";
 import { ZodError } from "zod";
 import type { Task } from "@/lib/scheduler/types";
 import { requireWriteAccess } from "@/lib/integrations/jira/apiAuth";
-import { readSquadJiraConfig } from "@/lib/integrations/jira/configStore";
+import { loadPullContext, pullFailureResponse } from "@/lib/integrations/jira/pullContext";
 import { bulkPullTasksFromJira } from "@/lib/integrations/jira/pullFromJira";
-import { resolveSquadEmAccountId } from "@/lib/integrations/jira/squadEmAccount";
-import { resolveSquadPmAccountIds } from "@/lib/integrations/jira/squadPmNames";
 import { z } from "zod";
 import { jiraTasksArraySchema } from "@/lib/validation/apiBodies";
 
@@ -36,19 +34,18 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Invalid JSON body." }, { status: 400 });
   }
 
-  const squadConfig = await readSquadJiraConfig(authResult.squadId);
-  const plannerPeople = body.plannerPeople ?? body.plannerNames ?? [];
-  const [emAccountId, pmAccountIds] = await Promise.all([
-    resolveSquadEmAccountId(authResult.squadId),
-    resolveSquadPmAccountIds(authResult.squadId),
-  ]);
-
-  const result = await bulkPullTasksFromJira(
-    body.tasks as unknown as Task[],
-    squadConfig,
-    plannerPeople,
-    emAccountId,
-    pmAccountIds,
-  );
-  return NextResponse.json(result);
+  try {
+    const { squadConfig, emAccountId, pmAccountIds } = await loadPullContext(authResult.squadId);
+    const plannerPeople = body.plannerPeople ?? body.plannerNames ?? [];
+    const result = await bulkPullTasksFromJira(
+      body.tasks as unknown as Task[],
+      squadConfig,
+      plannerPeople,
+      emAccountId,
+      pmAccountIds,
+    );
+    return NextResponse.json(result);
+  } catch (error) {
+    return pullFailureResponse(error);
+  }
 }

@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
+import { cookies } from "next/headers";
 import { AppShell } from "@/components/layout/AppShell";
 import { AppProviders } from "@/components/providers/AppProviders";
 import { PlannerServerSync } from "@/components/sync/PlannerServerSync";
-import { COLOR_SCHEME_CLASS, COLOR_SCHEME_STORAGE_KEY } from "@/lib/ui/colorScheme";
+import { COLOR_SCHEME_CLASS, COLOR_SCHEME_COOKIE } from "@/lib/ui/colorScheme";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -21,24 +22,19 @@ export const metadata: Metadata = {
   description: "Parallel FE/BE/QC sprint scheduling",
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const scheme = (await cookies()).get(COLOR_SCHEME_COOKIE)?.value;
+  const dark = scheme === "dark";
   return (
     <html
       lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} h-dvh min-h-0 antialiased`}
+      className={`${geistSans.variable} ${geistMono.variable} h-dvh min-h-0 antialiased${dark ? ` ${COLOR_SCHEME_CLASS}` : ""}`}
       suppressHydrationWarning
     >
-      <head>
-        <script
-          dangerouslySetInnerHTML={{
-            __html: `(function(){try{var v=localStorage.getItem(${JSON.stringify(COLOR_SCHEME_STORAGE_KEY)});var dark=v==="dark"||(v!=="light"&&window.matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.classList.toggle(${JSON.stringify(COLOR_SCHEME_CLASS)},dark);}catch(e){}})();`,
-          }}
-        />
-      </head>
       <body className="h-dvh min-h-0 overflow-hidden">
         <AppProviders>
           <PlannerServerSync />

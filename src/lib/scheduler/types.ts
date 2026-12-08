@@ -182,6 +182,15 @@ export interface Config {
    * latestReleaseOnly: legacy behavior — only minimize last release time.
    */
   releaseStrategy?: ReleaseStrategy;
+  /**
+   * Home-squad vacation dates (yyyy-MM-dd) keyed by roster name.
+   * Kept off the saved sprint calendar. Borrowed people are not included.
+   */
+  personOffDays?: Record<string, string[]>;
+  /** Hours of home people assigned on other squads. Not saved with the sprint calendar. */
+  personLentHours?: Record<string, number>;
+  /** Roster names borrowed from another squad. Their days off are not applied here. */
+  borrowedPeople?: string[];
 }
 
 export interface ScheduledBlock {

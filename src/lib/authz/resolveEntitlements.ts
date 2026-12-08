@@ -112,6 +112,10 @@ function mergeIdentityWithRegistry(
  */
 export async function resolveEntitlements(email: string): Promise<ResolvedEntitlements> {
   const normalized = email.trim().toLowerCase();
+  const account = await resolveUserAccount(normalized);
+  if (account?.plannerAccess === false) {
+    return { globalAdmin: false, memberships: [] };
+  }
   const registry = await readAccessRegistry();
   const knownSquadIds = new Set(
     registry.squads.map((s) => sanitizeSquadKey(s.id)).filter((id): id is string => id != null),

@@ -67,12 +67,12 @@ const collectAccountMap = (registry: AccessRegistry): Map<string, UserAccount[]>
 
 const accountsSignature = (accounts: UserAccount[]): string =>
   accounts
-    .map((a) => `${a.role}:${a.squadId ?? ""}`)
+    .map((a) => `${a.role}:${a.squadId ?? ""}:${a.plannerAccess === false ? "off" : "on"}`)
     .sort()
     .join("|");
 
 /**
- * Emails whose role/squad changed or were removed — their sessions must be revoked.
+ * Emails whose role, squad, or sign-in access changed, or who were removed — their sessions must be revoked.
  * Diffs both `users` and `squadAccounts`.
  */
 export const emailsNeedingSessionRevoke = (

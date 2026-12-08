@@ -373,6 +373,9 @@ type AssigneePickerOpen = {
 /** Stories pulled/pushed at the same time — small enough to stay under Jira rate limits. */
 const JIRA_SYNC_CONCURRENCY = 3;
 
+/** Pull one story at a time so the database pool is not opened by several stories at once. */
+const JIRA_PULL_CONCURRENCY = 1;
+
 /**
  * Banner line when saving after a Jira pull/push did not go through.
  * @param result - Save outcome (conflict = another save won even after merging).
@@ -801,6 +804,45 @@ export function TaskTable() {
     (item) => item.type === "QC" && !isBlockedEngineeringAssignee(item.name, resources),
   );
   const pmOptions = resources.filter((item) => item.type === "PM");
+  const borrowedAssigneeNames = useMemo(
+    () => new Set((config.borrowedPeople ?? []).map((name) => name.trim().toLowerCase())),
+    [config.borrowedPeople],
+  );
+  const renderSquadAssigneeOptions = (options: Resource[], selected: string[], assign: (name: string) => void) => {
+    const ours: Resource[] = [];
+    const others: Resource[] = [];
+    for (const item of options) {
+      if (borrowedAssigneeNames.has(item.name.trim().toLowerCase())) others.push(item);
+      else ours.push(item);
+    }
+    const section = (label: string, people: Resource[]) => {
+      if (people.length === 0) return null;
+      return (
+        <div key={label}>
+          <div className="assignee-picker-group-label">{label}</div>
+          {people.map((item) => (
+            <label key={item.name} className="assignee-picker-option">
+              <input type="checkbox" checked={selected.includes(item.name)} onChange={() => assign(item.name)} />
+              <button
+                type="button"
+                className="assignee-picker-option-name"
+                title={`${item.name} — planned hours`}
+                onClick={() => openAssigneeInsight(item.name, resources, setInsightResourceName)}
+              >
+                {resourceDisplayName(item)}
+              </button>
+            </label>
+          ))}
+        </div>
+      );
+    };
+    return (
+      <>
+        {section("This squad", ours)}
+        {section("Other squads", others)}
+      </>
+    );
+  };
   const activeTasks = useMemo(() => activeSprintTasks(tasks), [tasks]);
   const safeResult = useMemo(() => {
     if (result.tasks.length > 0 || tasks.length === 0) {
@@ -1514,7 +1556,7 @@ export function TaskTable() {
     let failed = 0;
     const plannerPeople = plannerPeopleForJira();
 
-    await mapWithConcurrency(tasksToPull, JIRA_SYNC_CONCURRENCY, async (task) => {
+    await mapWithConcurrency(tasksToPull, JIRA_PULL_CONCURRENCY, async (task) => {
       markJiraRunning(task.id);
       try {
         const response = await fetchWithOneRetry(() =>
@@ -4207,23 +4249,9 @@ export function TaskTable() {
                           ? renderTablePickerPortal(
                               task.id,
                               "be",
-                              beOptions.map((item) => (
-                                <label key={item.name} className="assignee-picker-option">
-                                  <input
-                                    type="checkbox"
-                                    checked={task.beDevs.includes(item.name)}
-                                    onChange={() => updateTask(task.id, { beDevs: toggleName(task.beDevs, item.name) })}
-                                  />
-                                  <button
-                                    type="button"
-                                    className="assignee-picker-option-name"
-                                    title={`${item.name} — planned hours`}
-                                    onClick={() => openAssigneeInsight(item.name, resources, setInsightResourceName)}
-                                  >
-                                    {resourceDisplayName(item)}
-                                  </button>
-                                </label>
-                              )),
+                              renderSquadAssigneeOptions(beOptions, task.beDevs, (name) =>
+                                updateTask(task.id, { beDevs: toggleName(task.beDevs, name) }),
+                              ),
                               { multiselectable: true },
                             )
                           : null}
@@ -4283,23 +4311,9 @@ export function TaskTable() {
                           ? renderTablePickerPortal(
                               task.id,
                               "fe",
-                              feOptions.map((item) => (
-                                <label key={item.name} className="assignee-picker-option">
-                                  <input
-                                    type="checkbox"
-                                    checked={task.feDevs.includes(item.name)}
-                                    onChange={() => updateTask(task.id, { feDevs: toggleName(task.feDevs, item.name) })}
-                                  />
-                                  <button
-                                    type="button"
-                                    className="assignee-picker-option-name"
-                                    title={`${item.name} — planned hours`}
-                                    onClick={() => openAssigneeInsight(item.name, resources, setInsightResourceName)}
-                                  >
-                                    {resourceDisplayName(item)}
-                                  </button>
-                                </label>
-                              )),
+                              renderSquadAssigneeOptions(feOptions, task.feDevs, (name) =>
+                                updateTask(task.id, { feDevs: toggleName(task.feDevs, name) }),
+                              ),
                               { multiselectable: true },
                             )
                           : null}
@@ -4390,29 +4404,9 @@ export function TaskTable() {
                                 ? renderTablePickerPortal(
                                     task.id,
                                     "android",
-                                    mobileOptions.map((item) => (
-                                      <label key={item.name} className="assignee-picker-option">
-                                        <input
-                                          type="checkbox"
-                                          checked={task.androidDevs.includes(item.name)}
-                                          onChange={() =>
-                                            updateTask(task.id, {
-                                              androidDevs: toggleName(task.androidDevs, item.name),
-                                            })
-                                          }
-                                        />
-                                        <button
-                                          type="button"
-                                          className="assignee-picker-option-name"
-                                          title={`${item.name} — planned hours`}
-                                          onClick={() =>
-                                            openAssigneeInsight(item.name, resources, setInsightResourceName)
-                                          }
-                                        >
-                                          {resourceDisplayName(item)}
-                                        </button>
-                                      </label>
-                                    )),
+                                    renderSquadAssigneeOptions(mobileOptions, task.androidDevs, (name) =>
+                                      updateTask(task.id, { androidDevs: toggleName(task.androidDevs, name) }),
+                                    ),
                                     { multiselectable: true },
                                   )
                                 : null}
@@ -4566,29 +4560,9 @@ export function TaskTable() {
                                 ? renderTablePickerPortal(
                                     task.id,
                                     "ios",
-                                    mobileOptions.map((item) => (
-                                      <label key={item.name} className="assignee-picker-option">
-                                        <input
-                                          type="checkbox"
-                                          checked={task.iosDevs.includes(item.name)}
-                                          onChange={() =>
-                                            updateTask(task.id, {
-                                              iosDevs: toggleName(task.iosDevs, item.name),
-                                            })
-                                          }
-                                        />
-                                        <button
-                                          type="button"
-                                          className="assignee-picker-option-name"
-                                          title={`${item.name} — planned hours`}
-                                          onClick={() =>
-                                            openAssigneeInsight(item.name, resources, setInsightResourceName)
-                                          }
-                                        >
-                                          {resourceDisplayName(item)}
-                                        </button>
-                                      </label>
-                                    )),
+                                    renderSquadAssigneeOptions(mobileOptions, task.iosDevs, (name) =>
+                                      updateTask(task.id, { iosDevs: toggleName(task.iosDevs, name) }),
+                                    ),
                                     { multiselectable: true },
                                   )
                                 : null}
@@ -4795,23 +4769,9 @@ export function TaskTable() {
                           ? renderTablePickerPortal(
                               task.id,
                               "qc",
-                              qcOptions.map((item) => (
-                                <label key={item.name} className="assignee-picker-option">
-                                  <input
-                                    type="checkbox"
-                                    checked={task.qcs.includes(item.name)}
-                                    onChange={() => updateTask(task.id, { qcs: toggleName(task.qcs, item.name) })}
-                                  />
-                                  <button
-                                    type="button"
-                                    className="assignee-picker-option-name"
-                                    title={`${item.name} — planned hours`}
-                                    onClick={() => openAssigneeInsight(item.name, resources, setInsightResourceName)}
-                                  >
-                                    {resourceDisplayName(item)}
-                                  </button>
-                                </label>
-                              )),
+                              renderSquadAssigneeOptions(qcOptions, task.qcs, (name) =>
+                                updateTask(task.id, { qcs: toggleName(task.qcs, name) }),
+                              ),
                               { multiselectable: true },
                             )
                           : null}
@@ -4878,29 +4838,11 @@ export function TaskTable() {
                                     No PMs on Resources yet. Add them under Product Manager team.
                                   </p>
                                 ) : (
-                                  pmOptions.map((item) => (
-                                    <label key={item.name} className="assignee-picker-option">
-                                      <input
-                                        type="checkbox"
-                                        checked={(task.productManagers ?? []).includes(item.name)}
-                                        onChange={() =>
-                                          updateTask(task.id, {
-                                            productManagers: toggleName(task.productManagers ?? [], item.name),
-                                          })
-                                        }
-                                      />
-                                      <button
-                                        type="button"
-                                        className="assignee-picker-option-name"
-                                        title={item.name}
-                                        onClick={() =>
-                                          openAssigneeInsight(item.name, resources, setInsightResourceName)
-                                        }
-                                      >
-                                        {resourceDisplayName(item)}
-                                      </button>
-                                    </label>
-                                  ))
+                                  renderSquadAssigneeOptions(pmOptions, task.productManagers ?? [], (name) =>
+                                    updateTask(task.id, {
+                                      productManagers: toggleName(task.productManagers ?? [], name),
+                                    }),
+                                  )
                                 ),
                                 { multiselectable: true },
                               )

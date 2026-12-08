@@ -64,6 +64,11 @@ describe("scopeAccessRegistry", () => {
     ]);
   });
 
+  it("leaves a super admin out of a squad they sit on as a person", () => {
+    const scoped = scopeAccessRegistry(registry(), ["ventures"]);
+    expect(scoped.users.map((user) => user.email)).not.toContain("admin@example.com");
+  });
+
   it("does not scope super-admin viewers", () => {
     expect(scopeAccessRegistry(registry(), null)).toEqual(registry());
   });
@@ -94,5 +99,17 @@ describe("userMatchesSquadFilter", () => {
     expect(
       userMatchesSquadFilter({ email: "", squadId: null, savedEmail: null }, "ship", extra),
     ).toBe(true);
+  });
+
+  it("keeps super admins out of a squad filter and on their own filter", () => {
+    const extra = { squadAccounts: [] };
+    const admin = { email: "admin@example.com", role: "super_admin" as const, squadId: null };
+    expect(userMatchesSquadFilter(admin, "ship", extra)).toBe(false);
+    expect(userMatchesSquadFilter(admin, "ventures", extra)).toBe(false);
+    expect(userMatchesSquadFilter(admin, "all", extra)).toBe(true);
+    expect(userMatchesSquadFilter(admin, "super_admins", extra)).toBe(true);
+    expect(
+      userMatchesSquadFilter({ email: "lead@example.com", role: "em", squadId: "ship" }, "super_admins", extra),
+    ).toBe(false);
   });
 });

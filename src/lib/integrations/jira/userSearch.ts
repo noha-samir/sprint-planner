@@ -6,6 +6,7 @@ import { buildJiraBasicAuthHeader, jiraRestApiBase } from "./credentials";
 export interface JiraUserRef {
   accountId: string;
   displayName: string;
+  email?: string | null;
 }
 
 export interface ResolvePlannerAccountResult {
@@ -46,14 +47,41 @@ export const fetchJiraUserByAccountId = async (
   const body = (await response.json()) as {
     accountId?: string;
     displayName?: string;
+    emailAddress?: string;
     active?: boolean;
   };
   const resolvedId = body.accountId?.trim();
   if (!resolvedId || body.active === false) return null;
+  const email = body.emailAddress?.trim().toLowerCase() || (await fetchJiraAccountEmail(credentials, resolvedId));
   return {
     accountId: resolvedId,
     displayName: body.displayName?.trim() || resolvedId,
+    email,
   };
+};
+
+/** Email from Jira's account-email endpoint. Null when Jira hides it. */
+const fetchJiraAccountEmail = async (
+  credentials: JiraApiCredentials,
+  accountId: string,
+): Promise<string | null> => {
+  try {
+    const response = await fetch(
+      `${jiraRestApiBase(credentials.siteUrl)}/user/email?accountId=${encodeURIComponent(accountId)}`,
+      {
+        headers: {
+          Authorization: buildJiraBasicAuthHeader(credentials),
+          Accept: "application/json",
+        },
+        cache: "no-store",
+      },
+    );
+    if (!response.ok) return null;
+    const body = (await response.json()) as { email?: string };
+    return body.email?.trim().toLowerCase() || null;
+  } catch {
+    return null;
+  }
 };
 
 /**

@@ -83,6 +83,14 @@ export const applyResourceJiraIdentities = async (
               where: { task: { squadId: safe }, resourceName: step.from },
               data: { resourceName: step.to },
             });
+            await tx.personHome.updateMany({
+              where: { squadId: safe, resourceName: step.from },
+              data: { resourceName: step.to },
+            });
+            await tx.personBorrow.updateMany({
+              where: { borrowingSquadId: safe, resourceName: step.from },
+              data: { resourceName: step.to },
+            });
             continue;
           }
           await tx.taskAssignee.updateMany({

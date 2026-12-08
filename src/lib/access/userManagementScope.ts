@@ -1,7 +1,10 @@
 import { sanitizeSquadKey } from "@/lib/authz/permissions";
 import type { AccessRegistry, UserAccount } from "./registry";
 
-export type UserSquadFilter = "all" | (string & {});
+/** Users section filter that lists only super admins. */
+export const SUPER_ADMIN_USER_FILTER = "super_admins";
+
+export type UserSquadFilter = "all" | typeof SUPER_ADMIN_USER_FILTER | (string & {});
 
 export const isUnrestrictedUserManagement = (access: {
   globalAdmin?: boolean;
@@ -34,6 +37,7 @@ export const allowedSquadIdsForUserManagement = (access: {
 export const emailsOnSquad = (registry: Pick<AccessRegistry, "users" | "squadAccounts">, squadId: string): Set<string> => {
   const emails = new Set<string>();
   for (const user of registry.users) {
+    if (user.role === "super_admin") continue;
     if (user.squadId === squadId) {
       emails.add(user.email.trim().toLowerCase());
     }
@@ -47,14 +51,21 @@ export const emailsOnSquad = (registry: Pick<AccessRegistry, "users" | "squadAcc
 };
 
 /**
- * Whether a user row belongs to the selected squad (primary squadId or extra membership).
- * Unsaved empty emails stay visible so a new row is not hidden by the filter.
+ * Whether a user row belongs to the selected users filter.
+ * Super admins match All squads and Super admins, not a single squad.
+ * Unsaved empty emails stay visible so a new row is not hidden by a squad filter.
  */
 export const userMatchesSquadFilter = (
-  user: Pick<UserAccount, "email" | "squadId"> & { savedEmail?: string | null },
+  user: Pick<UserAccount, "email" | "squadId"> & { role?: UserAccount["role"]; savedEmail?: string | null },
   squadFilter: UserSquadFilter,
   registry: Pick<AccessRegistry, "squadAccounts">,
 ): boolean => {
+  if (user.role === "super_admin") {
+    return squadFilter === "all" || squadFilter === SUPER_ADMIN_USER_FILTER;
+  }
+  if (squadFilter === SUPER_ADMIN_USER_FILTER) {
+    return false;
+  }
   if (squadFilter === "all") {
     return true;
   }
@@ -93,7 +104,9 @@ export const scopeAccessRegistry = (
   return {
     squads: registry.squads.filter((squad) => allowed.has(squad.id)),
     users: registry.users.filter(
-      (user) => emails.has(user.email.trim().toLowerCase()) || Boolean(user.squadId && allowed.has(user.squadId)),
+      (user) =>
+        user.role !== "super_admin" &&
+        (emails.has(user.email.trim().toLowerCase()) || Boolean(user.squadId && allowed.has(user.squadId))),
     ),
     squadAccounts: registry.squadAccounts.filter((row) => Boolean(row.squadId && allowed.has(row.squadId))),
   };

@@ -1,7 +1,8 @@
-import { type UserRole as PrismaUserRole } from "@prisma/client";
+import { PrismaClient, type UserRole as PrismaUserRole } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
 import { appEnv, authEnv } from "@/lib/config/env";
 import type { UserRole } from "./control";
+import { personTitleOrNull, type PersonTitle } from "./personTitle";
 
 export interface Squad {
   id: string;
@@ -16,6 +17,13 @@ export interface UserAccount {
   email: string;
   role: UserRole;
   squadId: string | null;
+  title?: PersonTitle | null;
+  /** False blocks sign-in. Missing means the account can sign in. */
+  plannerAccess?: boolean;
+  /** ISO time of the last successful Jira name-and-email save. Null means Needs sync. */
+  jiraSyncedAt?: string | null;
+  /** Last failed Jira name-and-email lookup. Cleared on success. Clients cannot set this. */
+  jiraSyncError?: string | null;
 }
 
 export interface AccessRegistry {
@@ -37,12 +45,21 @@ const defaultRegistry = (): AccessRegistry => ({
     },
   ],
   users: SUPER_ADMIN_EMAIL
-    ? [{ email: SUPER_ADMIN_EMAIL, role: "super_admin", squadId: DEFAULT_SQUAD_ID }]
+    ? [{ email: SUPER_ADMIN_EMAIL, role: "super_admin", squadId: null, plannerAccess: true }]
     : [],
   squadAccounts: [],
 });
 
 const normalizeEmail = (email: string) => email.trim().toLowerCase();
+
+const normalizeSyncError = (value: unknown): string | null =>
+  typeof value === "string" && value.trim() ? value.trim().slice(0, 300) : null;
+
+const normalizeSyncedAt = (value: unknown): string | null => {
+  if (value instanceof Date && !Number.isNaN(value.getTime())) return value.toISOString();
+  if (typeof value === "string" && value.trim()) return value.trim();
+  return null;
+};
 
 const normalizePmEmails = (value: unknown): string[] => {
   if (!Array.isArray(value)) return [];
@@ -91,11 +108,18 @@ const normalizeRegistry = (value: AccessRegistry): AccessRegistry => {
   );
   const users = value.users
     .filter((item) => !!item && typeof item.email === "string" && item.email.trim())
-    .map((item) => ({
-      email: normalizeEmail(item.email),
-      role: coerceRegistryRole(item.role),
-      squadId: normalizeSquadId(item.squadId),
-    }));
+    .map((item) => {
+      const role = coerceRegistryRole(item.role);
+      return {
+        email: normalizeEmail(item.email),
+        role,
+        squadId: item.squadId?.trim() ? normalizeSquadId(item.squadId) : null,
+        title: personTitleOrNull(item.title),
+        plannerAccess: item.plannerAccess !== false,
+        jiraSyncedAt: normalizeSyncedAt(item.jiraSyncedAt),
+        jiraSyncError: normalizeSyncError(item.jiraSyncError),
+      };
+    });
   const squadAccounts = value.squadAccounts
     .filter((item) => !!item && typeof item.email === "string" && item.email.trim())
     .map((item) => ({
@@ -108,7 +132,11 @@ const normalizeRegistry = (value: AccessRegistry): AccessRegistry => {
       users.push({
         email: SUPER_ADMIN_EMAIL,
         role: "super_admin",
-        squadId: uniqueSquads[0]?.id ?? DEFAULT_SQUAD_ID,
+        squadId: null,
+        title: null,
+        plannerAccess: true,
+        jiraSyncedAt: null,
+        jiraSyncError: null,
       });
     }
   }
@@ -145,6 +173,10 @@ async function loadRegistryFromDb(): Promise<AccessRegistry | null> {
       email: u.email,
       role: u.role as UserRole,
       squadId: u.squadId,
+      title: personTitleOrNull(u.title),
+      plannerAccess: u.plannerAccess !== false,
+      jiraSyncedAt: normalizeSyncedAt(u.jiraSyncedAt),
+      jiraSyncError: normalizeSyncError(u.jiraSyncError),
     })),
     squadAccounts: squadAccounts.map((u) => ({
       email: u.email,
@@ -234,12 +266,31 @@ export const writeAccessRegistry = async (
   }
 };
 
+const globalForRegistryDb = globalThis as unknown as { accessRegistryPrisma?: PrismaClient };
+
+/**
+ * Access writes use the direct database URL. The pooled URL drops interactive transactions.
+ * Tests keep the shared Prisma mock.
+ */
+const registryDb = (): PrismaClient => {
+  if (process.env.VITEST) return prisma;
+  const url = process.env.DIRECT_URL?.trim();
+  if (!url) return prisma;
+  if (!globalForRegistryDb.accessRegistryPrisma) {
+    globalForRegistryDb.accessRegistryPrisma = new PrismaClient({
+      datasourceUrl: url,
+      log: process.env.NODE_ENV === "development" ? ["error", "warn"] : ["error"],
+    });
+  }
+  return globalForRegistryDb.accessRegistryPrisma;
+};
+
 /** Replace users/squadAccounts and upsert squads in one transaction (optionally deleting missing squads). */
 const writeRegistryRows = async (
   normalized: AccessRegistry,
   allowSquadDeletion: boolean,
 ): Promise<void> => {
-  await prisma.$transaction(async (tx) => {
+  await registryDb().$transaction(async (tx) => {
     for (const squad of normalized.squads) {
       await tx.squad.upsert({
         where: { id: squad.id },
@@ -259,6 +310,12 @@ const writeRegistryRows = async (
       });
     }
 
+    const priorUsers = await tx.user.findMany({
+      select: { email: true, jiraSyncedAt: true, jiraSyncError: true },
+    });
+    const syncByEmail = new Map(
+      priorUsers.map((row) => [row.email.trim().toLowerCase(), row]),
+    );
     await tx.user.deleteMany({});
     await tx.squadAccount.deleteMany({});
 
@@ -276,7 +333,11 @@ const writeRegistryRows = async (
         data: normalized.users.map((user) => ({
           email: user.email,
           role: toPrismaRole(user.role),
-          squadId: user.squadId ?? DEFAULT_SQUAD_ID,
+          squadId: user.squadId,
+          title: user.title ?? null,
+          plannerAccess: user.plannerAccess !== false,
+          jiraSyncedAt: syncByEmail.get(user.email)?.jiraSyncedAt ?? null,
+          jiraSyncError: syncByEmail.get(user.email)?.jiraSyncError ?? null,
         })),
       });
     }
@@ -290,7 +351,7 @@ const writeRegistryRows = async (
         })),
       });
     }
-  });
+  }, { maxWait: 15_000, timeout: 20_000 });
 };
 
 /** Look up a provisioned account. Returns null when the email is not in the registry. */
@@ -304,7 +365,26 @@ export const resolveUserAccount = async (email: string): Promise<UserAccount | n
     registry.squads.find((item) => !item.hidden)?.id ?? registry.squads[0]?.id ?? DEFAULT_SQUAD_ID;
   const user = registry.users.find((item) => item.email === normalized);
   const squadAccount = registry.squadAccounts.find((item) => item.email === normalized);
-  if (user) return { ...user, squadId: user.squadId ?? fallbackSquadId };
+  if (user) {
+    // Super admin opens every squad. Their stored squad is only where they sit on People.
+    return { ...user, squadId: user.role === "super_admin" ? null : user.squadId ?? fallbackSquadId };
+  }
   if (squadAccount) return { ...squadAccount, squadId: squadAccount.squadId ?? fallbackSquadId };
   return null;
+};
+
+/**
+ * Turn Sprint Planner sign-in on or off for one Access user.
+ * Leaves the Jira sync flag and error untouched, and does not call Jira.
+ * @param email - Access email.
+ * @param plannerAccess - True allows sign-in.
+ */
+export const setUserPlannerAccess = async (email: string, plannerAccess: boolean): Promise<void> => {
+  const normalized = normalizeEmail(email);
+  if (!normalized) return;
+  await prisma.user.update({
+    where: { email: normalized },
+    data: { plannerAccess },
+  });
+  invalidateAccessRegistryCache();
 };

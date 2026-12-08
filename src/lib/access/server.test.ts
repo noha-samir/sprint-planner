@@ -30,6 +30,23 @@ describe("getSessionAccess", () => {
     expect(access?.allowedSquads).toEqual(["ship"]);
     expect(access?.squadRoles.ship).toBe("em");
   });
+
+  it("keeps an engineering manager on their own squad", () => {
+    const access = getSessionAccess({
+      expires: "2099-01-01T00:00:00.000Z",
+      user: {
+        email: "em@example.com",
+        role: "em",
+        squadId: "ship",
+        globalAdmin: false,
+        allowedSquads: ["ship", "ventures"],
+        squadRoles: { ship: "em", ventures: "editor" },
+      },
+    } as Session);
+    expect(access?.allowedSquads).toEqual(["ship"]);
+    expect(access?.squadRoles).toEqual({ ship: "em" });
+    expect(canReadFromSession(access, "ventures")).toBe(false);
+  });
 });
 
 describe("canReadFromSession / canWriteFromSession", () => {

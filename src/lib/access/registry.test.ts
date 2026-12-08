@@ -4,13 +4,14 @@ import {
   ACCESS_REGISTRY_CACHE_MS,
   invalidateAccessRegistryCache,
   readAccessRegistry,
+  setUserPlannerAccess,
   writeAccessRegistry,
 } from "./registry";
 
 vi.mock("@/lib/db/prisma", () => ({
   prisma: {
     squad: { findMany: vi.fn() },
-    user: { findMany: vi.fn() },
+    user: { findMany: vi.fn(), update: vi.fn() },
     squadAccount: { findMany: vi.fn() },
     $transaction: vi.fn(async () => undefined),
   },
@@ -72,6 +73,67 @@ describe("readAccessRegistry cache", () => {
     await writeAccessRegistry(registry);
 
     expect((await readAccessRegistry()).users[0].email).toBe("b@x.co");
+  });
+
+  it("keeps the jira sync flag when planner access changes", async () => {
+    const syncedAt = new Date("2026-12-08T00:00:00.000Z");
+    const createMany = vi.fn();
+    vi.mocked(prisma.squad.findMany).mockResolvedValue([squadRow] as never);
+    vi.mocked(prisma.user.findMany).mockResolvedValue([] as never);
+    vi.mocked(prisma.squadAccount.findMany).mockResolvedValue([] as never);
+    vi.mocked(prisma.$transaction).mockImplementationOnce(async (run: unknown) => {
+      const tx = {
+        squad: { upsert: vi.fn(), deleteMany: vi.fn() },
+        user: {
+          findMany: vi.fn().mockResolvedValue([
+            { email: "a@x.co", jiraSyncedAt: syncedAt, jiraSyncError: null },
+          ]),
+          deleteMany: vi.fn(),
+          createMany,
+        },
+        squadAccount: { deleteMany: vi.fn(), createMany: vi.fn() },
+      };
+      return (run as (value: typeof tx) => Promise<void>)(tx);
+    });
+
+    await writeAccessRegistry({
+      squads: [{ id: "ventures", name: "Alpha", emEmail: "em@x.co", pmEmails: [] }],
+      users: [
+        { email: "admin@x.co", role: "super_admin", squadId: null, plannerAccess: true },
+        {
+          email: "a@x.co",
+          role: "reviewer",
+          squadId: "ventures",
+          title: "Backend",
+          plannerAccess: false,
+          jiraSyncedAt: null,
+          jiraSyncError: "stale",
+        },
+      ],
+      squadAccounts: [],
+    });
+
+    expect(createMany).toHaveBeenCalledWith({
+      data: expect.arrayContaining([
+        expect.objectContaining({
+          email: "a@x.co",
+          plannerAccess: false,
+          jiraSyncedAt: syncedAt,
+          jiraSyncError: null,
+        }),
+      ]),
+    });
+  });
+
+  it("turns planner access on or off without writing the jira sync flag", async () => {
+    vi.mocked(prisma.user.update).mockResolvedValue({} as never);
+
+    await setUserPlannerAccess("A@x.co", false);
+
+    expect(prisma.user.update).toHaveBeenCalledWith({
+      where: { email: "a@x.co" },
+      data: { plannerAccess: false },
+    });
   });
 
   it("does not cache a failed load", async () => {

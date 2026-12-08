@@ -1,4 +1,6 @@
 export const COLOR_SCHEME_STORAGE_KEY = "sprint-planner:color-scheme";
+/** Applied light/dark, so the server can paint the right scheme without a script tag. */
+export const COLOR_SCHEME_COOKIE = "sprint-planner-color-scheme";
 export const COLOR_SCHEME_CLASS = "color-scheme-dark";
 
 export type ColorScheme = "light" | "dark";
@@ -56,11 +58,21 @@ export const persistColorSchemePreference = (preference: ColorSchemePreference):
   }
 };
 
+const writeAppliedColorSchemeCookie = (scheme: ColorScheme): void => {
+  if (typeof document === "undefined") return;
+  try {
+    document.cookie = `${COLOR_SCHEME_COOKIE}=${scheme}; Path=/; Max-Age=31536000; SameSite=Lax`;
+  } catch {
+    /* ignore locked document */
+  }
+};
+
 export const applyColorScheme = (scheme: ColorScheme): void => {
   if (typeof document === "undefined") {
     return;
   }
   document.documentElement.classList.toggle(COLOR_SCHEME_CLASS, scheme === "dark");
+  writeAppliedColorSchemeCookie(scheme);
 };
 
 export const subscribeColorSchemePreference = (listener: PreferenceListener): (() => void) => {

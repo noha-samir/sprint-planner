@@ -1,8 +1,13 @@
 import { NextResponse } from "next/server";
-import { ZodError } from "zod";
+import { ZodError, z } from "zod";
 import { auth } from "@/auth";
 import { forbidden, getSessionAccess } from "@/lib/access/server";
-import { readAccessRegistry, writeAccessRegistry, type AccessRegistry } from "@/lib/access/registry";
+import {
+  readAccessRegistry,
+  setUserPlannerAccess,
+  writeAccessRegistry,
+  type AccessRegistry,
+} from "@/lib/access/registry";
 import { parseUserManagementWriteBody } from "@/lib/access/registryValidation";
 import { deleteSquadPlannerState } from "@/lib/authz/squadStorage";
 import {
@@ -16,6 +21,14 @@ import {
   allowedSquadIdsForUserManagement,
   scopeAccessRegistry,
 } from "@/lib/access/userManagementScope";
+import { jiraRosterByEmail } from "@/lib/access/syncAccessJiraName";
+import { personIsTracked } from "@/lib/planner/personPlacement";
+import { assertPlannerAccessMatchesJira, PlannerAccessCheckError } from "@/lib/access/verifyPlannerAccess";
+
+const plannerAccessSchema = z.object({
+  email: z.string().trim().toLowerCase().email().max(320),
+  plannerAccess: z.boolean(),
+});
 
 const hasSuperAdmin = (registry: AccessRegistry) =>
   registry.users.some((user) => user.role === "super_admin");
@@ -35,9 +48,47 @@ export async function GET() {
   try {
     const registry = await readAccessRegistry();
     const allowedSquadIds = allowedSquadIdsForUserManagement(access);
-    return NextResponse.json(scopeAccessRegistry(registry, allowedSquadIds));
+    const scoped = scopeAccessRegistry(registry, allowedSquadIds);
+    const links = await jiraRosterByEmail(scoped.users.map((user) => user.email));
+    return NextResponse.json({
+      ...scoped,
+      users: scoped.users.map((user) => {
+        const email = user.email.trim().toLowerCase();
+        const link = links.get(email);
+        return {
+          ...user,
+          jiraLinked: Boolean(link),
+          jiraName: link?.name ?? null,
+          jiraSynced: Boolean(user.jiraSyncedAt),
+          jiraSyncError: user.jiraSyncError ?? null,
+          tracked: personIsTracked(user.title, user.squadId),
+        };
+      }),
+    });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Failed to load access registry";
+    return NextResponse.json({ error: message }, { status: 503 });
+  }
+}
+
+/** Turn Sprint Planner sign-in on or off. Does not call Jira and does not change the sync flag. */
+export async function PATCH(request: Request) {
+  const session = await auth();
+  const access = getSessionAccess(session);
+  if (!access || access.role !== "super_admin") return forbidden();
+  try {
+    const body = plannerAccessSchema.parse(await request.json());
+    await setUserPlannerAccess(body.email, body.plannerAccess);
+    return NextResponse.json({ email: body.email, plannerAccess: body.plannerAccess });
+  } catch (error) {
+    if (error instanceof ZodError) {
+      return NextResponse.json({ error: "Enter an email and an access choice." }, { status: 400 });
+    }
+    const missing = typeof error === "object" && error !== null && (error as { code?: string }).code === "P2025";
+    if (missing) {
+      return NextResponse.json({ error: "That user is not in Access." }, { status: 404 });
+    }
+    const message = error instanceof Error ? error.message : "Could not update Sprint Planner access.";
     return NextResponse.json({ error: message }, { status: 503 });
   }
 }
@@ -95,7 +146,26 @@ export async function PUT(request: Request) {
     );
   }
 
-  await writeAccessRegistry(body, { allowSquadDeletion: false });
+  try {
+    await assertPlannerAccessMatchesJira(
+      previous.users,
+      body.users,
+      body.squads.map((squad) => squad.id),
+    );
+  } catch (error) {
+    if (error instanceof PlannerAccessCheckError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
+    const detail = error instanceof Error ? error.message.split("\n")[0] : "Jira check failed";
+    return NextResponse.json({ error: detail }, { status: 503 });
+  }
+
+  try {
+    await writeAccessRegistry(body, { allowSquadDeletion: false });
+  } catch (error) {
+    const detail = error instanceof Error ? error.message.split("\n")[0] : "Save failed";
+    return NextResponse.json({ error: `Could not save access. ${detail}` }, { status: 503 });
+  }
   const next = await readAccessRegistry();
 
   const revoked = emailsNeedingSessionRevoke(previous, next);

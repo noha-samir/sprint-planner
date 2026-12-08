@@ -1,0 +1,2 @@
+ALTER TABLE "User" ADD COLUMN "jiraSyncedAt" TIMESTAMP(3);
+ALTER TABLE "User" ADD COLUMN "jiraSyncError" TEXT;

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { ZodError } from "zod";
-import { requireSuperAdminAccess } from "@/lib/integrations/jira/apiAuth";
+import { requirePeopleEditor, requireSuperAdminAccess } from "@/lib/integrations/jira/apiAuth";
 import { syncAssigneeNamesFromJira } from "@/lib/integrations/jira/autoAssigneeMap";
 import { JiraApiError } from "@/lib/integrations/jira/client";
 import { prisma } from "@/lib/db/prisma";
@@ -11,14 +11,10 @@ const bodySchema = z.object({
 });
 
 /**
- * Super-admin: sync planner resource names to Jira account IDs using the signed-in Jira connection.
+ * Sync planner names to Jira account ids.
+ * A name list syncs only those people. An empty body re-syncs the whole squad and stays super-admin only.
  */
 export async function POST(request: Request) {
-  const authResult = await requireSuperAdminAccess(request);
-  if ("error" in authResult) {
-    return authResult.error;
-  }
-
   let body: z.infer<typeof bodySchema> = {};
   try {
     const raw = await request.json().catch(() => ({}));
@@ -33,18 +29,25 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Invalid JSON body." }, { status: 400 });
   }
 
-  try {
-    const resources = await prisma.resource.findMany({
-      where: { squadId: authResult.squadId },
-      select: { name: true },
-    });
-    const fromBody = Array.isArray(body.names) ? body.names : [];
-    const hints = [
-      ...resources.map((row) => ({ name: row.name })),
-      ...fromBody.map((name) => ({ name })),
-    ];
+  const names = Array.isArray(body.names) ? body.names : [];
+  const authResult = names.length > 0
+    ? await requirePeopleEditor(request)
+    : await requireSuperAdminAccess(request);
+  if ("error" in authResult) {
+    return authResult.error;
+  }
 
-    const result = await syncAssigneeNamesFromJira(authResult.squadId, hints, { replaceAll: true });
+  try {
+    const hints = names.length > 0
+      ? names.map((name) => ({ name }))
+      : (await prisma.resource.findMany({
+          where: { squadId: authResult.squadId },
+          select: { name: true },
+        })).map((row) => ({ name: row.name }));
+
+    const result = await syncAssigneeNamesFromJira(authResult.squadId, hints, {
+      replaceAll: names.length === 0,
+    });
     return NextResponse.json(result);
   } catch (error) {
     if (error instanceof JiraApiError) {

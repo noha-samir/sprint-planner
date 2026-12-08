@@ -63,6 +63,10 @@ export async function POST(request: Request) {
   }
 
   const nameById = Object.fromEntries(registry.squads.map((s) => [sanitizeSquadKey(s.id), s.name]));
+  const account = registry.users.find((user) => user.email === email);
+  if (account?.plannerAccess === false) {
+    return NextResponse.json({ error: "This account does not have Sprint Planner access." }, { status: 403 });
+  }
 
   if (ent.globalAdmin) {
     await upsertJiraAccount(email, jiraProfile.accountId, apiKey);
@@ -75,6 +79,7 @@ export async function POST(request: Request) {
       .filter((s): s is { id: string; name: string } => s != null);
     return NextResponse.json({
       mode: "super_admin" as const,
+      needsSquadPicker: squads.length > 1,
       displayName: jiraProfile.displayName,
       accountId: jiraProfile.accountId,
       squads,
@@ -106,6 +111,7 @@ export async function POST(request: Request) {
   await upsertJiraAccount(email, jiraProfile.accountId, apiKey);
   return NextResponse.json({
     mode: "member" as const,
+    needsSquadPicker: squads.length > 1,
     displayName: jiraProfile.displayName,
     accountId: jiraProfile.accountId,
     squads,

@@ -106,9 +106,7 @@ export function HelpDocs() {
             { name: "Timeline", desc: "Phase view of the schedule" },
             { name: "History", desc: "Archived sprint snapshots" },
             { name: "Delivery", desc: "Jira delivery history for the active squad (super admin and engineering managers)" },
-            { name: "People & Jira", desc: "Roster + Jira fields (edit: super admin)" },
-            { name: "Sprint Settings", desc: "Window, hours, holidays, appearance (calendar edit: super admin)" },
-            { name: "User Management", desc: "Squads, EM/PM emails & roles. Saving a new squad fills Jira fields from a connected squad and the squad name (edit: super admin; others see only their squad)" },
+            { name: "Squad", desc: "People, vacations, sprint, Jira fields, and access management. Open them from the left banner. Public holidays are added only on Sprint, and that sprint calendar shows the holiday plus who is off. An editor edits their own days off. An EM edits anyone on their squad and adds people. A super admin edits Jira fields and who can sign in, and switches squads." },
           ].map((item) => (
             <li
               key={item.name}

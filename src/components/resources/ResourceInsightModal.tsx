@@ -8,15 +8,17 @@ import {
   devCapacityFromAssignedHours,
   sprintCapacityBreakdown,
 } from "@/lib/scheduler/capacityBreakdown";
+import { carriedHoursPatch } from "@/lib/planner/personCapacity";
 import { matchResourceByAssigneeLabel, resourceDisplayName } from "@/lib/planner/resourceIdentity";
 import {
   buildResourceInsightTaskRows,
   sumResourceInsightHoursByOrigin,
   type ResourceInsightTaskRow,
 } from "@/lib/planner/resourceInsightTasks";
-import { resolveOtherSquadsHours } from "@/lib/scheduler/utilization";
 import { statusChipClass } from "@/lib/scheduler/taskStatus";
 import { SQUAD_CAPACITY_HOURS_MAX, type Resource } from "@/lib/scheduler/types";
+import { sessionCapabilities } from "@/lib/access/control";
+import { useSession } from "next-auth/react";
 import { usePlannerStore } from "@/store/usePlannerStore";
 import { safeStoryHref } from "@/lib/ui/safeStoryHref";
 
@@ -35,7 +37,11 @@ const phaseCardClass = (resource: Resource | null) => {
   return "phase-int";
 };
 
-const renderTaskSection = (title: string, rows: ResourceInsightTaskRow[]) => {
+const renderTaskSection = (
+  title: string,
+  rows: ResourceInsightTaskRow[],
+  onCarryHours?: (taskId: string, hours: number) => void,
+) => {
   if (rows.length === 0) {
     return null;
   }
@@ -62,9 +68,22 @@ const renderTaskSection = (title: string, rows: ResourceInsightTaskRow[]) => {
                 <span className="line-clamp-2 text-[12px] font-semibold text-slate-800">{entry.storyLabel}</span>
               )}
               <div className="flex shrink-0 flex-col items-end gap-0.5">
-                <span className="text-[12px] font-bold tabular-nums text-slate-900">
-                  {Math.round(entry.totalHours)}h
-                </span>
+                {entry.origin === "carry" && onCarryHours ? (
+                  <input
+                    type="number"
+                    min={0}
+                    step={0.5}
+                    className="field-input w-16 px-1 py-0.5 text-right text-[12px] font-bold tabular-nums"
+                    aria-label={`Carried hours for ${entry.storyLabel}`}
+                    defaultValue={Math.round(entry.totalHours * 10) / 10}
+                    onClick={(event) => event.stopPropagation()}
+                    onBlur={(event) => onCarryHours(entry.taskId, Number(event.target.value))}
+                  />
+                ) : (
+                  <span className="text-[12px] font-bold tabular-nums text-slate-900">
+                    {Math.round(entry.totalHours)}h
+                  </span>
+                )}
                 <span className={`tag ${statusChipClass(entry.status)}`} title="Jira status">
                   {entry.status}
                 </span>
@@ -79,7 +98,10 @@ const renderTaskSection = (title: string, rows: ResourceInsightTaskRow[]) => {
 
 export function ResourceInsightModal({ resourceName, onClose }: Props) {
   const pathname = usePathname();
-  const { resources, tasks, config, remainingUtilization, sprintUtilization } = usePlannerStore();
+  const { data: session } = useSession();
+  const activeSquadId = usePlannerStore((state) => state.activeSquadId);
+  const canEditHours = Boolean(sessionCapabilities(session, activeSquadId)?.canWrite);
+  const { resources, tasks, config, remainingUtilization, sprintUtilization, updateTask } = usePlannerStore();
   const resource =
     (resourceName ? matchResourceByAssigneeLabel(resourceName, resources) : null) ??
     (resourceName ? resources.find((item) => item.name === resourceName) ?? null : null);
@@ -97,10 +119,18 @@ export function ResourceInsightModal({ resourceName, onClose }: Props) {
   const originUtil = sprintUtilization.perMemberByOrigin.find(
     (entry) => entry.name === resolvedResourceName && entry.type === resource?.type,
   );
-  const assignedOurSquadHours = remainingUtil
-    ? remainingUtil.assignedOurSquadHours
-    : resource?.ourSquadHours ?? totalWorkingHours;
-  const otherSquadsHours = resolveOtherSquadsHours(totalWorkingHours, assignedOurSquadHours);
+  const borrowed = (config.borrowedPeople ?? []).some(
+    (name) => name.trim().toLowerCase() === resolvedResourceName.trim().toLowerCase(),
+  );
+  const lentHours =
+    Object.entries(config.personLentHours ?? {}).find(
+      ([name]) => name.trim().toLowerCase() === resolvedResourceName.trim().toLowerCase(),
+    )?.[1] ?? 0;
+  const assignedOurSquadHours = borrowed
+    ? Math.max(0, Math.min(totalWorkingHours, resource?.ourSquadHours ?? resource?.capacityHours ?? 0))
+    : remainingUtil
+      ? remainingUtil.assignedOurSquadHours
+      : totalWorkingHours;
   const takenHours = sprintUtil ? sprintUtil.takenHours : 0;
   const newSprintTaken = originUtil?.newSprintTakenHours ?? 0;
   const carryOverTaken = originUtil?.carryOverTakenHours ?? 0;
@@ -163,7 +193,7 @@ export function ResourceInsightModal({ resourceName, onClose }: Props) {
               <div className="mt-1.5 grid min-w-0 flex-1 grid-cols-2 gap-1.5">
                 <div className="flex flex-col items-center gap-1 rounded-lg border border-white/40 bg-white/50 px-2 py-1.5">
                   <span className="text-center text-[10px] font-semibold leading-tight text-slate-800">
-                    Hours in our squad
+                    {borrowed ? "Joins with" : "Hours in our squad"}
                   </span>
                   <div className="field-input w-full min-w-0 cursor-default bg-white/90 px-2 py-1 text-center text-[13px] font-semibold tabular-nums text-slate-900">
                     {Math.round(assignedOurSquadHours)}h
@@ -171,11 +201,17 @@ export function ResourceInsightModal({ resourceName, onClose }: Props) {
                 </div>
                 <div className="flex flex-col items-center gap-1 rounded-lg border border-white/40 bg-white/50 px-2 py-1.5">
                   <span className="text-center text-[10px] font-semibold leading-tight text-slate-800">
-                    Hours in other squads
+                    {borrowed ? "Borrowed" : "Lent"}
                   </span>
                   <div className="flex items-baseline justify-center gap-0.5 tabular-nums text-sm font-bold text-slate-900">
-                    <span>{Math.round(otherSquadsHours)}</span>
-                    <span className="text-[12px] font-semibold text-slate-800">h</span>
+                    {borrowed ? (
+                      <span className="text-[12px] font-semibold text-slate-800">From another squad</span>
+                    ) : (
+                      <>
+                        <span>{Math.round(lentHours)}</span>
+                        <span className="text-[12px] font-semibold text-slate-800">h</span>
+                      </>
+                    )}
                   </div>
                 </div>
                 <div className="flex flex-col gap-0.5 rounded-lg border border-white/40 bg-white/50 px-2 py-1.5">
@@ -240,7 +276,18 @@ export function ResourceInsightModal({ resourceName, onClose }: Props) {
                   ) : (
                     <>
                       {renderTaskSection("New this sprint", newTasks)}
-                      {renderTaskSection("Carried from last sprint", carryTasks)}
+                      {renderTaskSection(
+                        "Carried from last sprint",
+                        carryTasks,
+                        canEditHours && resource
+                          ? (taskId, hours) => {
+                              const task = tasks.find((row) => row.id === taskId);
+                              if (!task) return;
+                              const patch = carriedHoursPatch(task, resource, resources, hours);
+                              if (patch) updateTask(taskId, patch);
+                            }
+                          : undefined,
+                      )}
                       {renderTaskSection("Past development — no hours", pastDevTasks)}
                     </>
                   )}

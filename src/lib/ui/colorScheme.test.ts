@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   COLOR_SCHEME_CLASS,
+  COLOR_SCHEME_COOKIE,
   COLOR_SCHEME_STORAGE_KEY,
   bindSystemColorScheme,
   commitColorSchemePreference,
@@ -147,6 +148,7 @@ describe("bindSystemColorScheme", () => {
     const unbind = bindSystemColorScheme();
     expect(toggle).toHaveBeenLastCalledWith(COLOR_SCHEME_CLASS, false);
     expect(values.size).toBe(0);
+    expect(document.cookie).toContain(`${COLOR_SCHEME_COOKIE}=light`);
 
     matches = true;
     mediaListeners.forEach((listener) => listener());

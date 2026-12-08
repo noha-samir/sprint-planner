@@ -38,21 +38,23 @@ const resourceKey = (type: Resource["type"], name: string) => `${type}::${name}`
 const defaultMemberCapacity = (config: Config) =>
   Math.min(SQUAD_CAPACITY_HOURS_MAX, totalWorkingHoursForSprint(config));
 
-export const resolveOurSquadHours = (resource: Resource, totalWorkingHours: number): number => {
-  if (resource.ownershipMode === "fullyMine") {
-    return totalWorkingHours;
-  }
-  if (resource.ourSquadHours !== undefined) {
-    return Math.max(0, Math.min(totalWorkingHours, resource.ourSquadHours));
-  }
-  if (resource.capacityHours !== undefined) {
-    return Math.max(0, Math.min(totalWorkingHours, resource.capacityHours));
-  }
-  return totalWorkingHours;
-};
+const borrowedNameSet = (names: string[] | undefined) =>
+  new Set((names ?? []).map((name) => name.trim().toLowerCase()).filter(Boolean));
 
-export const resolveOtherSquadsHours = (totalWorkingHours: number, ourSquadHours: number): number =>
-  Math.max(0, totalWorkingHours - ourSquadHours);
+/**
+ * Hours this person has on the open squad.
+ * Home people use the full sprint. Borrowed people use the hours entered on their card.
+ */
+export const resolveOurSquadHours = (
+  resource: Resource,
+  totalWorkingHours: number,
+  borrowedNames?: ReadonlySet<string>,
+): number => {
+  const borrowed = borrowedNames?.has(resource.name.trim().toLowerCase()) ?? false;
+  if (!borrowed) return totalWorkingHours;
+  const joined = resource.ourSquadHours ?? resource.capacityHours ?? 0;
+  return Math.max(0, Math.min(totalWorkingHours, joined));
+};
 
 const splitHours = (hours: number, assigneesCount: number): number[] => {
   if (assigneesCount <= 0) {
@@ -106,9 +108,10 @@ export const computeUtilization = (
   });
 
   const fallbackCapacity = defaultMemberCapacity(config);
+  const borrowedNames = borrowedNameSet(config.borrowedPeople);
   return resources.map((resource) => {
     const takenHours = allocatedMap.get(resourceKey(resource.type, resource.name)) ?? 0;
-    const assignedOurSquadHours = resolveOurSquadHours(resource, fallbackCapacity);
+    const assignedOurSquadHours = resolveOurSquadHours(resource, fallbackCapacity, borrowedNames);
     const remainingHours = Math.max(0, assignedOurSquadHours - takenHours);
     const utilizationPct =
       assignedOurSquadHours > 0 ? Math.min(999, Math.round((takenHours / assignedOurSquadHours) * 100)) : 0;
@@ -182,10 +185,11 @@ export const computeSprintUtilizationFromTasks = (
     });
 
   const fallbackCapacity = defaultMemberCapacity(config);
+  const borrowedNames = borrowedNameSet(config.borrowedPeople);
   const perMember = resources.map((resource) => {
     const key = resourceKey(resource.type, resource.name);
     const takenHours = allocatedMap.get(key) ?? 0;
-    const assignedOurSquadHours = resolveOurSquadHours(resource, fallbackCapacity);
+    const assignedOurSquadHours = resolveOurSquadHours(resource, fallbackCapacity, borrowedNames);
     const remainingHours = Math.max(0, assignedOurSquadHours - takenHours);
     const utilizationPct =
       assignedOurSquadHours > 0 ? Math.min(999, Math.round((takenHours / assignedOurSquadHours) * 100)) : 0;

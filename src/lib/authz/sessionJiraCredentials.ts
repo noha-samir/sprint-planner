@@ -13,6 +13,23 @@ const readSessionEmail = async (): Promise<string> => {
   return session?.user?.email?.trim().toLowerCase() ?? "";
 };
 
+type SessionJiraLookup = { siteUrl: string; credentials: JiraApiCredentials | null };
+
+/** Reuse site + token across a bulk pull so each story does not open the database again. */
+const credentialCache = new Map<string, { at: number; value: Promise<SessionJiraLookup> }>();
+const CREDENTIAL_CACHE_MS = 20_000;
+
+const loadFreshSessionJiraCredentials = async (
+  squadId: string | null | undefined,
+  email: string,
+): Promise<SessionJiraLookup> => {
+  const [siteUrl, apiToken] = await Promise.all([
+    resolveJiraSiteUrl(squadId).then(normalizeJiraSiteUrl),
+    email ? getJiraApiToken(email) : Promise.resolve(null),
+  ]);
+  return { siteUrl, credentials: siteUrl && email && apiToken ? { siteUrl, email, apiToken } : null };
+};
+
 /**
  * Site URL + signed-in user's Jira token, looked up in parallel (token from Postgres, encrypted; not from the JWT).
  * @param squadId - Squad whose Jira site to use (falls back to any configured site).
@@ -22,14 +39,18 @@ const readSessionEmail = async (): Promise<string> => {
 const loadSessionJiraCredentials = async (
   squadId?: string | null,
   sessionEmail?: string,
-): Promise<{ siteUrl: string; credentials: JiraApiCredentials | null }> => {
-  const emailPromise = sessionEmail ? Promise.resolve(sessionEmail.trim().toLowerCase()) : readSessionEmail();
-  const [siteUrl, email, apiToken] = await Promise.all([
-    resolveJiraSiteUrl(squadId).then(normalizeJiraSiteUrl),
-    emailPromise,
-    emailPromise.then((email) => (email ? getJiraApiToken(email) : null)),
-  ]);
-  return { siteUrl, credentials: siteUrl && email && apiToken ? { siteUrl, email, apiToken } : null };
+): Promise<SessionJiraLookup> => {
+  const email = sessionEmail?.trim().toLowerCase() || (await readSessionEmail());
+  const key = `${squadId ?? ""}|${email}`;
+  const cached = credentialCache.get(key);
+  if (cached && Date.now() - cached.at < CREDENTIAL_CACHE_MS) return cached.value;
+  const value = loadFreshSessionJiraCredentials(squadId, email);
+  credentialCache.set(key, { at: Date.now(), value });
+  value.catch(() => {
+    const current = credentialCache.get(key);
+    if (current?.value === value) credentialCache.delete(key);
+  });
+  return value;
 };
 
 /**

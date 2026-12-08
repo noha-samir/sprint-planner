@@ -8,6 +8,7 @@ type JiraUserCandidate = { accountId: string; displayName: string };
 type Props = {
   open: boolean;
   teamType: ResourceType | null;
+  intent?: "home" | "borrow";
   squadHeaders: Record<string, string>;
   capacityHours: number;
   onClose: () => void;
@@ -15,22 +16,12 @@ type Props = {
     resource: {
       name: string;
       type: ResourceType;
-      ownershipMode: "shared";
+      ownershipMode: "shared" | "fullyMine";
       ourSquadHours: number;
       capacityHours: number;
     },
     assigneeMap?: Record<string, string>,
   ) => void;
-};
-
-const teamLabel = (type: ResourceType | null): string => {
-  if (type === "BE") return "Backend team";
-  if (type === "FE") return "Frontend team";
-  if (type === "MO") return "Mobile team";
-  if (type === "QC") return "QC team";
-  if (type === "PM") return "Product Manager team";
-  if (type === "OtherSquad") return "Other Squad team";
-  return "Team";
 };
 
 /**
@@ -39,6 +30,7 @@ const teamLabel = (type: ResourceType | null): string => {
 export function AddJiraPersonModal({
   open,
   teamType,
+  intent = "home",
   squadHeaders,
   capacityHours,
   onClose,
@@ -47,18 +39,22 @@ export function AddJiraPersonModal({
   const [query, setQuery] = useState("");
   const [users, setUsers] = useState<JiraUserCandidate[]>([]);
   const [pickedId, setPickedId] = useState("");
+  const [email, setEmail] = useState("");
   const [busy, setBusy] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [title, setTitle] = useState<ResourceType>("BE");
 
   useEffect(() => {
     if (!open) return;
     setQuery("");
     setUsers([]);
     setPickedId("");
+    setEmail("");
     setError(null);
     setBusy(false);
     setSaving(false);
+    setTitle(teamType && teamType !== "OtherSquad" ? teamType : "BE");
   }, [open, teamType]);
 
   const picked = useMemo(
@@ -97,6 +93,11 @@ export function AddJiraPersonModal({
 
   const confirm = async () => {
     if (!teamType || !picked) return;
+    const accessEmail = email.trim().toLowerCase();
+    if (!accessEmail || !accessEmail.includes("@")) {
+      setError("Enter their email so Access can store it when Jira hides the address.");
+      return;
+    }
     setSaving(true);
     setError(null);
     try {
@@ -104,10 +105,12 @@ export function AddJiraPersonModal({
         method: "POST",
         headers: { "Content-Type": "application/json", ...squadHeaders },
         body: JSON.stringify({
-          type: teamType,
+          type: intent === "borrow" ? "BE" : title,
           accountId: picked.accountId,
           displayName: picked.displayName,
           capacityHours,
+          intent,
+          email: accessEmail,
         }),
       });
       if (!response.ok) {
@@ -119,7 +122,7 @@ export function AddJiraPersonModal({
         resource: {
           name: string;
           type: ResourceType;
-          ownershipMode: "shared";
+          ownershipMode: "shared" | "fullyMine";
           ourSquadHours: number;
           capacityHours: number;
         };
@@ -148,10 +151,12 @@ export function AddJiraPersonModal({
         aria-labelledby="add-jira-person-title"
       >
         <h3 id="add-jira-person-title" className="text-base font-semibold text-slate-900">
-          Add {teamLabel(teamType)} from Jira
+          {intent === "borrow" ? "Borrow a person from another squad" : "Add a person from Jira"}
         </h3>
         <p className="mt-1 text-xs text-slate-600">
-          Search and pick the exact Jira account. The roster name will be their Jira display name.
+          {intent === "borrow"
+            ? "Search a Jira user who already has a home squad. Enter their email so Access can store it when Jira hides the address."
+            : "Search a Jira user and enter their email. If they already have a home squad, this add is refused."}
         </p>
 
         <div className="mt-3 flex gap-2">
@@ -178,6 +183,23 @@ export function AddJiraPersonModal({
           </button>
         </div>
 
+        {intent === "home" ? (
+          <label className="mt-3 block text-sm">
+            <span className="font-medium text-slate-800">Title</span>
+            <select
+              className="field-input mt-1 w-full"
+              value={title}
+              onChange={(event) => setTitle(event.target.value as ResourceType)}
+            >
+              <option value="BE">Backend</option>
+              <option value="FE">Frontend</option>
+              <option value="MO">Mobile</option>
+              <option value="QC">Quality Control</option>
+              <option value="PM">Product Manager</option>
+            </select>
+          </label>
+        ) : null}
+
         {users.length > 0 ? (
           <label className="mt-3 block text-sm">
             <span className="font-medium text-slate-800">Pick account</span>
@@ -196,6 +218,21 @@ export function AddJiraPersonModal({
           </label>
         ) : null}
 
+        <label className="mt-3 block text-sm">
+          <span className="font-medium text-slate-800">Email</span>
+          <input
+            className="field-input mt-1 w-full"
+            type="email"
+            autoComplete="off"
+            placeholder="name@bosta.co"
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+          />
+          <span className="mt-1 block text-[11px] text-slate-500">
+            Required. Stored on Access and used for Jira synced when Jira hides the address.
+          </span>
+        </label>
+
         {error ? (
           <p className="mt-2 rounded-lg border border-rose-200 bg-rose-50 px-2 py-1.5 text-xs text-rose-800">
             {error}
@@ -209,10 +246,10 @@ export function AddJiraPersonModal({
           <button
             type="button"
             className="btn-primary px-3 py-1.5 text-[13px] disabled:opacity-60"
-            disabled={!picked || saving}
+            disabled={!picked || !email.trim().includes("@") || saving}
             onClick={() => void confirm()}
           >
-            {saving ? "Adding…" : "Add person"}
+            {saving ? "Adding…" : intent === "borrow" ? "Borrow" : "Add to this squad"}
           </button>
         </div>
       </div>

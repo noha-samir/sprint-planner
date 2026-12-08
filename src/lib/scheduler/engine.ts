@@ -1,3 +1,4 @@
+import { configForPerson } from "@/lib/planner/personCapacity";
 import {
   advanceByWorkingHours,
   getProductionReleaseDateFrom,
@@ -145,9 +146,10 @@ const scheduleWorkItems = (
   });
 
   grouped.forEach((items, assignee) => {
-    let cursor = availability.get(assignee) ?? getScheduleEpoch(config);
+    const personConfig = configForPerson(config, assignee);
+    let cursor = availability.get(assignee) ?? getScheduleEpoch(personConfig);
     while (items.some((item) => item.remainingHours > 0)) {
-      const normalizedCursor = nextWorkingStart(cursor, config);
+      const normalizedCursor = nextWorkingStart(cursor, personConfig);
       const eligible = items
         .filter((item) => item.remainingHours > 0 && item.readyAt.getTime() <= normalizedCursor.getTime())
         .sort(compareWorkItems);
@@ -159,14 +161,14 @@ const scheduleWorkItems = (
           (minimum, item) => (item.readyAt.getTime() < minimum.getTime() ? item.readyAt : minimum),
           firstPending.readyAt,
         );
-        cursor = nextWorkingStart(nextReady, config);
+        cursor = nextWorkingStart(nextReady, personConfig);
         continue;
       }
 
       const chosen = eligible[0];
       const slice = Math.min(PREEMPTION_QUANTUM_HOURS, chosen.remainingHours);
       const start = normalizedCursor;
-      const end = advanceByWorkingHours(start, slice, config);
+      const end = advanceByWorkingHours(start, slice, personConfig);
       chosen.remainingHours = Math.max(0, chosen.remainingHours - slice);
       cursor = end;
 
@@ -202,9 +204,10 @@ const scheduleDiscipline = (
   const chunks = splitHours(totalHours, assignees.length);
 
   return assignees.map((name, index) => {
-    const start = availability.get(name) ?? getScheduleEpoch(config);
-    const normalizedStart = nextWorkingStart(start, config);
-    const end = advanceByWorkingHours(normalizedStart, chunks[index], config);
+    const personConfig = configForPerson(config, name);
+    const start = availability.get(name) ?? getScheduleEpoch(personConfig);
+    const normalizedStart = nextWorkingStart(start, personConfig);
+    const end = advanceByWorkingHours(normalizedStart, chunks[index], personConfig);
     availability.set(name, end);
     return { resourceName: name, start: normalizedStart, end, hours: chunks[index] };
   });

@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { signOutAndClearJiraToken } from "@/lib/authz/signOutClient";
 import { useSession } from "next-auth/react";
 import { sessionCapabilities } from "@/lib/access/control";
@@ -13,15 +13,23 @@ import { flushPlannerStateToServer, loadSquadBoard, reloadPlannerFromServer } fr
 import { useJiraSyncStore } from "@/store/useJiraSyncStore";
 import { usePlannerSaveStore } from "@/store/usePlannerSaveStore";
 import { usePlannerStore } from "@/store/usePlannerStore";
+import {
+  getActiveSquadSection,
+  getActiveSquadSectionServer,
+  openSquadSection,
+  SQUAD_SECTIONS,
+  squadSectionHref,
+  subscribeSquadSection,
+  type SquadSectionId,
+} from "@/lib/ui/squadSection";
 
 const tabs = [
   { href: "/", label: "Dashboard", icon: "📊" },
   { href: "/timeline", label: "Timeline", icon: "🕒" },
   { href: "/history", label: "History", icon: "🗂️" },
   { href: "/delivery", label: "Delivery", icon: "📦" },
-  { href: "/resources", label: "People & Jira", icon: "👥" },
-  { href: "/config", label: "Sprint Settings", icon: "⚙️" },
   { href: "/docs", label: "Help", icon: "📖" },
+  { href: "/squad", label: "Squad", icon: "⚙️" },
 ];
 
 function PlannerSaveStatusChip() {
@@ -79,6 +87,15 @@ function PlannerSaveStatusChip() {
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const router = useRouter();
+  const onSquadPage = pathname === "/squad";
+  const [squadDropsOpen, setSquadDropsOpen] = useState(onSquadPage);
+  const [seenSquadPage, setSeenSquadPage] = useState(onSquadPage);
+  if (seenSquadPage !== onSquadPage) {
+    setSeenSquadPage(onSquadPage);
+    setSquadDropsOpen(onSquadPage);
+  }
+  const squadSection = useSyncExternalStore(subscribeSquadSection, getActiveSquadSection, getActiveSquadSectionServer);
   const theme = "ocean";
   const { data: session } = useSession();
   const activeSquadId = usePlannerStore((state) => state.activeSquadId);
@@ -97,20 +114,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const canManageUsers = capabilities?.canManageUsers ?? false;
   const canAccessOpsTabs = capabilities?.canAccessOpsTabs ?? false;
   const canAccessDelivery = capabilities?.canAccessDelivery ?? false;
-  const canViewUserManagement = capabilities?.canViewUserManagement ?? false;
   const navTabs = useMemo(
     () => [
       ...tabs.filter((tab) => {
         if (tab.href === "/docs") return true;
-        if (tab.href === "/config" || tab.href === "/resources") return canAccessOpsTabs;
+        if (tab.href === "/squad") return canAccessOpsTabs;
         if (tab.href === "/delivery") return canAccessDelivery;
         return true;
       }),
-      ...(canViewUserManagement
-        ? [{ href: "/user-management", label: "User Management", icon: "🔐" }]
-        : []),
     ],
-    [canViewUserManagement, canAccessOpsTabs, canAccessDelivery],
+    [canAccessOpsTabs, canAccessDelivery],
   );
   const initial = email.trim().charAt(0).toUpperCase() || "?";
 
@@ -151,6 +164,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       window.removeEventListener("squad-registry-updated", onRegistryUpdated as EventListener);
     };
   }, []);
+
+  useEffect(() => {
+    if (!canManageUsers || activeSquadId || squadIds.length === 0) return;
+    const sessionSquad = session?.user?.squadId ?? "";
+    const next = squadIds.includes(sessionSquad) ? sessionSquad : squadIds[0];
+    if (next) setActiveSquadId(next);
+  }, [canManageUsers, activeSquadId, squadIds, session?.user?.squadId, setActiveSquadId]);
 
   const activeSquadLabel =
     (activeSquadId && squadNamesById[activeSquadId]) ||
@@ -265,6 +285,69 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           )}
           {[...navTabs].map((tab) => {
             const active = pathname === tab.href;
+            if (tab.href === "/squad") {
+              const openSection = (section: SquadSectionId) => {
+                if (pathname === "/squad") {
+                  openSquadSection(section);
+                  return;
+                }
+                router.push(squadSectionHref(section));
+              };
+              const squadSections = SQUAD_SECTIONS.filter((section) => section.id !== "access" || canManageUsers);
+              return (
+                <div
+                  key={tab.href}
+                  className="sidebar-squad-branch flex flex-col"
+                  data-open={squadDropsOpen ? "true" : "false"}
+                >
+                  <Link
+                    href="/squad"
+                    className={`sidebar-nav-link sidebar-squad-parent min-w-0 transition ${
+                      active ? "sidebar-link-active" : "sidebar-link"
+                    }`}
+                    aria-expanded={squadDropsOpen}
+                    onClick={(event) => {
+                      if (!onSquadPage) return;
+                      event.preventDefault();
+                      setSquadDropsOpen((open) => {
+                        if (!open) openSquadSection("people");
+                        return !open;
+                      });
+                    }}
+                  >
+                    <span className="sidebar-nav-icon" aria-hidden>
+                      {tab.icon}
+                    </span>
+                    <span className="truncate">{tab.label}</span>
+                    <span className={`sidebar-squad-chevron${squadDropsOpen ? " is-open" : ""}`} aria-hidden />
+                  </Link>
+                  <div
+                    className="sidebar-squad-drops"
+                    data-open={squadDropsOpen ? "true" : "false"}
+                    aria-hidden={squadDropsOpen ? undefined : true}
+                  >
+                    <div className="sidebar-squad-drops-inner">
+                      {squadSections.map((section) => (
+                        <button
+                          key={section.id}
+                          type="button"
+                          className={`sidebar-nav-link sidebar-squad-drop ${
+                            active && squadSection === section.id ? "sidebar-link-active" : "sidebar-link"
+                          }`}
+                          tabIndex={squadDropsOpen ? 0 : -1}
+                          onClick={() => openSection(section.id)}
+                        >
+                          <span className="sidebar-squad-drop-icon" aria-hidden>
+                            {section.icon}
+                          </span>
+                          <span className="truncate">{section.label}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              );
+            }
             return (
               <Link
                 key={tab.href}

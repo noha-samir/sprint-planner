@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
-import { requireSuperAdminAccess } from "@/lib/integrations/jira/apiAuth";
+import { requirePeopleEditor } from "@/lib/integrations/jira/apiAuth";
 import { readSquadJiraConfig, writeSquadJiraConfig } from "@/lib/integrations/jira/configStore";
 import { pruneAssigneeMapToRoster } from "@/lib/integrations/jira/resourceJiraIdentity";
+import { releaseMembership } from "@/lib/planner/personRoster";
 import { sanitizeSquadKey } from "@/lib/authz/permissions";
 
 /**
@@ -10,7 +11,7 @@ import { sanitizeSquadKey } from "@/lib/authz/permissions";
  * has deleted the Resource rows), so remove-person stays map-once forever.
  */
 export async function POST(request: Request) {
-  const authResult = await requireSuperAdminAccess(request);
+  const authResult = await requirePeopleEditor(request);
   if ("error" in authResult) {
     return authResult.error;
   }
@@ -23,6 +24,10 @@ export async function POST(request: Request) {
     if (dropNames.length > 0) {
       const current = await readSquadJiraConfig(safe);
       const drop = new Set(dropNames.map((name) => name.toLowerCase()));
+      const droppedAccountIds = Object.entries(current.assigneeMap)
+        .filter(([name]) => drop.has(name.trim().toLowerCase()))
+        .map(([, accountId]) => accountId);
+      await releaseMembership(safe, droppedAccountIds);
       const assigneeMap = Object.fromEntries(
         Object.entries(current.assigneeMap).filter(
           ([name, accountId]) => Boolean(accountId?.trim()) && !drop.has(name.trim().toLowerCase()),

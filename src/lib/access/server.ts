@@ -70,6 +70,12 @@ export const getSessionAccess = (session: Session | null): SessionAccess | null 
     squadRoles = primarySquad ? { [primarySquad]: "editor" } : {};
   }
 
+  // An engineering manager sees only their own squad. Super admins still switch among all squads.
+  if (role === "em" && !globalAdmin) {
+    allowedSquads = primarySquad ? [primarySquad] : [];
+    squadRoles = primarySquad ? { [primarySquad]: "em" } : {};
+  }
+
   return {
     email,
     role,

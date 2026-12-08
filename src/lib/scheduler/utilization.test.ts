@@ -197,12 +197,13 @@ describe("computeSprintUtilizationFromTasks", () => {
     const fe = result.perMember.find((entry) => entry.type === "FE" && entry.name === "FE-1");
     const qc = result.perMember.find((entry) => entry.type === "QC" && entry.name === "QC-1");
 
+    const fullHours = totalWorkingHoursForSprint(config);
     expect(be?.takenHours).toBe(10);
     expect(fe?.takenHours).toBe(8);
     expect(qc?.takenHours).toBe(6);
-    expect(be?.remainingHours).toBe(30);
-    expect(fe?.remainingHours).toBe(32);
-    expect(qc?.remainingHours).toBe(34);
+    expect(be?.remainingHours).toBe(fullHours - 10);
+    expect(fe?.remainingHours).toBe(fullHours - 8);
+    expect(qc?.remainingHours).toBe(fullHours - 6);
     expect(result.squadTotals.integrationHours).toBe(3);
     expect(result.squadTotals.bufferHours).toBe(2);
   });
@@ -329,7 +330,7 @@ describe("computeSprintUtilizationFromTasks", () => {
     expect(result.squadTotals.totalHours).toBe(1.5);
   });
 
-  it("uses fullyMine ownership as full working hours and shared as custom assigned hours", () => {
+  it("gives home people the full sprint and borrowed people only the hours they join with", () => {
     const resources: Resource[] = [
       { name: "BE-Full", type: "BE", ownershipMode: "fullyMine" },
       { name: "BE-Shared", type: "BE", ownershipMode: "shared", ourSquadHours: 24 },
@@ -377,7 +378,10 @@ describe("computeSprintUtilizationFromTasks", () => {
       ],
     };
 
-    const utilization = computeUtilization(resources, scheduleResult, config);
+    const utilization = computeUtilization(resources, scheduleResult, {
+      ...config,
+      borrowedPeople: ["BE-Shared"],
+    });
     const full = utilization.find((entry) => entry.name === "BE-Full");
     const shared = utilization.find((entry) => entry.name === "BE-Shared");
     const fullHours = totalWorkingHoursForSprint(config);

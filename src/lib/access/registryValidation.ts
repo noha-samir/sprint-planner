@@ -1,6 +1,15 @@
 import { z } from "zod";
+import { personTitleOrNull } from "./personTitle";
 
 const userRoleSchema = z.enum(["super_admin", "em", "editor", "reviewer"]);
+const personTitleSchema = z.string().transform((value, ctx) => {
+  const title = personTitleOrNull(value);
+  if (!title) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: "Choose a title." });
+    return z.NEVER;
+  }
+  return title;
+});
 
 const squadIdSchema = z
   .string()
@@ -22,6 +31,8 @@ const userAccountSchema = z.object({
   email: emailSchema,
   role: userRoleSchema,
   squadId: z.union([squadIdSchema, z.null()]),
+  title: z.union([personTitleSchema, z.null()]).optional(),
+  plannerAccess: z.boolean().optional(),
 });
 
 export const accessRegistrySchema = z.object({

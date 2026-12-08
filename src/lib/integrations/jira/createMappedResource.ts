@@ -1,3 +1,5 @@
+import { ensureBorrowedAccessProfile, grantReviewerAccess } from "@/lib/access/grantReviewerAccess";
+import { personTitleOrNull } from "@/lib/access/personTitle";
 import { prisma } from "@/lib/db/prisma";
 import { SQUAD_CAPACITY_HOURS_MAX, type ResourceType } from "@/lib/scheduler/types";
 import { readSquadJiraConfig, writeSquadJiraConfig } from "./configStore";
@@ -8,6 +10,8 @@ import {
 import type { SquadJiraConfig } from "./types";
 import { requireJiraApiCredentials } from "@/lib/authz/sessionJiraCredentials";
 import { fetchJiraUserByAccountId } from "./userSearch";
+import { recordMembershipOnAdd } from "@/lib/planner/personRoster";
+import { syncPersonFromAccount } from "./syncPersonAccount";
 
 const normalizeName = (value: string) => value.trim().toLowerCase();
 
@@ -15,7 +19,7 @@ export type MappedResourceResult = {
   resource: {
     name: string;
     type: ResourceType;
-    ownershipMode: "shared";
+    ownershipMode: "shared" | "fullyMine";
     ourSquadHours: number;
     capacityHours: number;
   };
@@ -34,12 +38,16 @@ export const createMappedResource = async (
     accountId: string;
     displayName: string;
     capacityHours: number;
+    intent?: "home" | "borrow";
+    /** Real email when Jira hides it. Stored on Access and used for Jira synced. */
+    email?: string | null;
   },
 ): Promise<MappedResourceResult> => {
   const safe = squadId.trim();
   const accountId = params.accountId.trim();
   const displayName = params.displayName.trim();
-  const type = params.type;
+  const accessEmail = params.email?.trim().toLowerCase() || null;
+  const intent = params.intent === "borrow" ? "borrow" : "home";
   const capacityHours = Math.max(
     0,
     Math.min(SQUAD_CAPACITY_HOURS_MAX, Number(params.capacityHours) || 0),
@@ -47,6 +55,9 @@ export const createMappedResource = async (
 
   if (!safe || !accountId || !displayName) {
     throw new Error("Missing squad, account, or display name");
+  }
+  if (accessEmail && !accessEmail.includes("@")) {
+    throw Object.assign(new Error("Enter a real email for this person."), { status: 400 });
   }
 
   const current = await readSquadJiraConfig(safe);
@@ -65,14 +76,33 @@ export const createMappedResource = async (
     throw Object.assign(new Error(`Resource "${nameTaken.name}" already exists`), { status: 409 });
   }
 
+  const membership = await recordMembershipOnAdd(safe, accountId, displayName, intent);
+  if (intent === "home") {
+    try {
+      await grantReviewerAccess(safe, accountId, personTitleOrNull(params.type), accessEmail);
+    } catch (error) {
+      await prisma.personHome.deleteMany({ where: { jiraAccountId: accountId, squadId: safe } });
+      throw error;
+    }
+  } else {
+    try {
+      await ensureBorrowedAccessProfile(safe, accountId, displayName, accessEmail);
+    } catch (error) {
+      await prisma.personBorrow.deleteMany({ where: { homeAccountId: accountId, borrowingSquadId: safe } });
+      throw error;
+    }
+  }
+  const type = (membership.typeFromHome as ResourceType | null) ?? params.type;
+  const joinedHours = intent === "borrow" ? 0 : capacityHours;
+
   await prisma.resource.create({
     data: {
       squadId: safe,
       name: displayName,
       type,
-      ownershipMode: "shared",
-      ourSquadHours: capacityHours,
-      capacityHours,
+      ownershipMode: intent === "borrow" ? "shared" : "fullyMine",
+      ourSquadHours: joinedHours,
+      capacityHours: joinedHours,
       nickname: null,
     },
   });
@@ -88,14 +118,19 @@ export const createMappedResource = async (
     { currentName: displayName, accountId, displayName },
   ]);
   const config = await pruneAssigneeMapToRoster(safe);
+  try {
+    await syncPersonFromAccount(safe, displayName, accountId, accessEmail);
+  } catch {
+    // The person stays on the roster. The lookup stores Needs sync when it can.
+  }
 
   return {
     resource: {
       name: displayName,
       type,
-      ownershipMode: "shared",
-      ourSquadHours: capacityHours,
-      capacityHours,
+      ownershipMode: intent === "borrow" ? "shared" : "fullyMine",
+      ourSquadHours: joinedHours,
+      capacityHours: joinedHours,
     },
     config,
     renames: identityResult.renames,

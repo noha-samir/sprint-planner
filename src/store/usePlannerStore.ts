@@ -126,6 +126,12 @@ interface PlannerState {
   /** Rename resources to Jira display names and clear nicknames (after assignee sync). */
   applyJiraResourceRenames: (renames: Array<{ from: string; to: string }>) => void;
   clearResourceNicknames: () => void;
+  /** Apply home-squad days off to the plan without marking the board unsaved. */
+  applyPeopleSchedule: (patch: {
+    personOffDays: Record<string, string[]>;
+    personLentHours: Record<string, number>;
+    borrowedPeople: string[];
+  }) => void;
   updateConfig: (patch: Partial<Config>) => void;
   startNewSprint: (options?: {
     sprintStartDate?: string;
@@ -1049,6 +1055,7 @@ export const usePlannerStore = create<PlannerState>()(
               activeSprintTasks(updatedTasks).map((task) => task.id),
             ),
           ),
+          ...touchMutation(),
         });
       },
       removeResource: (index) => {
@@ -1076,6 +1083,7 @@ export const usePlannerStore = create<PlannerState>()(
               activeSprintTasks(updatedTasks).map((task) => task.id),
             ),
           ),
+          ...touchMutation(),
         });
       },
       applyJiraResourceRenames: (renames) => {
@@ -1127,6 +1135,12 @@ export const usePlannerStore = create<PlannerState>()(
           ...buildWithPlannerMeta(tasks, cleared, config, plannerMeta),
         });
       },
+      applyPeopleSchedule: (patch) => {
+        const { tasks, resources, config, plannerMeta } = get();
+        set({
+          ...buildWithPlannerMeta(tasks, resources, { ...config, ...patch }, plannerMeta),
+        });
+      },
       updateConfig: (patch) => {
         const { tasks, resources, config, plannerMeta } = get();
         const merged = normalizeConfig({ ...config, ...patch });
@@ -1143,6 +1157,7 @@ export const usePlannerStore = create<PlannerState>()(
               activeSprintTasks(tasks).map((task) => task.id),
             ),
           ),
+          ...touchMutation(),
         });
       },
       startNewSprint: async (options) => {
