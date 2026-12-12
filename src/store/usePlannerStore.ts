@@ -6,6 +6,7 @@ import {
   withSharedSprintSettings,
   type SharedSprintSettings,
 } from "@/lib/scheduler/sharedSprintSettings";
+import { withFullSprintCapacity } from "@/lib/planner/sprintCapacity";
 import { persist } from "zustand/middleware";
 import { parseCalendarDate, todayDateKey, totalWorkingHoursForSprint } from "@/lib/scheduler/calendar";
 import { schedule } from "@/lib/scheduler/engine";
@@ -1245,7 +1246,9 @@ export const usePlannerStore = create<PlannerState>()(
           ),
           snapshot1TakenAt: plannerMeta.snapshot1TakenAt,
         };
-        const built = buildWithPlannerMeta(carryOverTasks, resources, nextConfig, seedMeta, {
+        // Everyone starts the new sprint with its full capacity.
+        const sprintResources = withFullSprintCapacity(resources, nextConfig);
+        const built = buildWithPlannerMeta(carryOverTasks, sprintResources, nextConfig, seedMeta, {
           rescheduleCur: true,
         });
         const dashboardTaskOrder =
