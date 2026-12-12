@@ -164,4 +164,20 @@ describe("resourceInsightTasks", () => {
     expect(rows.find((row) => row.taskId === "new")?.origin).toBe("new");
     expect(rows.find((row) => row.taskId === "carry")?.origin).toBe("carry");
   });
+
+  it("lists stories assigned to a Product Manager via productManagers", () => {
+    const pm: Resource = { name: "Pat Manager", type: "PM" };
+    const task = baseTask({
+      beDevs: [],
+      beHours: 0,
+      productManagers: ["Pat Manager"],
+      storyLink: "https://jira.example/browse/BR-99",
+      storyName: "PM owned story",
+    });
+    expect(isResourceAssignedOnTask(task, pm)).toBe(true);
+    const rows = buildResourceInsightTaskRows([task], pm, [pm]);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.storyLabel).toBe("PM owned story");
+    expect(rows[0]?.totalHours).toBe(0);
+  });
 });

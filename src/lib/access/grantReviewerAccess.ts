@@ -2,9 +2,25 @@ import { upsertJiraAccount } from "@/lib/authz/jiraAccountsStore";
 import { prisma } from "@/lib/db/prisma";
 import { requireJiraApiCredentials } from "@/lib/authz/sessionJiraCredentials";
 import { fetchJiraUserByAccountId } from "@/lib/integrations/jira/userSearch";
+import { mirrorAccessUserHome } from "@/lib/planner/setPersonHomeSquad";
 import { invalidateAccessRegistryCache } from "./registry";
 import type { PersonTitle } from "./personTitle";
 import { isPendingAccessEmail, pendingAccessEmail } from "./pendingAccessEmail";
+
+/**
+ * Home squad mirrored onto Access from PersonHome (null when borrow-only or missing).
+ */
+const homeSquadForAccount = async (accountId: string) => {
+  const home = await prisma.personHome.findUnique({
+    where: { jiraAccountId: accountId },
+    select: { squadId: true },
+  });
+  return {
+    squadId: home?.squadId ?? null,
+    noHome: Boolean(home && !home.squadId),
+    hasHomeRow: Boolean(home),
+  };
+};
 
 /**
  * Email stored for this Jira account, promoting a stand-in address when Jira returns a real one.
@@ -68,10 +84,9 @@ const prepareAccessEmail = async (
 };
 
 /**
- * Add this person to Access on the chosen squad. A new row cannot sign in.
- * An existing row keeps its role and sign-in flag and only moves squad.
- * A super admin stays a super admin; the squad is where they sit on People.
- * @param squadId - Squad the Access row should belong to.
+ * Add this person to Access, mirroring PersonHome onto User.squadId (never invent a sit squad).
+ * An existing row keeps its role and sign-in flag.
+ * @param squadId - Squad used only to look the person up in Jira.
  * @param accountId - Jira account id.
  * @param name - Roster name.
  * @param title - Title to store when the Access row has none.
@@ -89,6 +104,7 @@ export const placeAccessProfile = async (
     throw Object.assign(new Error("Choose a squad and a person."), { status: 400 });
   }
   const { email, previousEmail } = await prepareAccessEmail(safeSquad, account, name);
+  const home = await homeSquadForAccount(account);
   const existing = await prisma.user.findUnique({
     where: { email },
     select: { title: true, plannerAccess: true },
@@ -97,7 +113,12 @@ export const placeAccessProfile = async (
   if (existing) {
     await prisma.user.update({
       where: { email },
-      data: { squadId: safeSquad, ...(keepTitle ? { title: keepTitle } : {}) },
+      data: {
+        squadId: home.squadId,
+        noHome: home.noHome,
+        jiraAccountId: account,
+        ...(keepTitle ? { title: keepTitle } : {}),
+      },
     });
     invalidateAccessRegistryCache();
     return { created: false, plannerAccess: existing.plannerAccess !== false };
@@ -112,7 +133,9 @@ export const placeAccessProfile = async (
         where: { email: previousEmail },
         data: {
           email,
-          squadId: safeSquad,
+          squadId: home.squadId,
+          noHome: home.noHome,
+          jiraAccountId: account,
           ...(pendingUser.title ? {} : title ? { title } : {}),
         },
       });
@@ -124,7 +147,9 @@ export const placeAccessProfile = async (
     data: {
       email,
       role: "reviewer",
-      squadId: safeSquad,
+      squadId: home.squadId,
+      noHome: home.noHome,
+      jiraAccountId: account,
       title,
       plannerAccess: false,
     },
@@ -152,11 +177,16 @@ export const ensureBorrowedAccessProfile = async (
     throw Object.assign(new Error("Missing squad or Jira account."), { status: 400 });
   }
   const { email, previousEmail } = await prepareAccessEmail(safeSquad, account, name, true, providedEmail);
+  const home = await homeSquadForAccount(account);
   const existing = await prisma.user.findUnique({
     where: { email },
     select: { role: true },
   });
-  if (existing) return;
+  if (existing) {
+    await mirrorAccessUserHome(account, email);
+    invalidateAccessRegistryCache();
+    return;
+  }
   if (previousEmail && previousEmail !== email) {
     const pendingUser = await prisma.user.findUnique({
       where: { email: previousEmail },
@@ -166,7 +196,7 @@ export const ensureBorrowedAccessProfile = async (
       if (pendingUser.role === "super_admin") return;
       await prisma.user.update({
         where: { email: previousEmail },
-        data: { email },
+        data: { email, squadId: home.squadId, noHome: home.noHome, jiraAccountId: account },
       });
       invalidateAccessRegistryCache();
       return;
@@ -176,7 +206,9 @@ export const ensureBorrowedAccessProfile = async (
     data: {
       email,
       role: "reviewer",
-      squadId: null,
+      squadId: home.squadId,
+      noHome: home.noHome,
+      jiraAccountId: account,
       title: null,
       plannerAccess: false,
     },
@@ -204,16 +236,25 @@ export const grantReviewerAccess = async (
   }
 
   const { email } = await prepareAccessEmail(safeSquad, account, account, true, providedEmail);
+  const home = await homeSquadForAccount(account);
+  // New home members usually have PersonHome already; fall back to the add squad.
+  const sitSquad = home.hasHomeRow ? home.squadId : safeSquad;
 
   const existing = await prisma.user.findUnique({
     where: { email },
     select: { title: true },
   });
   if (existing) {
-    if (!existing.title && title) {
-      await prisma.user.update({ where: { email }, data: { title } });
-      invalidateAccessRegistryCache();
-    }
+    await prisma.user.update({
+      where: { email },
+      data: {
+        squadId: home.hasHomeRow ? home.squadId : sitSquad,
+        noHome: home.noHome,
+        jiraAccountId: account,
+        ...(!existing.title && title ? { title } : {}),
+      },
+    });
+    invalidateAccessRegistryCache();
     return;
   }
 
@@ -221,7 +262,9 @@ export const grantReviewerAccess = async (
     data: {
       email,
       role: "reviewer",
-      squadId: safeSquad,
+      squadId: sitSquad,
+      noHome: home.noHome,
+      jiraAccountId: account,
       title,
       plannerAccess: false,
     },
@@ -253,19 +296,36 @@ export const assignAccessTitle = async (
 
   const existing = await prisma.user.findUnique({ where: { email }, select: { email: true } });
   if (existing) {
-    await prisma.user.update({ where: { email }, data: { title } });
+    await prisma.user.update({ where: { email }, data: { title, jiraAccountId: account } });
   } else if (previousEmail && previousEmail !== email) {
     const pendingUser = await prisma.user.findUnique({ where: { email: previousEmail }, select: { email: true } });
     if (pendingUser) {
-      await prisma.user.update({ where: { email: previousEmail }, data: { email, title } });
+      await prisma.user.update({
+        where: { email: previousEmail },
+        data: { email, title, jiraAccountId: account },
+      });
     } else {
       await prisma.user.create({
-        data: { email, role: "reviewer", squadId: null, title, plannerAccess: false },
+        data: {
+          email,
+          role: "reviewer",
+          squadId: null,
+          jiraAccountId: account,
+          title,
+          plannerAccess: false,
+        },
       });
     }
   } else {
     await prisma.user.create({
-      data: { email, role: "reviewer", squadId: null, title, plannerAccess: false },
+      data: {
+        email,
+        role: "reviewer",
+        squadId: null,
+        jiraAccountId: account,
+        title,
+        plannerAccess: false,
+      },
     });
   }
   invalidateAccessRegistryCache();

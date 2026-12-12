@@ -25,7 +25,16 @@ vi.mock("@/lib/db/prisma", () => ({
       personBorrow: {
         deleteMany: vi.fn(),
       },
+      personHome: {
+        deleteMany: vi.fn(),
+      },
     },
+}));
+
+const linkPersonKeys = vi.fn(async (_input: Record<string, unknown>) => ({ userId: null as string | null }));
+
+vi.mock("@/lib/planner/personIdentity", () => ({
+  linkPersonKeys: (input: Record<string, unknown>) => linkPersonKeys(input),
 }));
 
 vi.mock("./configStore", () => ({
@@ -122,8 +131,13 @@ describe("createMappedResource", () => {
         squadId: "ventures",
         name: "New Person",
         type: "BE",
+        jiraAccountId: "acct-new",
       }),
+      select: { id: true },
     });
+    expect(linkPersonKeys).toHaveBeenCalledWith(
+      expect.objectContaining({ accountId: "acct-new", squadId: "ventures", resourceName: "New Person" }),
+    );
     expect(writeSquadJiraConfig).toHaveBeenCalled();
     expect(result.resource.name).toBe("New Person");
     expect(result.config.assigneeMap["New Person"]).toBe("acct-new");

@@ -70,6 +70,7 @@ vi.mock("@/lib/db/prisma", () => ({
   },
 }));
 
+import { isMissingJiraEmailSync, MISSING_JIRA_EMAIL } from "./missingJiraEmail";
 import { syncPersonAccountByName } from "./syncPersonAccount";
 
 const config = { assigneeMap: { "Noha Helmy": "acct-1" } };
@@ -270,5 +271,28 @@ describe("syncPersonAccountByName", () => {
       jiraSynced: false,
       error: expect.stringContaining("email"),
     });
+  });
+});
+
+describe("isMissingJiraEmailSync", () => {
+  it("is true for soft miss with the missing-email message", () => {
+    expect(
+      isMissingJiraEmailSync({ jiraSynced: false, error: MISSING_JIRA_EMAIL }),
+    ).toBe(true);
+    expect(
+      isMissingJiraEmailSync({
+        jiraSynced: false,
+        error: "Jira did not return an email for Abdelrahman Abbas.",
+      }),
+    ).toBe(true);
+  });
+
+  it("is false for successful sync or unrelated failures", () => {
+    expect(isMissingJiraEmailSync({ jiraSynced: true, error: null })).toBe(false);
+    expect(isMissingJiraEmailSync({ jiraSynced: false, error: "No Jira user matched." })).toBe(
+      false,
+    );
+    expect(isMissingJiraEmailSync({ jiraSynced: false, error: null })).toBe(false);
+    expect(isMissingJiraEmailSync({ error: MISSING_JIRA_EMAIL })).toBe(false);
   });
 });

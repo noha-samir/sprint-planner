@@ -29,6 +29,7 @@ const defaultConfig = () => ({
   extraHolidays: [] as string[],
   hoursPerDay: 8,
   sprintWorkingDays: 10,
+  sprintEndDate: null as string | null,
   theme: "ocean" as const,
   releaseStrategy: "earliestStoriesFirst" as const,
   workdayStartHour: 11 as number | null,
@@ -141,6 +142,7 @@ export async function readSquadPlannerState(squadId: string): Promise<Record<str
         extraHolidays: holidays.map((row) => row.date),
         hoursPerDay: config.hoursPerDay,
         sprintWorkingDays: config.sprintWorkingDays,
+        sprintEndDate: config.sprintEndDate ?? null,
         theme: config.theme,
         releaseStrategy: config.releaseStrategy,
         workdayStartHour: config.workdayStartHour ?? undefined,
@@ -278,6 +280,7 @@ export async function readSquadPlannerState(squadId: string): Promise<Record<str
       ownershipMode: resource.ownershipMode ?? undefined,
       ourSquadHours: resource.ourSquadHours ?? undefined,
       nickname: resource.nickname ?? undefined,
+      jiraAccountId: resource.jiraAccountId ?? undefined,
     })),
     config: configPayload,
     plannerMeta,
@@ -286,11 +289,48 @@ export async function readSquadPlannerState(squadId: string): Promise<Record<str
   };
 }
 
+/**
+ * Saved capacity rows to keep although the incoming board does not list them: the person still has a home or
+ * borrow on this squad, and no incoming row has their account id or name.
+ * @param previous - Rows saved before this write.
+ * @param incoming - Rows this write is about to save.
+ * @param memberAccounts - Jira account ids with a home or borrow on the squad.
+ * @returns The previous rows to re-insert.
+ */
+export const pickKeptMemberResources = <T extends { name: string; jiraAccountId: string | null }>(
+  previous: T[],
+  incoming: Array<{ name: string; jiraAccountId: string | null }>,
+  memberAccounts: Set<string>,
+): T[] => {
+  const incomingAccounts = new Set(
+    incoming.map((row) => row.jiraAccountId).filter((id): id is string => Boolean(id)),
+  );
+  const incomingNames = new Set(incoming.map((row) => row.name.trim().toLowerCase()));
+  return previous.filter(
+    (row) =>
+      Boolean(row.jiraAccountId) &&
+      memberAccounts.has(row.jiraAccountId as string) &&
+      !incomingAccounts.has(row.jiraAccountId as string) &&
+      !incomingNames.has(row.name.trim().toLowerCase()),
+  );
+};
+
+/** A capacity row the save kept because its person still belongs to the squad, though the client did not send it. */
+export type KeptPlannerResource = {
+  name: string;
+  type: ResourceType;
+  capacityHours?: number;
+  ownershipMode?: OwnershipMode;
+  ourSquadHours?: number;
+  nickname?: string;
+  jiraAccountId: string;
+};
+
 export async function writeSquadPlannerState(
   squadId: string,
   payload: Record<string, unknown>,
   options?: WriteSquadPlannerOptions,
-): Promise<{ updatedAt: string }> {
+): Promise<{ updatedAt: string; keptResources: KeptPlannerResource[] }> {
   const safe = sanitizeSquadKey(squadId);
   if (!safe) throw new Error("Invalid squad id");
 
@@ -320,6 +360,10 @@ export async function writeSquadPlannerState(
   const sprintWorkingDays = Number.isFinite(Number(configRaw.sprintWorkingDays))
     ? Number(configRaw.sprintWorkingDays)
     : defaults.sprintWorkingDays;
+  const sprintEndDate =
+    typeof configRaw.sprintEndDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(configRaw.sprintEndDate.trim())
+      ? configRaw.sprintEndDate.trim()
+      : null;
   const theme = toTheme(configRaw.theme ?? defaults.theme);
   const releaseStrategy = toReleaseStrategy(configRaw.releaseStrategy ?? defaults.releaseStrategy);
   const workdayStartHour = Number.isFinite(Number(configRaw.workdayStartHour))
@@ -338,6 +382,7 @@ export async function writeSquadPlannerState(
   const baseMs = baseUpdatedAt && Number.isFinite(Date.parse(baseUpdatedAt)) ? Date.parse(baseUpdatedAt) : null;
 
   let writtenUpdatedAt = new Date().toISOString();
+  let keptResources: KeptPlannerResource[] = [];
 
   await prisma.$transaction(
     async (tx) => {
@@ -364,6 +409,7 @@ export async function writeSquadPlannerState(
         planningSunday,
         hoursPerDay,
         sprintWorkingDays,
+        sprintEndDate,
         theme,
         releaseStrategy,
         workdayStartHour,
@@ -375,6 +421,7 @@ export async function writeSquadPlannerState(
         planningSunday,
         hoursPerDay,
         sprintWorkingDays,
+        sprintEndDate,
         theme,
         releaseStrategy,
         workdayStartHour,
@@ -475,6 +522,41 @@ export async function writeSquadPlannerState(
     });
     const previousJiraSprintByTaskId = new Map(previousJiraSprintRows.map((row) => [row.id, row]));
 
+    // Preserve person keys across replace-all so capacity stays linked to User.
+    const previousResources = await tx.resource.findMany({
+      where: { squadId: safe },
+      select: {
+        name: true,
+        type: true,
+        capacityHours: true,
+        ownershipMode: true,
+        ourSquadHours: true,
+        nickname: true,
+        jiraAccountId: true,
+        userId: true,
+      },
+    });
+    const previousAccountByName = new Map(
+      previousResources
+        .filter((row) => row.jiraAccountId)
+        .map((row) => [row.name.trim().toLowerCase(), row.jiraAccountId as string] as const),
+    );
+    const previousUserByAccount = new Map(
+      previousResources
+        .filter((row) => row.jiraAccountId && row.userId)
+        .map((row) => [row.jiraAccountId as string, row.userId as string] as const),
+    );
+    const mapRows = await tx.jiraAssigneeMap.findMany({
+      where: { squadId: safe },
+      select: { resourceName: true, jiraAccountId: true },
+    });
+    for (const row of mapRows) {
+      const key = row.resourceName.trim().toLowerCase();
+      if (!previousAccountByName.has(key) && row.jiraAccountId) {
+        previousAccountByName.set(key, row.jiraAccountId);
+      }
+    }
+
     await tx.task.deleteMany({ where: { squadId: safe } });
     await tx.resource.deleteMany({ where: { squadId: safe } });
 
@@ -494,8 +576,15 @@ export async function writeSquadPlannerState(
           resource.ownershipMode === "fullyMine" || resource.ownershipMode === "shared"
             ? resource.ownershipMode
             : null;
+        const name = typeof resource.name === "string" ? resource.name : "Unnamed";
+        const fromPayload =
+          typeof resource.jiraAccountId === "string" && resource.jiraAccountId.trim()
+            ? resource.jiraAccountId.trim()
+            : null;
+        const jiraAccountId =
+          fromPayload ?? previousAccountByName.get(name.trim().toLowerCase()) ?? null;
         return {
-          name: typeof resource.name === "string" ? resource.name : "Unnamed",
+          name,
           type,
           capacityHours:
             resource.capacityHours === undefined || resource.capacityHours === null
@@ -507,6 +596,8 @@ export async function writeSquadPlannerState(
               ? undefined
               : Number(resource.ourSquadHours),
           nickname: typeof resource.nickname === "string" ? resource.nickname : undefined,
+          jiraAccountId,
+          userId: jiraAccountId ? previousUserByAccount.get(jiraAccountId) ?? null : null,
         };
       })
       .map((resource) => ({
@@ -517,10 +608,65 @@ export async function writeSquadPlannerState(
         ownershipMode: resource.ownershipMode ?? null,
         ourSquadHours: resource.ourSquadHours ?? null,
         nickname: resource.nickname ?? null,
+        jiraAccountId: resource.jiraAccountId,
+        userId: resource.userId,
       }));
+
+    // A person whose home or borrow is this squad keeps their capacity row even when this save does not list it:
+    // Access / People & Jira / Borrow add rows on the server, and a board opened before that must not erase them.
+    // Removing someone from a squad goes through releaseMembership, which drops the home/borrow first.
+    const memberAccounts = new Set([
+      ...(
+        await tx.personHome.findMany({ where: { squadId: safe }, select: { jiraAccountId: true } })
+      ).map((row) => row.jiraAccountId),
+      ...(
+        await tx.personBorrow.findMany({ where: { borrowingSquadId: safe }, select: { homeAccountId: true } })
+      ).map((row) => row.homeAccountId),
+    ]);
+    const keptRows = pickKeptMemberResources(previousResources, resourceRows, memberAccounts);
+    for (const row of keptRows) {
+      resourceRows.push({
+        squadId: safe,
+        name: row.name,
+        type: row.type,
+        capacityHours: row.capacityHours,
+        ownershipMode: row.ownershipMode,
+        ourSquadHours: row.ourSquadHours,
+        nickname: row.nickname,
+        jiraAccountId: row.jiraAccountId,
+        userId: row.userId,
+      });
+    }
+    keptResources = keptRows.map((row) => ({
+      name: row.name,
+      type: row.type,
+      ...(row.capacityHours != null ? { capacityHours: row.capacityHours } : {}),
+      ...(row.ownershipMode != null ? { ownershipMode: row.ownershipMode } : {}),
+      ...(row.ourSquadHours != null ? { ourSquadHours: row.ourSquadHours } : {}),
+      ...(row.nickname ? { nickname: row.nickname } : {}),
+      jiraAccountId: row.jiraAccountId as string,
+    }));
 
     if (resourceRows.length > 0) {
       await tx.resource.createMany({ data: resourceRows });
+    }
+
+    // Relink userId for any account that already has an Access User.
+    const accountIds = [
+      ...new Set(resourceRows.map((row) => row.jiraAccountId).filter((id): id is string => Boolean(id))),
+    ];
+    if (accountIds.length > 0) {
+      const users = await tx.user.findMany({
+        where: { jiraAccountId: { in: accountIds } },
+        select: { id: true, jiraAccountId: true },
+      });
+      for (const user of users) {
+        if (!user.jiraAccountId) continue;
+        await tx.resource.updateMany({
+          where: { squadId: safe, jiraAccountId: user.jiraAccountId },
+          data: { userId: user.id },
+        });
+      }
     }
 
     const resourceIdByName = new Map(
@@ -776,7 +922,7 @@ export async function writeSquadPlannerState(
     { maxWait: 20_000, timeout: 120_000 },
   );
 
-  return { updatedAt: writtenUpdatedAt };
+  return { updatedAt: writtenUpdatedAt, keptResources };
 }
 
 export async function deleteSquadPlannerState(squadId: string): Promise<void> {

@@ -3,6 +3,10 @@ import ExcelJS from "exceljs";
 import { assembleDeliveryReport, type DeliveryIssueInput } from "./deliveryReport";
 import { buildDeliveryWorkbook } from "./deliveryReportExcel";
 
+/** Node's Buffer<ArrayBufferLike> vs ExcelJS's Buffer typing only; the bytes are the same. */
+const loadable = (buffer: Awaited<ReturnType<typeof buildDeliveryWorkbook>>) =>
+  buffer as unknown as Parameters<ExcelJS.Xlsx["load"]>[0];
+
 const story = (key: string, seconds: number): DeliveryIssueInput => ({
   key,
   summary: key,
@@ -43,7 +47,7 @@ describe("delivery workbook", () => {
       named.parentEpicKey = "VEN-100";
       named.parentEpicName = "Checkout";
     }
-    await workbook.xlsx.load(await buildDeliveryWorkbook({ ...report, siteUrl: "https://example.atlassian.net" }));
+    await workbook.xlsx.load(loadable(await buildDeliveryWorkbook({ ...report, siteUrl: "https://example.atlassian.net" })));
     const sheet = workbook.getWorksheet("Delivery");
     expect(sheet?.getRow(1).getCell(1).value).toBe("2026-05-01 to 2026-05-31");
     expect(sheet?.getRow(1).getCell(1).font?.bold).toBe(true);
@@ -114,7 +118,7 @@ describe("delivery workbook", () => {
     if (older) older.productionReleaseDate = "2026-05-02T00:00:00.000Z";
     if (newer) newer.productionReleaseDate = "2026-05-20T00:00:00.000Z";
     const workbook = new ExcelJS.Workbook();
-    await workbook.xlsx.load(await buildDeliveryWorkbook(report));
+    await workbook.xlsx.load(loadable(await buildDeliveryWorkbook(report)));
     const sheet = workbook.getWorksheet("Delivery");
     expect(sheet?.getRow(19).getCell(13).value).toBeNull();
     expect(sheet?.getRow(20).getCell(1).value).toBe("VEN-2");

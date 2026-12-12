@@ -143,10 +143,22 @@ export const addWorkingDays = (start: Date, days: number, config: Config): Date 
 };
 
 export const getSprintSlotCalendarDays = (config: Config): Date[] => {
-  const targetSlots = Math.max(1, config.sprintWorkingDays || 10);
   const slots: Date[] = [];
   let cursor = parseISO(config.sprintStartDate);
   let guard = 0;
+  const endKey = typeof config.sprintEndDate === "string" ? config.sprintEndDate.trim() : "";
+  if (/^\d{4}-\d{2}-\d{2}$/.test(endKey)) {
+    const end = parseISO(endKey);
+    while (cursor.getTime() <= end.getTime() && guard < 400) {
+      if (isSprintCalendarSlotDay(cursor, config)) {
+        slots.push(new Date(cursor));
+      }
+      cursor = addDays(cursor, 1);
+      guard += 1;
+    }
+    return slots.length > 0 ? slots : [parseISO(config.sprintStartDate)];
+  }
+  const targetSlots = Math.max(1, config.sprintWorkingDays || 10);
   while (slots.length < targetSlots && guard < 400) {
     if (isSprintCalendarSlotDay(cursor, config)) {
       slots.push(new Date(cursor));

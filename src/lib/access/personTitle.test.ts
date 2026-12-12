@@ -1,19 +1,24 @@
 import { describe, expect, it } from "vitest";
-import { personTitleOrNull } from "./personTitle";
+import { PERSON_TITLES, personTitleShortTag } from "./personTitle";
 
-describe("personTitleOrNull", () => {
-  it("keeps the full title and the older short code", () => {
-    expect(personTitleOrNull("Backend")).toBe("Backend");
-    expect(personTitleOrNull("be")).toBe("Backend");
-    expect(personTitleOrNull("QC")).toBe("Quality Control");
-    expect(personTitleOrNull("EM")).toBe("Engineering Manager");
-    expect(personTitleOrNull("Senior EM")).toBe("Senior Engineering Manager");
-    expect(personTitleOrNull("senior_em")).toBe("Senior Engineering Manager");
+describe("personTitleShortTag", () => {
+  it("maps titles to BE FE MOBILE QC PRODUCT tags", () => {
+    expect(personTitleShortTag("Backend")).toBe("BE");
+    expect(personTitleShortTag("Frontend")).toBe("FE");
+    expect(personTitleShortTag("Mobile")).toBe("MOBILE");
+    expect(personTitleShortTag("Quality Control")).toBe("QC");
+    expect(personTitleShortTag("Product Manager")).toBe("PRODUCT");
+    expect(personTitleShortTag("Engineering Manager")).toBe("EM");
+    expect(personTitleShortTag("Senior Engineering Manager")).toBe("SEM");
   });
 
-  it("drops a title that is not on the list", () => {
-    expect(personTitleOrNull("")).toBeNull();
-    expect(personTitleOrNull("Designer")).toBeNull();
-    expect(personTitleOrNull(null)).toBeNull();
+  it("lists titles in BE → FE → Mobile → QC → Product order first", () => {
+    expect([...PERSON_TITLES].slice(0, 5)).toEqual([
+      "Backend",
+      "Frontend",
+      "Mobile",
+      "Quality Control",
+      "Product Manager",
+    ]);
   });
 });

@@ -10,6 +10,7 @@ import {
 import type { SquadJiraConfig } from "./types";
 import { requireJiraApiCredentials } from "@/lib/authz/sessionJiraCredentials";
 import { fetchJiraUserByAccountId } from "./userSearch";
+import { linkPersonKeys } from "@/lib/planner/personIdentity";
 import { recordMembershipOnAdd } from "@/lib/planner/personRoster";
 import { syncPersonFromAccount } from "./syncPersonAccount";
 
@@ -22,6 +23,7 @@ export type MappedResourceResult = {
     ownershipMode: "shared" | "fullyMine";
     ourSquadHours: number;
     capacityHours: number;
+    jiraAccountId: string;
   };
   config: SquadJiraConfig;
   renames: Array<{ from: string; to: string }>;
@@ -69,8 +71,12 @@ export const createMappedResource = async (
 
   const existing = await prisma.resource.findMany({
     where: { squadId: safe },
-    select: { id: true, name: true },
+    select: { id: true, name: true, jiraAccountId: true },
   });
+  const accountTaken = existing.find((row) => row.jiraAccountId === accountId);
+  if (accountTaken) {
+    throw Object.assign(new Error(`Person already on this squad as "${accountTaken.name}"`), { status: 409 });
+  }
   const nameTaken = existing.find((row) => normalizeName(row.name) === normalizeName(displayName));
   if (nameTaken) {
     throw Object.assign(new Error(`Resource "${nameTaken.name}" already exists`), { status: 409 });
@@ -95,7 +101,7 @@ export const createMappedResource = async (
   const type = (membership.typeFromHome as ResourceType | null) ?? params.type;
   const joinedHours = intent === "borrow" ? 0 : capacityHours;
 
-  await prisma.resource.create({
+  const created = await prisma.resource.create({
     data: {
       squadId: safe,
       name: displayName,
@@ -104,7 +110,17 @@ export const createMappedResource = async (
       ourSquadHours: joinedHours,
       capacityHours: joinedHours,
       nickname: null,
+      jiraAccountId: accountId,
     },
+    select: { id: true },
+  });
+
+  await linkPersonKeys({
+    accountId,
+    email: accessEmail,
+    resourceIds: [created.id],
+    squadId: safe,
+    resourceName: displayName,
   });
 
   const assigneeMap = { ...current.assigneeMap, [displayName]: accountId };
@@ -117,20 +133,29 @@ export const createMappedResource = async (
   const identityResult = await applyResourceJiraIdentities(safe, [
     { currentName: displayName, accountId, displayName },
   ]);
+  const renamedTo =
+    identityResult.renames.find((row) => row.from === displayName)?.to ?? displayName;
+  await linkPersonKeys({
+    accountId,
+    email: accessEmail,
+    squadId: safe,
+    resourceName: renamedTo,
+  });
   const config = await pruneAssigneeMapToRoster(safe);
   try {
-    await syncPersonFromAccount(safe, displayName, accountId, accessEmail);
+    await syncPersonFromAccount(safe, renamedTo, accountId, accessEmail);
   } catch {
     // The person stays on the roster. The lookup stores Needs sync when it can.
   }
 
   return {
     resource: {
-      name: displayName,
+      name: renamedTo,
       type,
       ownershipMode: intent === "borrow" ? "shared" : "fullyMine",
       ourSquadHours: joinedHours,
       capacityHours: joinedHours,
+      jiraAccountId: accountId,
     },
     config,
     renames: identityResult.renames,

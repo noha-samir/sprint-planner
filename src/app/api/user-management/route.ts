@@ -24,6 +24,7 @@ import {
 import { jiraRosterByEmail } from "@/lib/access/syncAccessJiraName";
 import { personIsTracked } from "@/lib/planner/personPlacement";
 import { assertPlannerAccessMatchesJira, PlannerAccessCheckError } from "@/lib/access/verifyPlannerAccess";
+import { ensureMissingAccessProfilesOnce } from "@/lib/access/ensureMissingAccessProfiles";
 
 const plannerAccessSchema = z.object({
   email: z.string().trim().toLowerCase().email().max(320),
@@ -46,6 +47,8 @@ export async function GET() {
     return forbidden();
   }
   try {
+    // Backfill Access profiles for roster people (e.g. Marina) and squad EM/PM (e.g. Khalaf).
+    await ensureMissingAccessProfilesOnce();
     const registry = await readAccessRegistry();
     const allowedSquadIds = allowedSquadIdsForUserManagement(access);
     const scoped = scopeAccessRegistry(registry, allowedSquadIds);
@@ -58,10 +61,12 @@ export async function GET() {
         return {
           ...user,
           jiraLinked: Boolean(link),
-          jiraName: link?.name ?? null,
+          jiraName: user.jiraDisplayName ?? link?.name ?? null,
+          homeSquadId: link?.homeSquadId ?? user.squadId ?? null,
           jiraSynced: Boolean(user.jiraSyncedAt),
           jiraSyncError: user.jiraSyncError ?? null,
           tracked: personIsTracked(user.title, user.squadId),
+          removed: Boolean(user.deletedAt),
         };
       }),
     });

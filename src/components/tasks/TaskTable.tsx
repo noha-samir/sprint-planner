@@ -109,6 +109,8 @@ import {
   type TaskReplanStep,
 } from "@/lib/scheduler/types";
 import { ResourceInsightModal } from "@/components/resources/ResourceInsightModal";
+import { useSquadPeople } from "@/components/resources/useSquadPeople";
+import { filterAssignableResources } from "@/lib/planner/assignableResources";
 import { NumberStepper } from "@/components/common/NumberStepper";
 import { OrderInput } from "@/components/common/OrderInput";
 import { BulkAddTasksModal } from "@/components/tasks/BulkAddTasksModal";
@@ -555,6 +557,11 @@ export function TaskTable() {
   const canManageSprintLifecycle = Boolean(caps?.canManageSprintLifecycle);
   const tasks = usePlannerStore((state) => state.tasks);
   const resources = usePlannerStore((state) => state.resources);
+  const rosterPeople = useSquadPeople();
+  const assignableResources = useMemo(
+    () => filterAssignableResources(resources, rosterPeople?.people ?? []),
+    [resources, rosterPeople],
+  );
   const result = usePlannerStore((state) => state.result);
   const config = usePlannerStore((state) => state.config);
   const plannerMeta = usePlannerStore((state) => state.plannerMeta);
@@ -791,19 +798,19 @@ export function TaskTable() {
     };
   }, [activeSquadId, issueKeyFingerprint]);
 
-  const feOptions = resources.filter(
+  const feOptions = assignableResources.filter(
     (item) => item.type === "FE" && !isBlockedEngineeringAssignee(item.name, resources),
   );
-  const beOptions = resources.filter(
+  const beOptions = assignableResources.filter(
     (item) => item.type === "BE" && !isBlockedEngineeringAssignee(item.name, resources),
   );
-  const mobileOptions = resources.filter(
+  const mobileOptions = assignableResources.filter(
     (item) => item.type === "MO" && !isBlockedEngineeringAssignee(item.name, resources),
   );
-  const qcOptions = resources.filter(
+  const qcOptions = assignableResources.filter(
     (item) => item.type === "QC" && !isBlockedEngineeringAssignee(item.name, resources),
   );
-  const pmOptions = resources.filter((item) => item.type === "PM");
+  const pmOptions = assignableResources.filter((item) => item.type === "PM");
   const borrowedAssigneeNames = useMemo(
     () => new Set((config.borrowedPeople ?? []).map((name) => name.trim().toLowerCase())),
     [config.borrowedPeople],
@@ -5838,7 +5845,7 @@ export function TaskTable() {
       ) : null}
       {isBulkAddOpen ? (
         <BulkAddTasksModal
-          resources={resources}
+          resources={assignableResources}
           onCancel={() => setIsBulkAddOpen(false)}
           onConfirm={(rows) => {
             const newIds = addTasks(rows);

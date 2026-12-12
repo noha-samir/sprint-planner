@@ -53,11 +53,47 @@ export function ConfigForm() {
             className="field-input"
             value={config.sprintStartDate}
             onChange={(event) =>
-              updateConfig({ sprintStartDate: event.target.value, planningSunday: event.target.value })
+              updateConfig({
+                sprintStartDate: event.target.value,
+                planningSunday: event.target.value,
+                ...(config.sprintEndDate && config.sprintEndDate < event.target.value ? { sprintEndDate: null } : {}),
+              })
             }
           />
           <p className="text-[13px] text-slate-500">
             That day and every 14 days after are non-working. Sundays in between still count as sprint days.
+          </p>
+        </label>
+        <label className="block space-y-1">
+          <span className="text-sm font-medium text-slate-800">Sprint end date</span>
+          <div className="flex items-center gap-2">
+            <input
+              type="date"
+              disabled={!isEditor}
+              className="field-input min-w-0 flex-1"
+              min={config.sprintStartDate}
+              value={config.sprintEndDate ?? ""}
+              onChange={(event) => {
+                const next = event.target.value;
+                if (next && next < config.sprintStartDate) return;
+                updateConfig({ sprintEndDate: next || null });
+              }}
+            />
+            {config.sprintEndDate ? (
+              <button
+                type="button"
+                className="btn-secondary shrink-0 px-2.5 py-1.5 text-xs"
+                disabled={!isEditor}
+                onClick={() => updateConfig({ sprintEndDate: null })}
+              >
+                Normal length
+              </button>
+            ) : null}
+          </div>
+          <p className="text-[13px] text-slate-500">
+            {config.sprintEndDate
+              ? "Custom end date. Clear it to go back to the normal two-week length."
+              : "Leave empty for the normal two-week sprint."}
           </p>
         </label>
         <PublicHolidays canEdit={isEditor} />

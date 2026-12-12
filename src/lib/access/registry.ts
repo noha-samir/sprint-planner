@@ -1,7 +1,10 @@
-import { PrismaClient, type UserRole as PrismaUserRole } from "@prisma/client";
+import { PrismaClient, type Prisma, type UserRole as PrismaUserRole } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
 import { appEnv, authEnv } from "@/lib/config/env";
+import { realignAccessUsersFromPersonHomes } from "@/lib/planner/setPersonHomeSquad";
 import type { UserRole } from "./control";
+import { ensureRosterAccessProfiles } from "./ensureRosterAccessProfiles";
+import { ensureSquadLeadAccessProfiles } from "./ensureSquadLeadAccessProfile";
 import { personTitleOrNull, type PersonTitle } from "./personTitle";
 
 export interface Squad {
@@ -18,8 +21,14 @@ export interface UserAccount {
   role: UserRole;
   squadId: string | null;
   title?: PersonTitle | null;
+  /** Verified Jira display name from Access Control. */
+  jiraDisplayName?: string | null;
   /** False blocks sign-in. Missing means the account can sign in. */
   plannerAccess?: boolean;
+  /** Soft-deleted users stay listed for cleanup but leave dropdowns. */
+  deletedAt?: string | null;
+  /** Borrow-only Access person with no home squad. */
+  noHome?: boolean;
   /** ISO time of the last successful Jira name-and-email save. Null means Needs sync. */
   jiraSyncedAt?: string | null;
   /** Last failed Jira name-and-email lookup. Cleared on success. Clients cannot set this. */
@@ -115,7 +124,13 @@ const normalizeRegistry = (value: AccessRegistry): AccessRegistry => {
         role,
         squadId: item.squadId?.trim() ? normalizeSquadId(item.squadId) : null,
         title: personTitleOrNull(item.title),
+        jiraDisplayName:
+          typeof item.jiraDisplayName === "string" && item.jiraDisplayName.trim()
+            ? item.jiraDisplayName.trim()
+            : null,
         plannerAccess: item.plannerAccess !== false,
+        deletedAt: normalizeSyncedAt(item.deletedAt),
+        noHome: Boolean(item.noHome),
         jiraSyncedAt: normalizeSyncedAt(item.jiraSyncedAt),
         jiraSyncError: normalizeSyncError(item.jiraSyncError),
       };
@@ -134,7 +149,10 @@ const normalizeRegistry = (value: AccessRegistry): AccessRegistry => {
         role: "super_admin",
         squadId: null,
         title: null,
+        jiraDisplayName: null,
         plannerAccess: true,
+        deletedAt: null,
+        noHome: false,
         jiraSyncedAt: null,
         jiraSyncError: null,
       });
@@ -174,7 +192,10 @@ async function loadRegistryFromDb(): Promise<AccessRegistry | null> {
       role: u.role as UserRole,
       squadId: u.squadId,
       title: personTitleOrNull(u.title),
+      jiraDisplayName: u.jiraDisplayName?.trim() || null,
       plannerAccess: u.plannerAccess !== false,
+      deletedAt: normalizeSyncedAt(u.deletedAt),
+      noHome: Boolean(u.noHome),
       jiraSyncedAt: normalizeSyncedAt(u.jiraSyncedAt),
       jiraSyncError: normalizeSyncError(u.jiraSyncError),
     })),
@@ -261,6 +282,12 @@ export const writeAccessRegistry = async (
 
   try {
     await writeRegistryRows(normalized, allowSquadDeletion);
+    // Squad EM / PM emails and roster PersonHome people get Access profiles when missing.
+    await ensureSquadLeadAccessProfiles(normalized.squads);
+    await ensureRosterAccessProfiles();
+    // PersonHome owns home; rewrite User.squadId / noHome so registry cannot invent a divergent sit squad.
+    // Preserve sit squad for squad leads who still have no PersonHome.
+    await realignAccessUsersFromPersonHomes();
   } finally {
     invalidateAccessRegistryCache();
   }
@@ -310,13 +337,64 @@ const writeRegistryRows = async (
       });
     }
 
+    // Users are updated in place, never deleted and recreated: the row id is what Resource.userId
+    // points at (ON DELETE SET NULL), and jiraAccountId / Jira sync state are not part of the registry payload.
     const priorUsers = await tx.user.findMany({
-      select: { email: true, jiraSyncedAt: true, jiraSyncError: true },
+      select: {
+        email: true,
+        role: true,
+        squadId: true,
+        title: true,
+        jiraDisplayName: true,
+        plannerAccess: true,
+        deletedAt: true,
+        noHome: true,
+      },
     });
-    const syncByEmail = new Map(
+    const priorByEmail = new Map(
       priorUsers.map((row) => [row.email.trim().toLowerCase(), row]),
     );
-    await tx.user.deleteMany({});
+
+    const newUsers: Prisma.UserCreateManyInput[] = [];
+    for (const user of normalized.users) {
+      const prior = priorByEmail.get(user.email);
+      const fields = {
+        role: toPrismaRole(user.role),
+        squadId: user.squadId,
+        title: user.title ?? null,
+        jiraDisplayName: user.jiraDisplayName ?? prior?.jiraDisplayName ?? null,
+        plannerAccess: user.deletedAt ? false : user.plannerAccess !== false,
+        deletedAt: user.deletedAt ? new Date(user.deletedAt) : prior?.deletedAt ?? null,
+        noHome: Boolean(user.noHome),
+      };
+      if (!prior) {
+        newUsers.push({ email: user.email, ...fields });
+        continue;
+      }
+      const unchanged =
+        prior.role === fields.role &&
+        prior.squadId === fields.squadId &&
+        prior.title === fields.title &&
+        prior.jiraDisplayName === fields.jiraDisplayName &&
+        prior.plannerAccess === fields.plannerAccess &&
+        (prior.deletedAt?.getTime() ?? null) === (fields.deletedAt?.getTime() ?? null) &&
+        prior.noHome === fields.noHome;
+      if (!unchanged) {
+        await tx.user.update({ where: { email: prior.email }, data: fields });
+      }
+    }
+    if (newUsers.length > 0) {
+      await tx.user.createMany({ data: newUsers });
+    }
+
+    const keepEmails = new Set(normalized.users.map((user) => user.email));
+    const removedEmails = priorUsers
+      .map((row) => row.email)
+      .filter((email) => !keepEmails.has(email.trim().toLowerCase()));
+    if (removedEmails.length > 0) {
+      await tx.user.deleteMany({ where: { email: { in: removedEmails } } });
+    }
+
     await tx.squadAccount.deleteMany({});
 
     if (allowSquadDeletion) {
@@ -326,20 +404,6 @@ const writeRegistryRows = async (
           where: { id: { notIn: keepSquadIds } },
         });
       }
-    }
-
-    if (normalized.users.length > 0) {
-      await tx.user.createMany({
-        data: normalized.users.map((user) => ({
-          email: user.email,
-          role: toPrismaRole(user.role),
-          squadId: user.squadId,
-          title: user.title ?? null,
-          plannerAccess: user.plannerAccess !== false,
-          jiraSyncedAt: syncByEmail.get(user.email)?.jiraSyncedAt ?? null,
-          jiraSyncError: syncByEmail.get(user.email)?.jiraSyncError ?? null,
-        })),
-      });
     }
 
     if (normalized.squadAccounts.length > 0) {
@@ -385,6 +449,35 @@ export const setUserPlannerAccess = async (email: string, plannerAccess: boolean
   await prisma.user.update({
     where: { email: normalized },
     data: { plannerAccess },
+  });
+  invalidateAccessRegistryCache();
+};
+
+/**
+ * Soft-delete an Access user: mark Removed, turn off sign-in, keep the row for cleanup.
+ * @param email - Access email.
+ */
+export const softDeleteAccessUser = async (email: string): Promise<void> => {
+  const normalized = normalizeEmail(email);
+  if (!normalized) return;
+  await prisma.user.update({
+    where: { email: normalized },
+    data: { deletedAt: new Date(), plannerAccess: false },
+  });
+  invalidateAccessRegistryCache();
+};
+
+/**
+ * Permanently delete an Access user and their follow-up squad rows.
+ * Leaves Jira account / PersonHome so roster history can be cleaned separately.
+ * @param email - Access email.
+ */
+export const hardDeleteAccessUser = async (email: string): Promise<void> => {
+  const normalized = normalizeEmail(email);
+  if (!normalized) return;
+  await prisma.$transaction(async (tx) => {
+    await tx.squadAccount.deleteMany({ where: { email: normalized } });
+    await tx.user.delete({ where: { email: normalized } });
   });
   invalidateAccessRegistryCache();
 };

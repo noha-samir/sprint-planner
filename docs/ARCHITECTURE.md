@@ -96,14 +96,19 @@ Logging: [src/lib/logging/logger.ts](../src/lib/logging/logger.ts).
 
 Important models (see [prisma/schema.prisma](../prisma/schema.prisma)):
 
-- Access: `Squad`, `User`, `SquadAccount`, `AppConfig`
-- Planner: `Task` (+ assignees/tags/jira subtasks), `Resource`, `SprintConfig`, `PlannerMeta`, holidays
+- **Person identity:** `User` is the person (`id`, `email`, `jiraAccountId`, `squadId` home, `title`, role). Access / My People / Resources are views of that same person.
+- **Capacity membership:** `Resource` is per-squad hours for a person (linked by `jiraAccountId` / `userId`). Display `name` is not identity.
+- **Home / borrow / leave:** `PersonHome`, `PersonBorrow`, `PersonVacation` keyed by `jiraAccountId` (same person key).
+- Access extras: `Squad`, `SquadAccount`, `AppConfig`
+- Planner: `Task` (+ assignees/tags/jira subtasks), `SprintConfig`, `PlannerMeta`, holidays
 - Jira: `SquadJiraConfig`, assignee map rows, `JiraAccount`
 - `SprintHistory` snapshots
 
 Enums include `UserRole` (`super_admin` | `em` | `editor` | `reviewer`) and `ResourceType` (incl. `PM`, `OtherSquad`).
 
 Migrations live under `prisma/migrations/`. Apply with `npm run prisma:deploy`.
+
+Person-link audit: `npx dotenv -e .env.local -e .env -- npx tsx scripts/link-person-identity.ts` (add `--apply` after reviewing the report).
 
 ## Testing
 

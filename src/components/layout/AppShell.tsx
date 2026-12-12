@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { signOutAndClearJiraToken } from "@/lib/authz/signOutClient";
 import { useSession } from "next-auth/react";
 import { sessionCapabilities } from "@/lib/access/control";
@@ -334,6 +334,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                           className={`sidebar-nav-link sidebar-squad-drop ${
                             active && squadSection === section.id ? "sidebar-link-active" : "sidebar-link"
                           }`}
+                          style={{ "--squad-accent": section.accent } as CSSProperties}
                           tabIndex={squadDropsOpen ? 0 : -1}
                           onClick={() => openSection(section.id)}
                         >

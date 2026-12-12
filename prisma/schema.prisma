@@ -111,21 +111,32 @@ model User {
   id        String   @id @default(cuid())
   email     String   @unique
   role      UserRole
+  /// Home squad (null when borrow-only / no home).
   squadId   String?
+  /// Stable person key shared with capacity rows, home/borrow, and Jira maps.
+  jiraAccountId String? @unique
   /// People-tab title from Access: Backend, Frontend, Mobile, Engineering Manager, Senior Engineering Manager, Product Manager, or Quality Control. Empty until someone sets it.
   title     String?
+  /// Jira display name required in Access Control (verified against Jira on add/edit).
+  jiraDisplayName String?
   /// False until Access turns sign-in on. Existing accounts are backfilled to true.
   plannerAccess Boolean @default(true)
+  /// Soft delete: hidden from dropdowns; still listed in Access/My People with a Removed tag.
+  deletedAt DateTime?
+  /// True when Access marked this person borrow-only (no home squad).
+  noHome Boolean @default(false)
   /// Set only after a Jira lookup saved both the display name and the email. Null means Needs sync.
   jiraSyncedAt DateTime?
   /// Last name-and-email lookup failure. Cleared when that lookup succeeds.
   jiraSyncError String?
   squad     Squad?   @relation(fields: [squadId], references: [id], onDelete: Restrict)
+  resources Resource[]
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@index([squadId])
   @@index([role])
+  @@index([deletedAt])
 }
 
 model SquadAccount {
@@ -163,6 +174,8 @@ model SprintConfig {
   planningSunday    String
   hoursPerDay       Int
   sprintWorkingDays Int
+  /// When set, the sprint window ends on this date instead of the normal slot count.
+  sprintEndDate     String?
   theme             Theme           @default(ocean)
   releaseStrategy   ReleaseStrategy @default(earliestStoriesFirst)
   workdayStartHour  Int?
@@ -299,6 +312,8 @@ model Task {
   @@index([squadId, releaseGroup])
 }
 
+/// Per-squad capacity membership for a person (User). Not a separate human identity —
+/// join via jiraAccountId / userId. `name` is display only.
 model Resource {
   id            String         @id @default(cuid())
   squadId       String
@@ -309,6 +324,10 @@ model Resource {
   ownershipMode OwnershipMode?
   ourSquadHours Float?
   nickname      String?
+  /// Same person key as User.jiraAccountId / PersonHome / JiraAssigneeMap.
+  jiraAccountId String?
+  userId        String?
+  user          User?          @relation(fields: [userId], references: [id], onDelete: SetNull)
   createdAt     DateTime       @default(now())
   updatedAt     DateTime       @updatedAt
 
@@ -317,6 +336,9 @@ model Resource {
 
   @@unique([squadId, name])
   @@index([squadId, type])
+  @@index([jiraAccountId])
+  @@index([userId])
+  @@index([squadId, jiraAccountId])
 }
 
 model TaskAssignee {
@@ -416,11 +438,11 @@ model JiraAssigneeMap {
   @@unique([squadId, resourceName])
 }
 
-/** One Jira account belongs to one home squad. Matched by account id because resource rows are recreated on save. */
+/** One Jira account has at most one home. squadId null means borrow-only (no home). */
 model PersonHome {
   jiraAccountId String   @id
-  squadId       String
-  squad         Squad    @relation(fields: [squadId], references: [id], onDelete: Cascade)
+  squadId       String?
+  squad         Squad?   @relation(fields: [squadId], references: [id], onDelete: SetNull)
   resourceName  String
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt

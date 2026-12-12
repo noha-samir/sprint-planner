@@ -122,7 +122,7 @@ export const SQUAD_CAPACITY_HOURS_MAX = 80;
 
 export interface Resource {
   name: string;
-  /** Short label shown on the dashboard; `name` stays the canonical identity. */
+  /** Short label shown on the dashboard; `name` is display only once jiraAccountId is set. */
   nickname?: string;
   type: ResourceType;
   /** Ownership mode for sprint allocation between this squad and other squads. */
@@ -131,6 +131,8 @@ export interface Resource {
   ourSquadHours?: number;
   /** Sprint capacity for this member (hours), 0…SQUAD_CAPACITY_HOURS_MAX. Falls back to nominal sprint hours when unset. */
   capacityHours?: number;
+  /** Stable person key (same as User.jiraAccountId). Capacity is membership of that person. */
+  jiraAccountId?: string;
 }
 
 export type ReleaseStrategy = "earliestStoriesFirst" | "latestReleaseOnly";
@@ -171,6 +173,11 @@ export interface Config {
   extraHolidays: string[];
   hoursPerDay: number;
   sprintWorkingDays: number;
+  /**
+   * When set (yyyy-MM-dd), the sprint window uses slot days from start through this date
+   * instead of the normal sprintWorkingDays count.
+   */
+  sprintEndDate?: string | null;
   theme: "ocean" | "sunset" | "forest";
   /** First productive hour of the workday (local), e.g. 11 after meetings. */
   workdayStartHour?: number;

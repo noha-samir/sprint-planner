@@ -4,6 +4,10 @@ export type SquadPersonRecord = {
   accountId: string;
   name: string;
   borrowed: boolean;
+  /** SEM follow-up on this squad: name in header only. */
+  headerOnly?: boolean;
+  /** Soft-deleted Access user still shown with a Removed tag. */
+  removed?: boolean;
   homeSquadId: string;
   homeSquadName: string;
   onSquadAccess: boolean;

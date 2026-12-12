@@ -1,3 +1,4 @@
+import type { Resource } from "@/lib/scheduler/types";
 import { usePlannerStore, type ServerPlannerSnapshot } from "@/store/usePlannerStore";
 
 /** saved: written; conflict: someone else saved since our last sync (409); failed: network/server error. */
@@ -57,11 +58,19 @@ const postPlannerState = async (sid: string): Promise<PlannerSaveResult> => {
     });
     if (response.status === 409) return "conflict";
     if (!response.ok) return "failed";
-    const body = (await response.json().catch(() => null)) as { updatedAt?: string } | null;
+    const body = (await response.json().catch(() => null)) as {
+      updatedAt?: string;
+      keptResources?: Resource[];
+    } | null;
     usePlannerStore.getState().markPlannerSyncedToServer(
       typeof body?.updatedAt === "string" ? body.updatedAt : undefined,
       lastLocalMutationAt,
     );
+    // People added on the server (Access, People & Jira, Borrow) that this board did not list yet.
+    const kept = Array.isArray(body?.keptResources) ? body.keptResources : [];
+    if (kept.length > 0 && usePlannerStore.getState().boardSquadId === sid) {
+      usePlannerStore.getState().mergeServerResources(kept);
+    }
     return "saved";
   } catch {
     return "failed";

@@ -1,23 +1,31 @@
 "use client";
 
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useState, type CSSProperties } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { ConfigForm } from "@/components/config/ConfigForm";
 import { JiraConnectionFields } from "@/components/resources/JiraConnectionFields";
+import { MyPeoplePage } from "@/components/resources/MyPeoplePage";
 import { ResourceTable } from "@/components/resources/ResourceTable";
 import UserManagementPage from "@/components/access/UserManagementPage";
 import { sessionCapabilities } from "@/lib/access/control";
-import { setActiveSquadSection, squadSectionHref, type SquadSectionId } from "@/lib/ui/squadSection";
+import { SQUAD_SECTIONS, setActiveSquadSection, squadSectionHref, type SquadSectionId } from "@/lib/ui/squadSection";
 import { usePlannerStore } from "@/store/usePlannerStore";
 
-const tabs: Array<{ id: SquadSectionId; label: string; description: string }> = [
-  { id: "people", label: "People", description: "Squad members grouped by the titles stored in Access. Borrowed people are listed under Other squads." },
-  { id: "vacation", label: "Vacations", description: "Days off for the squad that is open. Adding days off uses the same vacation dialog as People." },
-  { id: "sprint", label: "Sprint", description: "This sprint’s window and the fields that set its start, hours, and holiday dates." },
-  { id: "jira", label: "Jira fields", description: "Site, project, and field ids for the squad that is open." },
-  { id: "access", label: "Access management", description: "Who can sign in, their title, squad, and role." },
-];
+const SECTION_DESCRIPTIONS: Record<SquadSectionId, string> = {
+  people: "Squad members by title. Titles and squads are managed in Access Control. Borrowed people are listed at the bottom.",
+  vacation: "Days off for the squad that is open. Adding days off uses the same vacation dialog as My People.",
+  sprint: "This sprint’s window and the fields that set its start, end, hours, and holiday dates.",
+  jira: "Site, project, and field ids for the squad that is open.",
+  access: "Add or remove people, set titles and squads, and create squads.",
+};
+
+const tabs = SQUAD_SECTIONS.map((section) => ({
+  id: section.id,
+  label: section.label,
+  accent: section.accent,
+  description: SECTION_DESCRIPTIONS[section.id],
+}));
 
 function sectionFromQuery(requested: string | null, canManageUsers: boolean): SquadSectionId {
   const match = tabs.find((tab) => tab.id === requested);
@@ -78,13 +86,19 @@ function SquadPage() {
 
   return (
     <main className="mx-auto flex min-h-0 w-full max-w-[1600px] flex-1 flex-col gap-4 overflow-hidden">
-      <div className="shrink-0">
+      <div className="squad-accent-head shrink-0" style={{ "--squad-accent": currentTab.accent } as CSSProperties}>
         <h1 className="section-title">{currentTab.label}</h1>
-        <p className="mt-1 text-sm text-slate-500">{currentTab.description}</p>
+        <p className="mt-1 text-sm text-slate-600">{currentTab.description}</p>
       </div>
-      <section className="page-card flex min-h-0 flex-1 flex-col overflow-hidden">
-        <div className={current === "people" || current === "vacation" ? "flex min-h-0 flex-1 flex-col overflow-hidden p-4 md:p-5" : "hidden"}>
-          <ResourceTable view={current === "vacation" ? "vacation" : "people"} />
+      <section
+        className="page-card squad-accent-panel flex min-h-0 flex-1 flex-col overflow-hidden"
+        style={{ "--squad-accent": currentTab.accent } as CSSProperties}
+      >
+        <div className={current === "people" ? "flex min-h-0 flex-1 flex-col overflow-hidden p-4 md:p-5" : "hidden"}>
+          <MyPeoplePage />
+        </div>
+        <div className={current === "vacation" ? "flex min-h-0 flex-1 flex-col overflow-hidden p-4 md:p-5" : "hidden"}>
+          {opened.has("vacation") ? <ResourceTable /> : null}
         </div>
         <div className={current === "sprint" ? "min-h-0 flex-1 overflow-y-auto p-4 md:p-5" : "hidden"}>
           {opened.has("sprint") ? <ConfigForm /> : null}

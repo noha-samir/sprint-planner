@@ -22,7 +22,11 @@ type Props = {
   nextSprintStories: number;
   busy?: boolean;
   onClose: () => void;
-  onConfirm: (sprintStartDate: string, carryRemainingByTaskId?: CarryOverRemainingByTaskId) => void;
+  onConfirm: (
+    sprintStartDate: string,
+    carryRemainingByTaskId: CarryOverRemainingByTaskId | undefined,
+    sprintWindow: { normalSprint: boolean; sprintEndDate: string | null },
+  ) => void;
 };
 
 const isValidDateKey = (value: string): boolean => {
@@ -49,6 +53,8 @@ export function StartNewSprintModal({
 }: Props) {
   const [step, setStep] = useState<1 | 2>(1);
   const [sprintStartDate, setSprintStartDate] = useState(todayDateKey());
+  const [normalSprint, setNormalSprint] = useState(true);
+  const [sprintEndDate, setSprintEndDate] = useState("");
   const [carryRows, setCarryRows] = useState<CarryWizardRow[]>([]);
   const [validationError, setValidationError] = useState<string | null>(null);
 
@@ -60,6 +66,8 @@ export function StartNewSprintModal({
   useEffect(() => {
     if (open) {
       setSprintStartDate(todayDateKey());
+      setNormalSprint(true);
+      setSprintEndDate("");
       setStep(1);
       setCarryRows(defaultCarryWizardRows(currentSprintTasks));
       setValidationError(null);
@@ -85,6 +93,11 @@ export function StartNewSprintModal({
     return format(parseCalendarDate(sprintStartDate), "EEE dd MMM, yyyy");
   }, [sprintStartDate]);
 
+  const windowValid =
+    isValidDateKey(sprintStartDate) &&
+    (normalSprint || (isValidDateKey(sprintEndDate) && sprintEndDate >= sprintStartDate));
+  const sprintWindow = { normalSprint, sprintEndDate: normalSprint ? null : sprintEndDate };
+
   const devRows = carryRows.filter((row) => row.kind === "dev");
   const qcRows = carryRows.filter((row) => row.kind === "qc");
 
@@ -95,8 +108,8 @@ export function StartNewSprintModal({
 
   const handleNext = () => {
     if (carryRows.length === 0) {
-      if (!isValidDateKey(sprintStartDate)) return;
-      onConfirm(sprintStartDate, undefined);
+      if (!windowValid) return;
+      onConfirm(sprintStartDate, undefined, sprintWindow);
       return;
     }
     setStep(2);
@@ -108,10 +121,10 @@ export function StartNewSprintModal({
       setValidationError(error);
       return;
     }
-    if (!isValidDateKey(sprintStartDate)) {
+    if (!windowValid) {
       return;
     }
-    onConfirm(sprintStartDate, carryOverridesFromWizardRows(carryRows));
+    onConfirm(sprintStartDate, carryOverridesFromWizardRows(carryRows), sprintWindow);
   };
 
   if (!open) {
@@ -164,6 +177,47 @@ export function StartNewSprintModal({
             ) : (
               <p className="mt-1 text-[12px] text-rose-600">Pick a valid start date.</p>
             )}
+
+            <div className="mt-3">
+              <p className="text-[12px] font-semibold text-slate-700">Sprint length</p>
+              <div className="mt-1 flex flex-wrap gap-4 text-[13px] text-slate-800">
+                <label className="flex cursor-pointer items-center gap-1.5">
+                  <input
+                    type="radio"
+                    name="sprint-length"
+                    checked={normalSprint}
+                    disabled={busy}
+                    onChange={() => setNormalSprint(true)}
+                  />
+                  Normal (2 weeks)
+                </label>
+                <label className="flex cursor-pointer items-center gap-1.5">
+                  <input
+                    type="radio"
+                    name="sprint-length"
+                    checked={!normalSprint}
+                    disabled={busy}
+                    onChange={() => setNormalSprint(false)}
+                  />
+                  Custom end date
+                </label>
+              </div>
+              {normalSprint ? null : (
+                <>
+                  <input
+                    type="date"
+                    disabled={busy}
+                    className="field-input mt-2 w-full"
+                    min={sprintStartDate}
+                    value={sprintEndDate}
+                    onChange={(event) => setSprintEndDate(event.target.value)}
+                  />
+                  {windowValid ? null : (
+                    <p className="mt-1 text-[12px] text-rose-600">Pick an end date on or after the start date.</p>
+                  )}
+                </>
+              )}
+            </div>
 
             <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-[13px] text-slate-700">
               <p className="font-semibold text-slate-800">What will happen</p>
@@ -350,7 +404,7 @@ export function StartNewSprintModal({
             <button
               type="button"
               className="btn-danger px-3 py-1.5 text-sm disabled:opacity-50"
-              disabled={busy || !isValidDateKey(sprintStartDate)}
+              disabled={busy || !windowValid}
               title={
                 carryRows.length > 0
                   ? "Next: set remaining hours for stories carried over"
@@ -364,7 +418,7 @@ export function StartNewSprintModal({
             <button
               type="button"
               className="btn-danger px-3 py-1.5 text-sm disabled:opacity-50"
-              disabled={busy || !isValidDateKey(sprintStartDate)}
+              disabled={busy || !windowValid}
               title="Start the new sprint with these remaining hours"
               onClick={handleConfirm}
             >

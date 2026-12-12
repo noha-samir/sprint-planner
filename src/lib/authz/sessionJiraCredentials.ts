@@ -19,6 +19,11 @@ type SessionJiraLookup = { siteUrl: string; credentials: JiraApiCredentials | nu
 const credentialCache = new Map<string, { at: number; value: Promise<SessionJiraLookup> }>();
 const CREDENTIAL_CACHE_MS = 20_000;
 
+/** Drop every cached site + token lookup so the next call reads them again. */
+export const clearSessionJiraCredentialCache = (): void => {
+  credentialCache.clear();
+};
+
 const loadFreshSessionJiraCredentials = async (
   squadId: string | null | undefined,
   email: string,

@@ -17,6 +17,18 @@ vi.mock("@/lib/db/prisma", () => ({
   },
 }));
 
+vi.mock("./ensureSquadLeadAccessProfile", () => ({
+  ensureSquadLeadAccessProfiles: vi.fn(async () => ({ created: 0, homeAssigned: 0 })),
+}));
+
+vi.mock("./ensureRosterAccessProfiles", () => ({
+  ensureRosterAccessProfiles: vi.fn(async () => ({ created: 0 })),
+}));
+
+vi.mock("@/lib/planner/setPersonHomeSquad", () => ({
+  realignAccessUsersFromPersonHomes: vi.fn(async () => 0),
+}));
+
 const squadRow = { id: "ventures", name: "Alpha", emEmail: "em@x.co", pmEmails: [], hidden: false };
 const userRow = (email: string) => ({ email, role: "super_admin", squadId: "ventures" });
 
@@ -75,53 +87,103 @@ describe("readAccessRegistry cache", () => {
     expect((await readAccessRegistry()).users[0].email).toBe("b@x.co");
   });
 
-  it("keeps the jira sync flag when planner access changes", async () => {
-    const syncedAt = new Date("2026-12-08T00:00:00.000Z");
-    const createMany = vi.fn();
-    vi.mocked(prisma.squad.findMany).mockResolvedValue([squadRow] as never);
-    vi.mocked(prisma.user.findMany).mockResolvedValue([] as never);
-    vi.mocked(prisma.squadAccount.findMany).mockResolvedValue([] as never);
-    vi.mocked(prisma.$transaction).mockImplementationOnce(async (run: unknown) => {
+  describe("writeAccessRegistry user rows", () => {
+    const priorUser = (email: string, overrides: Record<string, unknown> = {}) => ({
+      email,
+      role: "reviewer",
+      squadId: "ventures",
+      title: "Backend",
+      jiraDisplayName: null,
+      plannerAccess: true,
+      deletedAt: null,
+      noHome: false,
+      ...overrides,
+    });
+
+    const runWrite = async (priorUsers: unknown[], users: Parameters<typeof writeAccessRegistry>[0]["users"]) => {
       const tx = {
         squad: { upsert: vi.fn(), deleteMany: vi.fn() },
         user: {
-          findMany: vi.fn().mockResolvedValue([
-            { email: "a@x.co", jiraSyncedAt: syncedAt, jiraSyncError: null },
-          ]),
+          findMany: vi.fn().mockResolvedValue(priorUsers),
+          update: vi.fn(),
           deleteMany: vi.fn(),
-          createMany,
+          createMany: vi.fn(),
         },
         squadAccount: { deleteMany: vi.fn(), createMany: vi.fn() },
       };
-      return (run as (value: typeof tx) => Promise<void>)(tx);
+      vi.mocked(prisma.squad.findMany).mockResolvedValue([squadRow] as never);
+      vi.mocked(prisma.user.findMany).mockResolvedValue([] as never);
+      vi.mocked(prisma.squadAccount.findMany).mockResolvedValue([] as never);
+      vi.mocked(prisma.$transaction).mockImplementationOnce(async (run: unknown) =>
+        (run as (value: typeof tx) => Promise<void>)(tx),
+      );
+      await writeAccessRegistry({
+        squads: [{ id: "ventures", name: "Alpha", emEmail: "em@x.co", pmEmails: [] }],
+        users,
+        squadAccounts: [],
+      });
+      return tx;
+    };
+
+    it("updates existing users in place without touching jira identity or sync fields", async () => {
+      const tx = await runWrite(
+        [priorUser("admin@x.co", { role: "super_admin", squadId: null, title: null }), priorUser("a@x.co")],
+        [
+          { email: "admin@x.co", role: "super_admin", squadId: null, plannerAccess: true },
+          {
+            email: "a@x.co",
+            role: "reviewer",
+            squadId: "ventures",
+            title: "Backend",
+            plannerAccess: false,
+            jiraSyncedAt: null,
+            jiraSyncError: "stale",
+          },
+        ],
+      );
+
+      expect(tx.user.update).toHaveBeenCalledTimes(1);
+      const call = tx.user.update.mock.calls[0][0];
+      expect(call.where).toEqual({ email: "a@x.co" });
+      expect(call.data).toMatchObject({ plannerAccess: false, role: "reviewer", squadId: "ventures" });
+      expect(call.data).not.toHaveProperty("jiraAccountId");
+      expect(call.data).not.toHaveProperty("jiraSyncedAt");
+      expect(call.data).not.toHaveProperty("jiraSyncError");
+      expect(tx.user.createMany).not.toHaveBeenCalled();
+      expect(tx.user.deleteMany).not.toHaveBeenCalled();
     });
 
-    await writeAccessRegistry({
-      squads: [{ id: "ventures", name: "Alpha", emEmail: "em@x.co", pmEmails: [] }],
-      users: [
-        { email: "admin@x.co", role: "super_admin", squadId: null, plannerAccess: true },
-        {
-          email: "a@x.co",
-          role: "reviewer",
-          squadId: "ventures",
-          title: "Backend",
-          plannerAccess: false,
-          jiraSyncedAt: null,
-          jiraSyncError: "stale",
-        },
-      ],
-      squadAccounts: [],
+    it("creates new users and deletes only users removed from the registry", async () => {
+      const tx = await runWrite(
+        [priorUser("admin@x.co", { role: "super_admin", squadId: null, title: null }), priorUser("gone@x.co")],
+        [
+          { email: "admin@x.co", role: "super_admin", squadId: null, plannerAccess: true },
+          { email: "new@x.co", role: "editor", squadId: "ventures", plannerAccess: true },
+        ],
+      );
+
+      expect(tx.user.createMany).toHaveBeenCalledWith({
+        data: [expect.objectContaining({ email: "new@x.co", role: "editor", squadId: "ventures" })],
+      });
+      expect(tx.user.deleteMany).toHaveBeenCalledWith({ where: { email: { in: ["gone@x.co"] } } });
+      expect(tx.user.update).not.toHaveBeenCalled();
     });
 
-    expect(createMany).toHaveBeenCalledWith({
-      data: expect.arrayContaining([
-        expect.objectContaining({
-          email: "a@x.co",
-          plannerAccess: false,
-          jiraSyncedAt: syncedAt,
-          jiraSyncError: null,
-        }),
-      ]),
+    it("keeps a stored display name and removal date when the payload omits them", async () => {
+      const deletedAt = new Date("2026-12-01T00:00:00.000Z");
+      const tx = await runWrite(
+        [
+          priorUser("admin@x.co", { role: "super_admin", squadId: null, title: null }),
+          priorUser("a@x.co", { jiraDisplayName: "Ada", deletedAt, plannerAccess: false }),
+        ],
+        [
+          { email: "admin@x.co", role: "super_admin", squadId: null, plannerAccess: true },
+          { email: "a@x.co", role: "reviewer", squadId: "ventures", title: "Backend", plannerAccess: false },
+        ],
+      );
+
+      expect(tx.user.update).not.toHaveBeenCalled();
+      expect(tx.user.deleteMany).not.toHaveBeenCalled();
     });
   });
 

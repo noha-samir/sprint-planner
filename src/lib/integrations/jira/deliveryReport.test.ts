@@ -683,8 +683,8 @@ describe("activity flags", () => {
   it("keeps worked, completed, and released independent of today's status", () => {
     const from = "2026-03-01";
     const to = "2026-03-31";
-    const flags = (overrides: Parameters<typeof issue>[0]) =>
-      activityFlagsForIssue(issue(overrides), from, to, new Set());
+    const flags = (overrides: Partial<DeliveryIssueInput>) =>
+      activityFlagsForIssue(issue({ key: "VEN-F", ...overrides }), from, to, new Set());
     expect(flags({
       status: "Done",
       changelog: [{ created: "2026-02-01T00:00:00.000Z", toStatus: "Done" }],

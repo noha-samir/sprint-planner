@@ -121,6 +121,11 @@ interface PlannerState {
   addResource: (type: Resource["type"]) => void;
   /** Append a Jira-validated roster person (exact display name). */
   addMappedResource: (resource: Resource) => void;
+  /**
+   * Add capacity rows the server already saved (people of this squad the board did not list yet).
+   * Not a local edit: no unsaved flag and no remark flags.
+   */
+  mergeServerResources: (incoming: Resource[]) => void;
   updateResource: (index: number, resource: Resource) => void;
   removeResource: (index: number) => void;
   /** Rename resources to Jira display names and clear nicknames (after assignee sync). */
@@ -135,6 +140,9 @@ interface PlannerState {
   updateConfig: (patch: Partial<Config>) => void;
   startNewSprint: (options?: {
     sprintStartDate?: string;
+    /** When set, custom sprint end; when null/omitted with normal=true, clear custom end. */
+    sprintEndDate?: string | null;
+    normalSprint?: boolean;
     carryRemainingByTaskId?: CarryOverRemainingByTaskId;
   }) => Promise<void>;
   /** Replace the live board with an archived History snapshot (tasks / resources / config). */
@@ -174,6 +182,7 @@ const createDefaultConfig = (): Config => {
     extraHolidays: [],
     hoursPerDay: 6,
     sprintWorkingDays: 10,
+    sprintEndDate: null,
     theme: "ocean",
     releaseStrategy: "earliestStoriesFirst",
     workdayStartHour: 11,
@@ -1025,6 +1034,24 @@ export const usePlannerStore = create<PlannerState>()(
           ...touchMutation(),
         });
       },
+      mergeServerResources: (incoming) => {
+        const { tasks, resources, config, plannerMeta } = get();
+        const haveAccounts = new Set(
+          resources.map((row) => row.jiraAccountId?.trim()).filter((id): id is string => Boolean(id)),
+        );
+        const haveNames = new Set(resources.map((row) => row.name.trim().toLowerCase()));
+        const added: Resource[] = [];
+        for (const row of incoming) {
+          const name = row.name.trim();
+          const account = row.jiraAccountId?.trim();
+          if (!name || haveNames.has(name.toLowerCase()) || (account && haveAccounts.has(account))) continue;
+          haveNames.add(name.toLowerCase());
+          if (account) haveAccounts.add(account);
+          added.push({ ...row, name });
+        }
+        if (added.length === 0) return;
+        set(buildWithPlannerMeta(tasks, [...resources, ...added], config, plannerMeta));
+      },
       updateResource: (index, resource) => {
         const { tasks, resources, config, plannerMeta } = get();
         const previous = resources[index];
@@ -1176,11 +1203,20 @@ export const usePlannerStore = create<PlannerState>()(
           squadId: get().activeSquadId,
           retentionMode: "new_sprint",
         });
+        const requestedEnd = options?.sprintEndDate?.trim() ?? "";
+        const customEnd =
+          options?.normalSprint === false &&
+          /^\d{4}-\d{2}-\d{2}$/.test(requestedEnd) &&
+          !Number.isNaN(parseCalendarDate(requestedEnd).getTime())
+            ? requestedEnd
+            : null;
         const nextConfig = normalizeConfig({
           ...createDefaultConfig(),
           ...config,
           sprintStartDate,
           planningSunday: sprintStartDate,
+          sprintEndDate: customEnd,
+          sprintWorkingDays: customEnd ? config.sprintWorkingDays : 10,
           extraHolidays: [],
           replanAsOf: null,
         });

@@ -5,6 +5,7 @@ import { invalidateAccessRegistryCache } from "@/lib/access/registry";
 import { isPendingAccessEmail } from "@/lib/access/pendingAccessEmail";
 import { sanitizeSquadKey } from "@/lib/authz/permissions";
 import { applyAssigneeMappings } from "./autoAssigneeMap";
+import { MISSING_JIRA_EMAIL } from "./missingJiraEmail";
 import type { SquadJiraConfig } from "./types";
 import { fetchJiraUserByAccountId, resolveJiraAccountForPlannerName } from "./userSearch";
 
@@ -24,8 +25,6 @@ export type PersonAccountSync = {
 const sameName = (left: string, right: string) => left.trim().toLowerCase() === right.trim().toLowerCase();
 
 const fail = (message: string, status: number) => Object.assign(new Error(message), { status });
-
-const MISSING_EMAIL = "Jira did not return an email.";
 
 /**
  * Emails that can receive a sync flag for this account: stored Jira emails, plus the Access email when the click started there.
@@ -132,7 +131,7 @@ const completePersonSync = async (
     await markJiraSync(
       await emailsForPerson(squadId, searchedName, accountId, accessEmail || linked.linkedEmail || ""),
       false,
-      MISSING_EMAIL,
+      MISSING_JIRA_EMAIL,
     );
     return {
       accountId,
@@ -140,7 +139,7 @@ const completePersonSync = async (
       email: linked.linkedEmail,
       accessLinked: linked.accessLinked,
       jiraSynced: false,
-      error: MISSING_EMAIL,
+      error: MISSING_JIRA_EMAIL,
       renames: mapped.renames,
       config: mapped.config,
     };

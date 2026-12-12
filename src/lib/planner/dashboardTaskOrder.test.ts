@@ -250,6 +250,7 @@ describe("releaseGroupColors", () => {
       "--release-group-ink": map.get("MMT")?.color,
     });
     expect(mmt).not.toHaveProperty("backgroundColor");
-    expect(inventory?.["--release-group-ink"]).not.toBe(mmt?.["--release-group-ink"]);
+    const ink = (style: typeof mmt) => (style as Record<string, unknown> | undefined)?.["--release-group-ink"];
+    expect(ink(inventory)).not.toBe(ink(mmt));
   });
 });

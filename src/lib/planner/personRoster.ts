@@ -4,8 +4,10 @@ import { personTitleOrNull, type PersonTitle } from "@/lib/access/personTitle";
 import { prisma } from "@/lib/db/prisma";
 import { sanitizeSquadKey } from "@/lib/authz/permissions";
 import { placementForAccess } from "./personAccess";
+import { borrowedHomeSquadLabel, canBorrowHomeOntoSquad } from "./noHomeBorrow";
 import { personIsTracked } from "./personPlacement";
 import { duplicateHomeAccounts, expandDateRange } from "./personCapacity";
+import { mirrorAccessUserHome, resolveAccessEmailForAccount } from "./setPersonHomeSquad";
 
 export class PersonMembershipError extends Error {
   status: number;
@@ -92,6 +94,7 @@ export const choosePersonHome = async (accountId: string, squadId: string) => {
       update: { resourceName: other.resourceName },
     });
   }
+  await mirrorAccessUserHome(account);
 };
 
 /**
@@ -127,6 +130,7 @@ export const recordMembershipOnAdd = async (
       data: { jiraAccountId: account, squadId: only.squadId, resourceName: only.resourceName },
       include: { squad: { select: { id: true, name: true } } },
     });
+    await mirrorAccessUserHome(account);
   }
   if (!home && maps.length > 1) {
     throw new PersonMembershipError(
@@ -134,10 +138,11 @@ export const recordMembershipOnAdd = async (
     );
   }
   if (intent === "borrow") {
-    if (!home) {
-      throw new PersonMembershipError("This person has no home squad yet. Add them as a home member first.");
-    }
-    if (home.squadId === safe) {
+    const borrowCheck = canBorrowHomeOntoSquad(home, safe);
+    if (!borrowCheck.ok) {
+      if (borrowCheck.reason === "missing") {
+        throw new PersonMembershipError("This person has no home squad yet. Add them as a home member first.");
+      }
       throw new PersonMembershipError(`"${name}" already belongs to this squad.`);
     }
     await prisma.personBorrow.upsert({
@@ -147,23 +152,31 @@ export const recordMembershipOnAdd = async (
       create: { homeAccountId: account, borrowingSquadId: safe, resourceName: name },
       update: { resourceName: name },
     });
-    const homeResource = await prisma.resource.findFirst({
-      where: { squadId: home.squadId, name: home.resourceName },
-      select: { type: true },
-    });
+    const homeResource = home!.squadId
+      ? await prisma.resource.findFirst({
+          where: { squadId: home!.squadId, name: home!.resourceName },
+          select: { type: true },
+        })
+      : null;
     return { typeFromHome: homeResource?.type ?? null };
   }
-  if (home && home.squadId !== safe) {
+  if (home && home.squadId && home.squadId !== safe) {
     throw new PersonMembershipError(
-      `"${home.resourceName}" already belongs to ${home.squad.name}. Add them from Other squads to borrow them.`,
+      `"${home.resourceName}" already belongs to ${home.squad?.name ?? home.squadId}. Add them from Other squads to borrow them.`,
     );
   }
   if (home && home.squadId === safe) {
     throw new PersonMembershipError(`"${name}" is already on this squad.`);
   }
+  if (home && !home.squadId) {
+    throw new PersonMembershipError(
+      `"${home.resourceName}" is borrow-only with no home. Borrow them onto this squad instead of adding as home.`,
+    );
+  }
   await prisma.personHome.create({
     data: { jiraAccountId: account, squadId: safe, resourceName: name },
   });
+  await mirrorAccessUserHome(account);
   return { typeFromHome: null };
 };
 
@@ -179,9 +192,22 @@ export const releaseMembership = async (squadId: string, accountIds: string[]) =
   await prisma.personBorrow.deleteMany({
     where: { borrowingSquadId: safe, homeAccountId: { in: ids } },
   });
+  const removedHomes = await prisma.personHome.findMany({
+    where: { squadId: safe, jiraAccountId: { in: ids } },
+    select: { jiraAccountId: true },
+  });
   await prisma.personHome.deleteMany({
     where: { squadId: safe, jiraAccountId: { in: ids } },
   });
+  // Clear Access sit squad when home membership on this squad is dropped.
+  for (const row of removedHomes) {
+    const email = await resolveAccessEmailForAccount(row.jiraAccountId);
+    if (!email) continue;
+    await prisma.user.updateMany({
+      where: { email },
+      data: { squadId: null, noHome: false },
+    });
+  }
 };
 
 /**
@@ -214,6 +240,9 @@ const ensureSingleSquadHomes = async () => {
   }
   if (creates.length === 0) return;
   await prisma.personHome.createMany({ data: creates, skipDuplicates: true });
+  for (const row of creates) {
+    await mirrorAccessUserHome(row.jiraAccountId);
+  }
 };
 
 const ensureSingleSquadHomesOnce = () => {
@@ -280,8 +309,8 @@ export const loadSquadPeople = async (squadId: string, options?: { includeDuplic
       accountId: home.jiraAccountId,
       name: home.resourceName,
       borrowed: false,
-      homeSquadId: home.squadId,
-      homeSquadName: home.squad.name,
+      homeSquadId: home.squadId ?? "",
+      homeSquadName: borrowedHomeSquadLabel(home.squad?.name),
       lentHours: lentByAccount.get(home.jiraAccountId) ?? 0,
       vacations: home.vacations.map((row) => ({
         id: row.id,
@@ -293,8 +322,8 @@ export const loadSquadPeople = async (squadId: string, options?: { includeDuplic
       accountId: borrow.homeAccountId,
       name: borrow.resourceName,
       borrowed: true,
-      homeSquadId: borrow.home.squad.id,
-      homeSquadName: borrow.home.squad.name,
+      homeSquadId: borrow.home.squad?.id ?? "",
+      homeSquadName: borrowedHomeSquadLabel(borrow.home.squad?.name),
       lentHours: 0,
       vacations: [] as Array<{ id: string; startDate: string; endDate: string }>,
     })),
@@ -315,7 +344,16 @@ export const loadSquadPeople = async (squadId: string, options?: { includeDuplic
       ? Promise.resolve([])
       : prisma.user.findMany({
           where: { email: { in: emails } },
-          select: { email: true, role: true, squadId: true, title: true, jiraSyncedAt: true, jiraSyncError: true },
+          select: {
+            email: true,
+            role: true,
+            squadId: true,
+            title: true,
+            jiraSyncedAt: true,
+            jiraSyncError: true,
+            deletedAt: true,
+            jiraDisplayName: true,
+          },
         }),
     emails.length === 0
       ? Promise.resolve([])
@@ -364,6 +402,7 @@ export const loadSquadPeople = async (squadId: string, options?: { includeDuplic
     const placement = placementForAccess(safe, users, extraSquadIds, squadNames);
     const accessSquadId = placedUser?.squadId ?? null;
     const syncUser = users.find((user) => user.jiraSyncedAt) ?? users.find((user) => user.jiraSyncError) ?? null;
+    const removed = personEmails.some((email) => Boolean(userByEmail.get(email)?.deletedAt));
     return {
       ...person,
       ...placement,
@@ -373,8 +412,72 @@ export const loadSquadPeople = async (squadId: string, options?: { includeDuplic
       jiraSynced: Boolean(syncUser?.jiraSyncedAt),
       jiraSyncError: syncUser?.jiraSyncedAt ? null : syncUser?.jiraSyncError ?? null,
       tracked: personIsTracked(placement.accessTitle, accessSquadId),
+      removed,
+      headerOnly: false,
     };
   });
+
+  const followRows = await prisma.squadAccount.findMany({
+    where: { squadId: safe },
+    select: { email: true },
+  });
+  const followEmails = [...new Set(followRows.map((row) => row.email.trim().toLowerCase()).filter(Boolean))];
+  const followUsers =
+    followEmails.length === 0
+      ? []
+      : await prisma.user.findMany({
+          where: {
+            email: { in: followEmails },
+            title: "Senior Engineering Manager",
+            OR: [{ squadId: null }, { squadId: { not: safe } }],
+          },
+          select: {
+            email: true,
+            title: true,
+            deletedAt: true,
+            jiraDisplayName: true,
+            jiraSyncedAt: true,
+            jiraSyncError: true,
+            role: true,
+          },
+        });
+  const followLinks =
+    followUsers.length === 0
+      ? []
+      : await prisma.jiraAccount.findMany({
+          where: { email: { in: followUsers.map((user) => user.email) } },
+          select: { email: true, accountId: true },
+        });
+  const followByEmail = new Map(followLinks.map((row) => [row.email.trim().toLowerCase(), row]));
+  const knownAccounts = new Set(placed.map((person) => person.accountId));
+  const squadLabel =
+    (await prisma.squad.findUnique({ where: { id: safe }, select: { name: true } }))?.name ?? safe;
+  for (const user of followUsers) {
+    const link = followByEmail.get(user.email.trim().toLowerCase());
+    const accountId = link?.accountId?.trim();
+    if (!accountId || knownAccounts.has(accountId)) continue;
+    knownAccounts.add(accountId);
+    placed.push({
+      accountId,
+      name: user.jiraDisplayName?.trim() || user.email,
+      borrowed: false,
+      homeSquadId: "",
+      homeSquadName: "Follow-up",
+      lentHours: 0,
+      vacations: [],
+      onSquadAccess: true,
+      accessSquadName: squadLabel,
+      accessTitle: "Senior Engineering Manager",
+      accessSquadId: null,
+      accessRole: user.role,
+      hasAccessProfile: true,
+      jiraSynced: Boolean(user.jiraSyncedAt),
+      jiraSyncError: user.jiraSyncedAt ? null : user.jiraSyncError,
+      tracked: true,
+      removed: Boolean(user.deletedAt),
+      headerOnly: true,
+    });
+  }
 
   return { people: placed, duplicates, emAccountId: await emAccountId };
 };

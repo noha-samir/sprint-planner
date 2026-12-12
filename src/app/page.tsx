@@ -108,11 +108,11 @@ function NewSprintButton() {
             setModalOpen(false);
           }
         }}
-        onConfirm={(sprintStartDate, carryRemainingByTaskId) => {
+        onConfirm={(sprintStartDate, carryRemainingByTaskId, { normalSprint, sprintEndDate }) => {
           void (async () => {
             setBusy(true);
             try {
-              await startNewSprint({ sprintStartDate, carryRemainingByTaskId });
+              await startNewSprint({ sprintStartDate, carryRemainingByTaskId, normalSprint, sprintEndDate });
               setModalOpen(false);
             } catch (error) {
               window.alert(
@@ -136,7 +136,7 @@ export default function Home() {
       <div className="flex shrink-0 items-center gap-3">
         <div className="min-w-0">
           <h1 className="section-title">Dashboard</h1>
-          <p className="mt-0.5 text-sm text-slate-500">Plan sprint tasks with FE/BE/QC parallel scheduling.</p>
+          <p className="mt-0.5 text-sm text-slate-500">Plan sprint tasks with parallel scheduling.</p>
         </div>
         <div className="dashboard-sprint-actions">
           <SprintWindowSummary />

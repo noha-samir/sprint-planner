@@ -32,7 +32,10 @@ const userAccountSchema = z.object({
   role: userRoleSchema,
   squadId: z.union([squadIdSchema, z.null()]),
   title: z.union([personTitleSchema, z.null()]).optional(),
+  jiraDisplayName: z.union([z.string().trim().min(1).max(200), z.null()]).optional(),
   plannerAccess: z.boolean().optional(),
+  deletedAt: z.union([z.string().trim().min(1).max(40), z.null()]).optional(),
+  noHome: z.boolean().optional(),
 });
 
 export const accessRegistrySchema = z.object({

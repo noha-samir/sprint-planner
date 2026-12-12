@@ -42,7 +42,7 @@ export const isResourceAssignedOnTask = (task: Task, resource: Resource): boolea
     return matches(task.qcs);
   }
   if (resource.type === "PM") {
-    return false;
+    return matches(task.productManagers);
   }
   return false;
 };

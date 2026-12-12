@@ -12,9 +12,14 @@ vi.mock("@/lib/authz/jiraAccountsStore", () => ({
   getJiraApiToken: (...args: unknown[]) => getJiraApiTokenMock(...args),
 }));
 
-import { getSessionJiraCredentials, requireJiraApiCredentials } from "./sessionJiraCredentials";
+import {
+  clearSessionJiraCredentialCache,
+  getSessionJiraCredentials,
+  requireJiraApiCredentials,
+} from "./sessionJiraCredentials";
 
 beforeEach(() => {
+  clearSessionJiraCredentialCache();
   authMock.mockReset().mockResolvedValue({ user: { email: "Me@Example.com" } });
   resolveJiraSiteUrlMock.mockReset().mockResolvedValue("example.atlassian.net/");
   getJiraApiTokenMock.mockReset().mockResolvedValue("token");
