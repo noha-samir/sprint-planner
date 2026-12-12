@@ -13,7 +13,7 @@ export const parseCalendarDate = (value: string) => parseISO(value);
 
 export const todayDateKey = () => dateKey(new Date());
 
-export const effectiveHoursPerDay = (config: Config) => Math.max(1, config.hoursPerDay || 6);
+export const effectiveHoursPerDay = (config: Config) => Math.max(1, config.hoursPerDay || SPRINT_SETTINGS_DEFAULTS.hoursPerDay);
 
 const MS_IN_DAY = 24 * 60 * 60 * 1000;
 

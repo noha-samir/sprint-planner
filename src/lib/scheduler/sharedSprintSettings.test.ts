@@ -47,3 +47,19 @@ describe("shared sprint settings", () => {
     expect(sharedSprintSettingsErrors(SPRINT_SETTINGS_DEFAULTS)).toEqual([]);
   });
 });
+
+describe("capacity from the shared settings", () => {
+  it("gives 72 total and 54 development hours for a 10-day, 8-hour sprint (the planning day is meetings)", async () => {
+    const { totalWorkingHoursForSprint } = await import("./calendar");
+    const { devCapacityFromAssignedHours } = await import("./capacityBreakdown");
+    // 2026-12-06 is a Sunday: the planning day that opens the sprint.
+    const total = totalWorkingHoursForSprint({
+      ...config,
+      hoursPerDay: 8,
+      sprintWorkingDays: 10,
+      extraHolidays: [],
+    });
+    expect(total).toBe(72);
+    expect(devCapacityFromAssignedHours(total, 8)).toBe(54);
+  });
+});

@@ -5,8 +5,7 @@ import { sanitizeSquadKey } from "@/lib/authz/permissions";
 import { prisma } from "@/lib/db/prisma";
 import { createMappedResource } from "@/lib/integrations/jira/createMappedResource";
 import { searchJiraUsers, type JiraUserRef } from "@/lib/integrations/jira/userSearch";
-import { totalWorkingHoursForSprint } from "@/lib/scheduler/calendar";
-import type { Config } from "@/lib/scheduler/types";
+import { squadSprintCapacityHours } from "@/lib/planner/sprintSettingsStore";
 import { setPersonHomeSquad } from "@/lib/planner/setPersonHomeSquad";
 import {
   personTitleOrNull,
@@ -223,14 +222,7 @@ export const createOrUpdateAccessPerson = async (input: CreateAccessPersonInput)
     });
   } else if (homeSquadId) {
     const home = await prisma.personHome.findUnique({ where: { jiraAccountId: accountId } });
-    const hours = totalWorkingHoursForSprint({
-      sprintStartDate: new Date().toISOString().slice(0, 10),
-      planningSunday: new Date().toISOString().slice(0, 10),
-      extraHolidays: [],
-      hoursPerDay: 6,
-      sprintWorkingDays: 10,
-      theme: "ocean",
-    } satisfies Config);
+    const hours = await squadSprintCapacityHours(homeSquadId);
     const type = resourceTypeFromPersonTitle(title);
 
     if (!home) {

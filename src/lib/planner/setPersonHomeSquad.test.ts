@@ -1,5 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+vi.mock("@/lib/planner/sprintSettingsStore", () => ({
+  squadSprintCapacityHours: vi.fn(async () => 72),
+}));
+
 vi.mock("@/lib/db/prisma", () => ({
   prisma: {
     personHome: {

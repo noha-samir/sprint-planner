@@ -2,6 +2,7 @@ import "server-only";
 
 import { prisma } from "@/lib/db/prisma";
 import { PublicError } from "@/lib/http/publicError";
+import { totalWorkingHoursForSprint } from "@/lib/scheduler/calendar";
 import {
   normalizeHolidayDates,
   SPRINT_SETTINGS_DEFAULTS,
@@ -86,4 +87,38 @@ export const writeSharedSprintSettings = async (
   });
 
   return { settings, squadsUpdated };
+};
+
+/**
+ * Full sprint capacity (total hours) for one person on a squad's current sprint:
+ * hours per day × working days, after the planning day and holidays. Development time is
+ * the 6-of-8 share of this (see capacityBreakdown). Uses the shared settings when the squad
+ * has no sprint yet.
+ */
+export const squadSprintCapacityHours = async (squadId: string): Promise<number> => {
+  const [config, holidays] = await Promise.all([
+    prisma.sprintConfig.findUnique({ where: { squadId } }),
+    prisma.squadHoliday.findMany({ where: { squadId }, select: { date: true } }),
+  ]);
+  if (config) {
+    return totalWorkingHoursForSprint({
+      sprintStartDate: config.sprintStartDate,
+      planningSunday: config.planningSunday,
+      sprintEndDate: config.sprintEndDate,
+      hoursPerDay: config.hoursPerDay,
+      sprintWorkingDays: config.sprintWorkingDays,
+      extraHolidays: holidays.map((row) => row.date),
+      theme: "ocean",
+    });
+  }
+  const shared = await readSharedSprintSettings();
+  const today = new Date().toISOString().slice(0, 10);
+  return totalWorkingHoursForSprint({
+    sprintStartDate: today,
+    planningSunday: today,
+    hoursPerDay: shared.hoursPerDay,
+    sprintWorkingDays: shared.sprintWorkingDays,
+    extraHolidays: shared.holidays,
+    theme: "ocean",
+  });
 };

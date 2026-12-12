@@ -2,8 +2,8 @@ import { PublicError } from "@/lib/http/publicError";
 import { prisma } from "@/lib/db/prisma";
 import { sanitizeSquadKey } from "@/lib/authz/permissions";
 import { linkPersonKeys } from "@/lib/planner/personIdentity";
-import { totalWorkingHoursForSprint } from "@/lib/scheduler/calendar";
-import type { Config, ResourceType } from "@/lib/scheduler/types";
+import { squadSprintCapacityHours } from "@/lib/planner/sprintSettingsStore";
+import type { ResourceType } from "@/lib/scheduler/types";
 
 export class SetPersonHomeError extends PublicError {
   constructor(message: string, status = 400) {
@@ -40,16 +40,6 @@ export type SetPersonHomeResult = {
     jiraAccountId: string;
   } | null;
 };
-
-const sprintHours = () =>
-  totalWorkingHoursForSprint({
-    sprintStartDate: new Date().toISOString().slice(0, 10),
-    planningSunday: new Date().toISOString().slice(0, 10),
-    extraHolidays: [],
-    hoursPerDay: 6,
-    sprintWorkingDays: 10,
-    theme: "ocean",
-  } satisfies Config);
 
 /**
  * Resolve Access email for a Jira account.
@@ -179,7 +169,7 @@ const ensureHomeResource = async (
   resourceType: ResourceType,
   email?: string | null,
 ): Promise<SetPersonHomeResult["resource"]> => {
-  const hours = sprintHours();
+  const hours = await squadSprintCapacityHours(squadId);
   const byAccount = await prisma.resource.findFirst({
     where: { squadId, jiraAccountId: accountId },
     select: { id: true, name: true },
