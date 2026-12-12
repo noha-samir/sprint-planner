@@ -8,8 +8,6 @@ import {
   pruneAssigneeMapToRoster,
 } from "./resourceJiraIdentity";
 import type { SquadJiraConfig } from "./types";
-import { requireJiraApiCredentials } from "@/lib/authz/sessionJiraCredentials";
-import { fetchJiraUserByAccountId } from "./userSearch";
 import { linkPersonKeys } from "@/lib/planner/personIdentity";
 import { recordMembershipOnAdd } from "@/lib/planner/personRoster";
 import { syncPersonFromAccount } from "./syncPersonAccount";
@@ -160,49 +158,4 @@ export const createMappedResource = async (
     config,
     renames: identityResult.renames,
   };
-};
-
-/**
- * Re-fetch Jira display names for every mapped roster account and rename resources to match.
- */
-export const refreshMappedIdentitiesFromJira = async (
-  squadId: string,
-): Promise<{ config: SquadJiraConfig; renames: Array<{ from: string; to: string }> }> => {
-  const safe = squadId.trim();
-  const credentials = await requireJiraApiCredentials(safe);
-  const current = await readSquadJiraConfig(safe);
-  const resources = await prisma.resource.findMany({
-    where: { squadId: safe },
-    select: { name: true },
-  });
-
-  const identities: Array<{ currentName: string; accountId: string; displayName: string }> = [];
-  for (const row of resources) {
-    const accountId = current.assigneeMap[row.name]?.trim() ?? "";
-    if (!accountId) continue;
-    const user = await fetchJiraUserByAccountId(credentials, accountId);
-    const displayName = user?.displayName.trim() || row.name;
-    identities.push({ currentName: row.name, accountId, displayName });
-  }
-
-  if (identities.length === 0) {
-    const config = await pruneAssigneeMapToRoster(safe);
-    return { config, renames: [] };
-  }
-
-  // Persist interim keys so identity rewrite can move account IDs with renames.
-  const interimMap = { ...current.assigneeMap };
-  for (const identity of identities) {
-    interimMap[identity.currentName] = identity.accountId;
-    interimMap[identity.displayName] = identity.accountId;
-  }
-  await writeSquadJiraConfig(safe, {
-    ...current,
-    assigneeMap: interimMap,
-    assigneesSyncedAt: new Date().toISOString(),
-  });
-
-  const identityResult = await applyResourceJiraIdentities(safe, identities);
-  const config = await pruneAssigneeMapToRoster(safe);
-  return { config, renames: identityResult.renames };
 };

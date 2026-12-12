@@ -103,24 +103,6 @@ export const patchOnlyIgnoresRemark = (patch: Partial<Task>): boolean => {
   return keys.length > 0 && keys.every((key) => TASK_PATCH_KEYS_IGNORED_FOR_REMARK.includes(key as keyof Task));
 };
 
-/** New/imported tasks with hours or assignees affect capacity and need remark. */
-export const taskHasScheduleContentForRemark = (task: Task): boolean =>
-  Number(task.feHours) > 0 ||
-  Number(task.beHours) > 0 ||
-  Number(task.androidHours) > 0 ||
-  (task.needsIos && Number(task.iosHours) > 0) ||
-  Number(task.qcHours) > 0 ||
-  Number(task.integrationHours) > 0 ||
-  Number(task.bufferHours ?? 0) > 0 ||
-  task.feDevs.length > 0 ||
-  task.beDevs.length > 0 ||
-  task.androidDevs.length > 0 ||
-  (task.needsIos && task.iosDevs.length > 0) ||
-  task.qcs.length > 0 ||
-  Boolean(task.releaseGroup?.trim()) ||
-  task.poPriority != null ||
-  Boolean(task.moStartDate?.trim());
-
 /**
  * Update need-remark state for a single task edit.
  * Cosmetic-only patches leave an existing pending remark unchanged.

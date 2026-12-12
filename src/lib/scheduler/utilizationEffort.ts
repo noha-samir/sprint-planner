@@ -3,8 +3,6 @@ import { resolveRemainingEffort, type RemainingEffort } from "./remainingEffort"
 import {
   isBufferPhaseTaskStatus,
   isExcludedFromSchedule,
-  isInactiveTaskStatus,
-  isReleasedTaskStatus,
   isTestingTaskStatus,
   isUatTaskStatus,
 } from "./taskStatus";
@@ -97,6 +95,3 @@ export const remainingOverridesFromEffort = (effort: RemainingEffort): TaskRemai
 });
 
 export const isHiddenFromResourceInsight = (status: string): boolean => isUtilizationExcludedStatus(status);
-
-export const isReleasedOrInactiveForDisplay = (status: string): boolean =>
-  isReleasedTaskStatus(status) || isInactiveTaskStatus(status);

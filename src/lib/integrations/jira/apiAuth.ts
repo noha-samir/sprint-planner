@@ -46,31 +46,6 @@ export const requireWriteAccess = async (request: Request): Promise<SquadAuthSuc
   return { access: result.access, squadId };
 };
 
-/**
- * EM of the open squad, or a super admin. Used to add and remove roster people.
- */
-export const requirePeopleEditor = async (
-  request: Request,
-): Promise<SquadAuthSuccess | SquadAuthError> => {
-  const result = await requireSessionAccess(request);
-  if ("error" in result) {
-    return result;
-  }
-  const squadId = result.squadId;
-  if (!squadId) {
-    return { error: forbidden() };
-  }
-  const isSuper = result.access.role === "super_admin" || result.access.globalAdmin;
-  const isEm = result.access.role === "em" || result.access.squadRoles[squadId] === "em";
-  if (!isSuper && !isEm) {
-    return { error: forbidden() };
-  }
-  if (!isSuper && !canWriteFromSession(result.access, squadId)) {
-    return { error: forbidden() };
-  }
-  return { access: result.access, squadId };
-};
-
 /** Super admin only — Jira product configuration and account sync. */
 export const requireSuperAdminAccess = async (
   request: Request,

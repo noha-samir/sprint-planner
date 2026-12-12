@@ -82,17 +82,6 @@ export const verifyJiraConnection = async (
   };
 };
 
-export const getJiraIssue = async (credentials: JiraApiCredentials, issueKey: string) => {
-  const response = await jiraFetch(credentials, `/issue/${encodeURIComponent(issueKey)}?fields=summary,issuetype,parent`);
-  if (!response.ok) {
-    throw new JiraApiError(
-      publicJiraErrorMessage(response.status, `Failed to load Jira issue ${issueKey}`),
-      response.status,
-    );
-  }
-  return (await response.json()) as Record<string, unknown>;
-};
-
 /** Fields used by the dashboard story-link hover preview. */
 export const jiraFetchIssuePreviewFields = async (
   credentials: JiraApiCredentials,
@@ -222,27 +211,6 @@ export const updateJiraParentIssue = async (
     await response.text().catch(() => "");
     throw new JiraApiError(
       publicJiraErrorMessage(response.status, `Failed to update Jira parent issue ${issueKey}`),
-      response.status,
-    );
-  }
-};
-
-export const updateJiraSubtaskHours = async (
-  credentials: JiraApiCredentials,
-  issueKey: string,
-  hours: number,
-  developmentEstimateFieldId?: string,
-): Promise<void> => {
-  const response = await jiraFetch(credentials, `/issue/${encodeURIComponent(issueKey)}`, {
-    method: "PUT",
-    body: JSON.stringify({
-      fields: buildSubtaskHourFields(hours, developmentEstimateFieldId),
-    }),
-  });
-  if (!response.ok) {
-    await response.text().catch(() => "");
-    throw new JiraApiError(
-      publicJiraErrorMessage(response.status, `Failed to update Jira subtask hours ${issueKey}`),
       response.status,
     );
   }

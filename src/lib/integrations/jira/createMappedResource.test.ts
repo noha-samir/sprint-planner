@@ -89,10 +89,7 @@ vi.mock("./syncPersonAccount", () => ({
 }));
 
 import { prisma } from "@/lib/db/prisma";
-import {
-  createMappedResource,
-  refreshMappedIdentitiesFromJira,
-} from "./createMappedResource";
+import { createMappedResource } from "./createMappedResource";
 
 describe("createMappedResource", () => {
   beforeEach(() => {
@@ -246,52 +243,5 @@ describe("createMappedResource", () => {
       status: 409,
     });
     expect(prisma.resource.create).not.toHaveBeenCalled();
-  });
-});
-
-describe("refreshMappedIdentitiesFromJira", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    const base = defaultSquadJiraConfig();
-    readSquadJiraConfig.mockResolvedValue({
-      ...base,
-      assigneeMap: { Short: "acct-1", Stale: "acct-gone" },
-    });
-    requireJiraApiCredentials.mockResolvedValue({
-      email: "a@b.co",
-      apiToken: "tok",
-      siteUrl: "https://example.atlassian.net",
-    });
-    vi.mocked(prisma.resource.findMany).mockResolvedValue([{ name: "Short" }] as never);
-    fetchJiraUserByAccountId.mockResolvedValue({
-      accountId: "acct-1",
-      displayName: "Full Name",
-    });
-    writeSquadJiraConfig.mockResolvedValue(undefined);
-    applyResourceJiraIdentities.mockResolvedValue({
-      config: base,
-      renames: [{ from: "Short", to: "Full Name" }],
-    });
-    pruneAssigneeMapToRoster.mockResolvedValue({
-      ...base,
-      assigneeMap: { "Full Name": "acct-1" },
-    });
-  });
-
-  it("renames via accountId and returns pruned config", async () => {
-    const result = await refreshMappedIdentitiesFromJira("ventures");
-    expect(fetchJiraUserByAccountId).toHaveBeenCalledWith(expect.anything(), "acct-1");
-    expect(applyResourceJiraIdentities).toHaveBeenCalledWith(
-      "ventures",
-      expect.arrayContaining([
-        expect.objectContaining({
-          currentName: "Short",
-          accountId: "acct-1",
-          displayName: "Full Name",
-        }),
-      ]),
-    );
-    expect(result.renames).toEqual([{ from: "Short", to: "Full Name" }]);
-    expect(result.config.assigneeMap).toEqual({ "Full Name": "acct-1" });
   });
 });

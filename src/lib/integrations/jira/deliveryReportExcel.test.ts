@@ -7,7 +7,7 @@ import { buildDeliveryWorkbook } from "./deliveryReportExcel";
 const loadable = (buffer: Awaited<ReturnType<typeof buildDeliveryWorkbook>>) =>
   buffer as unknown as Parameters<ExcelJS.Xlsx["load"]>[0];
 
-const story = (key: string, seconds: number): DeliveryIssueInput => ({
+const story = (key: string): DeliveryIssueInput => ({
   key,
   summary: key,
   issueType: "Story",
@@ -18,8 +18,6 @@ const story = (key: string, seconds: number): DeliveryIssueInput => ({
   parentSummary: null,
   estimatedDevelopmentHours: 4,
   estimatedTestingHours: null,
-  ownWorklogSeconds: seconds,
-  subtasks: [],
   changelog: [{ created: "2026-05-02T00:00:00.000Z", toStatus: "Done" }],
   activityAt: ["2026-05-02T00:00:00.000Z"],
   sprints: [],
@@ -28,13 +26,12 @@ const story = (key: string, seconds: number): DeliveryIssueInput => ({
 
 describe("delivery workbook", () => {
   it("writes one row per record and a grand total under them", async () => {
-    const worked = story("VEN-1", 0);
-    worked.subtasks = [{ key: "VEN-1-1", summary: "[FE] Pay", bucket: "development", seconds: 2 * 3600 }];
+    const worked = story("VEN-1");
     const report = assembleDeliveryReport({
       mode: "released",
       from: "2026-05-01",
       to: "2026-05-31",
-      issues: [worked, story("VEN-2", 3600)],
+      issues: [worked, story("VEN-2")],
       overlappingSprintIds: [],
       truncated: false,
       warnings: [],
@@ -107,7 +104,7 @@ describe("delivery workbook", () => {
       mode: "worked",
       from: "2026-05-01",
       to: "2026-05-31",
-      issues: [story("VEN-1", 0), story("VEN-2", 0)],
+      issues: [story("VEN-1"), story("VEN-2")],
       overlappingSprintIds: [],
       truncated: false,
       warnings: [],

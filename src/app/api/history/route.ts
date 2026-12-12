@@ -2,13 +2,12 @@ import { NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
 import { auth } from "@/auth";
 import {
+  canManageSprintFromSession,
   canReadFromSession,
-  canWriteFromSession,
   forbidden,
   getSessionAccess,
   resolveRequestedSquadId,
 } from "@/lib/access/server";
-import { keepNewestPerSquad } from "@/lib/history/retention";
 import type { Config, Resource, Task } from "@/lib/scheduler/types";
 import type { SprintHistoryEntry, SprintHistoryListItem } from "@/lib/history/types";
 import { prisma } from "@/lib/db/prisma";
@@ -27,14 +26,6 @@ const normalizePayload = (
   resources: Array.isArray(payload.resources) ? payload.resources : [],
   config: payload.config,
 });
-
-const normalizeSquadId = (squadId: string | undefined): string => {
-  const safe = sanitizeSquadKey(squadId ?? "") ?? "";
-  if (!safe || safe === "default" || safe === "ventures") {
-    return "ventures";
-  }
-  return safe;
-};
 
 const toListItem = (row: {
   id: string;
@@ -93,7 +84,7 @@ export async function GET(request: Request) {
   const entryId = url.searchParams.get("id")?.trim() ?? "";
   if (entryId) {
     const row = await prisma.sprintHistory.findFirst({
-      where: { id: entryId, squadId: normalizeSquadId(requestedSquadId) },
+      where: { id: entryId, squadId: requestedSquadId },
     });
     if (!row) {
       return NextResponse.json({ error: "History entry not found." }, { status: 404 });
@@ -102,7 +93,7 @@ export async function GET(request: Request) {
   }
 
   const rows = await prisma.sprintHistory.findMany({
-    where: { squadId: normalizeSquadId(requestedSquadId) },
+    where: { squadId: requestedSquadId },
     orderBy: { archivedAt: "desc" },
     select: {
       id: true,
@@ -129,7 +120,8 @@ export async function POST(request: Request) {
   if (!requestedSquadId) {
     return NextResponse.json({ error: "Squad is required." }, { status: 400 });
   }
-  if (!canWriteFromSession(access, requestedSquadId)) return forbidden();
+  // Archiving a sprint is part of starting a new one: EM of the squad or super admin.
+  if (!canManageSprintFromSession(access, requestedSquadId)) return forbidden();
 
   let parsedBody;
   try {
@@ -155,7 +147,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Invalid payload: config is required." }, { status: 400 });
   }
 
-  const squadId = normalizeSquadId(requestedSquadId);
+  const squadId = requestedSquadId;
   const squadExists = await prisma.squad.findUnique({ where: { id: squadId }, select: { id: true } });
   if (!squadExists) {
     return NextResponse.json({ error: `Unknown squad "${squadId}".` }, { status: 400 });
@@ -177,37 +169,21 @@ export async function POST(request: Request) {
     },
   };
 
-  await prisma.$transaction(async (tx) => {
-    await tx.sprintHistory.create({
-      data: {
-        id: entry.id,
-        squadId,
-        archivedAt: new Date(entry.archivedAt),
-        sprintStartDate: entry.sprintStartDate,
-        planningSunday: entry.planningSunday,
-        tasksSnapshot: asJson(tasks),
-        resourcesSnapshot: asJson(resources),
-        configSnapshot: asJson(config),
-        totalTasks: entry.summary.totalTasks,
-        carryOverTasks: entry.summary.carryOverTasks,
-        totalResources: entry.summary.totalResources,
-      },
-    });
-
-    const retentionMode = request.headers.get("x-retention-mode");
-    if (retentionMode === "new_sprint") {
-      const all = await tx.sprintHistory.findMany({
-        where: { squadId },
-        orderBy: { archivedAt: "desc" },
-      });
-      const mapped = all.map(toEntry);
-      const kept = keepNewestPerSquad(mapped, squadId, 6);
-      const keepIds = new Set(kept.map((item) => item.id));
-      const removeIds = all.map((row) => row.id).filter((id) => !keepIds.has(id));
-      if (removeIds.length > 0) {
-        await tx.sprintHistory.deleteMany({ where: { id: { in: removeIds } } });
-      }
-    }
+  // Sprint history is kept in full; nothing is ever pruned.
+  await prisma.sprintHistory.create({
+    data: {
+      id: entry.id,
+      squadId,
+      archivedAt: new Date(entry.archivedAt),
+      sprintStartDate: entry.sprintStartDate,
+      planningSunday: entry.planningSunday,
+      tasksSnapshot: asJson(tasks),
+      resourcesSnapshot: asJson(resources),
+      configSnapshot: asJson(config),
+      totalTasks: entry.summary.totalTasks,
+      carryOverTasks: entry.summary.carryOverTasks,
+      totalResources: entry.summary.totalResources,
+    },
   });
 
   return NextResponse.json({ ok: true, item: entry });

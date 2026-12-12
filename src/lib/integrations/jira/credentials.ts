@@ -7,15 +7,40 @@ export interface JiraApiCredentials {
 /**
  * Normalize Jira Cloud site URL (no trailing slash).
  */
+/** Jira Cloud hosts only: user API tokens are never sent anywhere else. */
+const JIRA_CLOUD_HOST = /^[a-z0-9][a-z0-9-]*\.atlassian\.net$/;
+
+/**
+ * Normalize a Jira site URL to `https://<site>.atlassian.net`.
+ * Returns "" for anything that is not a plain Jira Cloud site (other hosts, http, ports,
+ * credentials or paths), so callers treat it as "not configured".
+ */
 export const normalizeJiraSiteUrl = (raw: string): string => {
   const trimmed = raw.trim().replace(/\/+$/, "");
   if (!trimmed) {
     return "";
   }
-  if (/^https?:\/\//i.test(trimmed)) {
-    return trimmed;
+  const withScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+  let url: URL;
+  try {
+    url = new URL(withScheme);
+  } catch {
+    return "";
   }
-  return `https://${trimmed}`;
+  const host = url.hostname.toLowerCase();
+  if (
+    url.protocol !== "https:" ||
+    url.port ||
+    url.username ||
+    url.password ||
+    (url.pathname && url.pathname !== "/") ||
+    url.search ||
+    url.hash ||
+    !JIRA_CLOUD_HOST.test(host)
+  ) {
+    return "";
+  }
+  return `https://${host}`;
 };
 
 /** True when at least one squad has a Jira site URL configured in the DB. */

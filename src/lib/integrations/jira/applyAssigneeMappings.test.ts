@@ -18,15 +18,6 @@ vi.mock("./resourceJiraIdentity", () => ({
   clearSquadResourceNicknames: (...args: unknown[]) => clearSquadResourceNicknames(...args),
 }));
 
-vi.mock("@/lib/authz/sessionJiraCredentials", () => ({
-  requireJiraApiCredentials: vi.fn(),
-}));
-
-vi.mock("./userSearch", () => ({
-  fetchJiraUserByAccountId: vi.fn(),
-  resolveJiraAccountForPlannerName: vi.fn(),
-}));
-
 import { applyAssigneeMappings } from "./autoAssigneeMap";
 
 describe("applyAssigneeMappings dedupe", () => {

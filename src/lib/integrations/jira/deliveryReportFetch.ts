@@ -368,8 +368,6 @@ const issueFromParts = (
   sprints: DeliverySprintRef[],
 ): DeliveryIssueInput => ({
   ...shell,
-  ownWorklogSeconds: 0,
-  subtasks: [],
   changelog: history.items,
   activityAt: history.items.map((item) => item.created),
   sprints,
@@ -681,8 +679,6 @@ export const loadDeliveryReport = async (
 
   const pendingIssue = (shell: IssueShell): DeliveryIssueInput => ({
     ...shell,
-    ownWorklogSeconds: 0,
-    subtasks: [],
     changelog: [],
     activityAt: [],
     sprints: [],
@@ -842,8 +838,6 @@ export const loadDeliveryDetails = async (
   const familyRows = [...family.values()];
   const detailed = searched.shells.map((shell) => loaded.get(shell.key) ?? {
     ...shell,
-    ownWorklogSeconds: 0,
-    subtasks: [],
     changelog: [],
     activityAt: [],
     sprints: [],

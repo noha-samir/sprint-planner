@@ -47,7 +47,6 @@ export const accessRegistrySchema = z.object({
 /** User Management PUT: access registry (squad PM emails + users; PM roster people still live on Resources). */
 export const userManagementWriteSchema = accessRegistrySchema;
 
-export type AccessRegistryInput = z.infer<typeof accessRegistrySchema>;
 export type UserManagementWriteInput = z.infer<typeof userManagementWriteSchema>;
 
 /** Validate User Management PUT body (squads + users + squadAccounts). */

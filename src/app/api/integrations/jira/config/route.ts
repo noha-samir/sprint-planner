@@ -1,3 +1,4 @@
+import { normalizeJiraSiteUrl } from "@/lib/integrations/jira/credentials";
 import { NextResponse } from "next/server";
 import { ZodError } from "zod";
 import { requireSuperAdminAccess } from "@/lib/integrations/jira/apiAuth";
@@ -32,6 +33,13 @@ export async function PUT(request: Request) {
       );
     }
     return NextResponse.json({ error: "Invalid JSON body." }, { status: 400 });
+  }
+
+  if (typeof body.siteUrl === "string" && body.siteUrl.trim() && !normalizeJiraSiteUrl(body.siteUrl)) {
+    return NextResponse.json(
+      { error: "Jira site must be a Jira Cloud address like https://your-site.atlassian.net." },
+      { status: 400 },
+    );
   }
 
   const current = await readSquadJiraConfig(authResult.squadId);

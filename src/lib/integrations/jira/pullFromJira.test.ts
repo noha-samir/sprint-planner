@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Task } from "@/lib/scheduler/types";
 import {
-  bulkPullTasksFromJira,
   extractJiraUserField,
   formatBulkPullConfirmMessage,
   formatBulkPullSummary,
@@ -739,21 +738,6 @@ describe("formatBulkPullSummary status from subtasks", () => {
     });
     expect(text).toContain("Parent status updated from subtasks — push to update Jira");
     expect(text).toContain("Box Trips (To Do -> In Progress)");
-  });
-});
-
-describe("bulkPullTasksFromJira", () => {
-  it("skips no-link and fails Discoped", async () => {
-    const result = await bulkPullTasksFromJira(
-      [
-        baseTask({ id: "no-link", storyLink: "" }),
-        baseTask({ id: "discoped", status: "Discoped" }),
-      ],
-      defaultSquadJiraConfig(),
-    );
-    expect(result.skipped).toBe(1);
-    expect(result.failed).toBe(1);
-    expect(result.synced).toBe(0);
   });
 });
 

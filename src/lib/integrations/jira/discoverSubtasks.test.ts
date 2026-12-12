@@ -1,47 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   matchAllRoleSubtasksFromSummaries,
-  matchFeBeSubtasksFromSummaries,
   mergeDiscoveredIntoJiraMeta,
-  reconcileFeBeSubtaskKeys,
 } from "./discoverSubtasks";
-
-describe("matchFeBeSubtasksFromSummaries", () => {
-  it("matches FE, BE, Android, and IOS subtasks by summary prefix and story title", () => {
-    const result = matchFeBeSubtasksFromSummaries(
-      [
-        { key: "BR-1", summary: "[FE] Pricing Engine" },
-        { key: "BR-2", summary: "[BE] Pricing Engine" },
-        { key: "BR-3", summary: "[Android] Pricing Engine" },
-        { key: "BR-4", summary: "[IOS] Pricing Engine" },
-        { key: "BR-5", summary: "[FE] Other Story" },
-      ],
-      "Pricing Engine",
-    );
-    expect(result).toEqual({
-      feKey: "BR-1",
-      beKey: "BR-2",
-      androidKey: "BR-3",
-      iosKey: "BR-4",
-    });
-  });
-
-  it("maps legacy [MO] summaries to Android", () => {
-    const result = matchFeBeSubtasksFromSummaries(
-      [{ key: "BR-3", summary: "[MO] Pricing Engine" }],
-      "Pricing Engine",
-    );
-    expect(result).toEqual({ androidKey: "BR-3" });
-  });
-
-  it("falls back to role prefix when the story title is not in the summary", () => {
-    const result = matchFeBeSubtasksFromSummaries(
-      [{ key: "BR-1", summary: "[FE] Other Story" }],
-      "Pricing Engine",
-    );
-    expect(result).toEqual({ feKey: "BR-1" });
-  });
-});
 
 describe("matchAllRoleSubtasksFromSummaries", () => {
   it("keeps every role-prefixed subtask including multiple BEs", () => {
@@ -112,17 +73,5 @@ describe("mergeDiscoveredIntoJiraMeta", () => {
       expect.objectContaining({ key: "BR-11", assigneeName: "Morgan" }),
       expect.objectContaining({ key: "BR-13", assigneeName: "parker" }),
     ]);
-  });
-});
-
-describe("reconcileFeBeSubtaskKeys", () => {
-  it("prefers metadata keys that still exist under the parent", () => {
-    expect(
-      reconcileFeBeSubtaskKeys(
-        { feKey: "BR-1", beKey: "BR-2", androidKey: "BR-3", iosKey: "BR-4" },
-        { feKey: "BR-9", beKey: "BR-8", androidKey: "BR-7", iosKey: "BR-6" },
-        new Set(["BR-1", "BR-8", "BR-3", "BR-6"]),
-      ),
-    ).toEqual({ feKey: "BR-1", beKey: "BR-8", androidKey: "BR-3", iosKey: "BR-6" });
   });
 });

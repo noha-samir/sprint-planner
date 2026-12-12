@@ -7,7 +7,7 @@ import { sanitizeSquadKey } from "@/lib/authz/permissions";
 import { applyAssigneeMappings } from "./autoAssigneeMap";
 import { MISSING_JIRA_EMAIL } from "./missingJiraEmail";
 import type { SquadJiraConfig } from "./types";
-import { fetchJiraUserByAccountId, resolveJiraAccountForPlannerName } from "./userSearch";
+import { fetchJiraUserByAccountId } from "./userSearch";
 
 export type PersonAccountSync = {
   accountId: string;
@@ -268,65 +268,6 @@ const pointHomeAtAccount = async (squadId: string, name: string, displayName: st
     }
     await tx.personHome.delete({ where: { jiraAccountId: current.jiraAccountId } });
   });
-};
-
-/**
- * Find one Jira account by the person's name and store it on People and Access.
- * Several Jira users with that name are refused. An Access email is linked when it matches the Jira email.
- * @param squadId - Squad whose Jira site and roster to update.
- * @param name - Person name to search in Jira.
- * @param accessEmail - Access user to link when the sync starts from Access. Empty from People.
- * @returns The Jira account, whether Access was linked, and any roster renames.
- */
-export const syncPersonAccountByName = async (
-  squadId: string,
-  name: string,
-  accessEmail?: string | null,
-): Promise<PersonAccountSync> => {
-  const safeSquad = sanitizeSquadKey(squadId);
-  const safeName = name.trim();
-  const requestedEmail = accessEmail?.trim().toLowerCase() ?? "";
-  if (!safeSquad || !safeName) {
-    throw fail("Choose a squad and a person.", 400);
-  }
-  let recorded = false;
-  const failSync = async (message: string, status: number, accountId = ""): Promise<never> => {
-    recorded = true;
-    await markJiraSync(await emailsForPerson(safeSquad, safeName, accountId, requestedEmail), false, message);
-    throw fail(message, status);
-  };
-  try {
-    const credentials = await requireJiraApiCredentials(safeSquad);
-    const resolved = await resolveJiraAccountForPlannerName(credentials, safeName);
-    if (!resolved.accountId) {
-      await failSync(
-        resolved.candidates.length > 1
-          ? `Several Jira users match "${safeName}".`
-          : `Jira has no user named "${safeName}".`,
-        resolved.candidates.length > 1 ? 409 : 404,
-      );
-    }
-    const accountId = resolved.accountId ?? "";
-    const jiraUser = (await fetchJiraUserByAccountId(credentials, accountId)) ?? {
-      accountId,
-      displayName: resolved.candidates.find((user) => user.accountId === accountId)?.displayName ?? safeName,
-      email: null,
-    };
-    return await completePersonSync(
-      safeSquad,
-      safeName,
-      jiraUser.accountId || accountId,
-      jiraUser.displayName.trim() || safeName,
-      jiraUser.email?.trim().toLowerCase() ?? "",
-      requestedEmail,
-    );
-  } catch (error) {
-    if (!recorded) {
-      const message = error instanceof Error ? error.message : "Could not sync this person from Jira.";
-      await markJiraSync(await emailsForPerson(safeSquad, safeName, "", requestedEmail), false, message);
-    }
-    throw error;
-  }
 };
 
 /**

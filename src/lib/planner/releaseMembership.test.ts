@@ -18,15 +18,6 @@ vi.mock("@/lib/db/prisma", () => ({
   },
 }));
 
-vi.mock("@/lib/access/grantReviewerAccess", () => ({
-  assignAccessTitle: vi.fn(),
-  placeAccessProfile: vi.fn(),
-}));
-
-vi.mock("@/lib/access/syncAccessJiraName", () => ({
-  syncRosterNameToJira: vi.fn(),
-}));
-
 import { releaseMembership } from "./personRoster";
 
 describe("releaseMembership", () => {

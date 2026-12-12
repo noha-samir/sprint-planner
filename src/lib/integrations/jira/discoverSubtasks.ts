@@ -95,28 +95,6 @@ export const matchAllRoleSubtasksFromSummaries = (children: JiraSubtaskRef[]): D
 };
 
 /**
- * First matching [FE]/[BE]/[Android]/[IOS] subtask per role (push discovery).
- * Prefers summaries that include the story title, then any role-prefixed child.
- */
-export const matchFeBeSubtasksFromSummaries = (
-  children: JiraSubtaskRef[],
-  storyName: string,
-): DiscoveredFeBeKeys => {
-  const title = storyName.trim().toLowerCase();
-  const preferred = title
-    ? children.filter((child) => child.summary.trim().toLowerCase().includes(title))
-    : children;
-  const pool = preferred.length > 0 ? preferred : children;
-  const all = matchAllRoleSubtasksFromSummaries(pool);
-  return {
-    feKey: all.fe[0],
-    beKey: all.be[0],
-    androidKey: all.android[0],
-    iosKey: all.ios[0],
-  };
-};
-
-/**
  * List a parent's subtasks (key, summary, status) from the parent issue itself.
  * Unlike JQL search, this reflects subtasks created moments ago (the search index can lag).
  * @param credentials - Jira API credentials.
@@ -196,65 +174,6 @@ export const listParentSubtasks = async (
     return refsFromSearchIssues(searched);
   }
   return listParentSubtasksFromIssue(credentials, parentIssueKey);
-};
-
-const keysFromPlannerMeta = (
-  jiraMeta: TaskJiraMeta | undefined,
-  parentIssueKey: string,
-): DiscoveredFeBeKeys => {
-  if (jiraMeta?.parentIssueKey && jiraMeta.parentIssueKey !== parentIssueKey) {
-    return {};
-  }
-  return {
-    feKey: jiraMeta?.subtasks.find((item) => item.role === "fe")?.key,
-    beKey: jiraMeta?.subtasks.find((item) => item.role === "be")?.key,
-    androidKey: jiraMeta?.subtasks.find(
-      (item) => item.role === "android" || (item.role as string) === "mo",
-    )?.key,
-    iosKey: jiraMeta?.subtasks.find((item) => item.role === "ios")?.key,
-  };
-};
-
-/**
- * Keep planner metadata keys only when they still exist under the parent story.
- */
-export const reconcileFeBeSubtaskKeys = (
-  fromMeta: DiscoveredFeBeKeys,
-  fromJira: DiscoveredFeBeKeys,
-  childKeys: Set<string>,
-): DiscoveredFeBeKeys => {
-  const pick = (metaKey?: string, jiraKey?: string): string | undefined => {
-    if (metaKey && childKeys.has(metaKey)) {
-      return metaKey;
-    }
-    if (jiraKey && childKeys.has(jiraKey)) {
-      return jiraKey;
-    }
-    return undefined;
-  };
-
-  return {
-    feKey: pick(fromMeta.feKey, fromJira.feKey),
-    beKey: pick(fromMeta.beKey, fromJira.beKey),
-    androidKey: pick(fromMeta.androidKey, fromJira.androidKey),
-    iosKey: pick(fromMeta.iosKey, fromJira.iosKey),
-  };
-};
-
-/**
- * Resolve existing FE/BE/Android/IOS subtask keys from planner metadata and/or Jira API.
- */
-export const discoverFeBeSubtasks = async (
-  credentials: JiraApiCredentials,
-  parentIssueKey: string,
-  storyName: string,
-  jiraMeta?: TaskJiraMeta,
-): Promise<DiscoveredFeBeKeys> => {
-  const fromMeta = keysFromPlannerMeta(jiraMeta, parentIssueKey);
-  const children = await listParentSubtasks(credentials, parentIssueKey);
-  const childKeys = new Set(children.map((child) => child.key));
-  const fromJira = matchFeBeSubtasksFromSummaries(children, storyName);
-  return reconcileFeBeSubtaskKeys(fromMeta, fromJira, childKeys);
 };
 
 type DiscoverTaskAssignees = {

@@ -118,14 +118,12 @@ export const buildResourceSets = (resources: Resource[]) => {
 /**
  * Split an assignee cell ("Ali, Sara") and keep only names on the roster for that role.
  * @param raw - Cell text; names separated by commas, semicolons or new lines.
- * @param type - Resource type the cell belongs to.
  * @param label - Role label used in warnings, e.g. "BE".
  * @param knownNames - Roster names for that role (see `buildResourceSets`).
  * @returns Unique known names in typed order, plus one warning per unknown name.
  */
 export const resolveAssignees = (
   raw: string,
-  type: ResourceType,
   label: string,
   knownNames: Set<string>,
 ): { names: string[]; warnings: string[] } => {
@@ -846,9 +844,6 @@ const bulkDraftFieldOrder: (keyof BulkTaskDraftRow)[] = [
 
 export const bulkDraftFieldOrderForGrid = bulkDraftFieldOrder;
 
-export const bulkDraftFieldAt = (colIndex: number): keyof BulkTaskDraftRow | undefined =>
-  bulkDraftFieldOrder[colIndex];
-
 export const isBulkAssigneeDraftField = (field: keyof BulkTaskDraftRow | undefined): boolean =>
   field === "beDevsRaw" ||
   field === "feDevsRaw" ||
@@ -1271,12 +1266,12 @@ const parseRowCells = (
   const qcKnown = resourceSets.get("QC") ?? new Set<string>();
   const pmKnown = resourceSets.get("PM") ?? new Set<string>();
 
-  const be = resolveAssignees(beRaw, "BE", "BE", beKnown);
-  const fe = resolveAssignees(feRaw, "FE", "FE", feKnown);
-  const android = resolveAssignees(androidRaw, "MO", "MO", moKnown);
-  const ios = resolveAssignees(iosRaw, "MO", "MO", moKnown);
-  const qc = resolveAssignees(qcRaw, "QC", "QC", qcKnown);
-  const pm = resolveAssignees(pmRaw, "PM", "PM", pmKnown);
+  const be = resolveAssignees(beRaw, "BE", beKnown);
+  const fe = resolveAssignees(feRaw, "FE", feKnown);
+  const android = resolveAssignees(androidRaw, "MO", moKnown);
+  const ios = resolveAssignees(iosRaw, "MO", moKnown);
+  const qc = resolveAssignees(qcRaw, "QC", qcKnown);
+  const pm = resolveAssignees(pmRaw, "PM", pmKnown);
 
   // IOS cell data (assignees and/or hours) implies Needs iOS — no separate flag column.
   const needsIos = ios.names.length > 0 || iosHours > 0;
@@ -1392,7 +1387,7 @@ export const resolveBulkTaskRow = (draft: BulkTaskDraftRow, resources: Resource[
     resourceSets,
   );
   const pmKnown = resourceSets.get("PM") ?? new Set<string>();
-  const pm = resolveAssignees(draft.productManagersRaw ?? "", "PM", "PM", pmKnown);
+  const pm = resolveAssignees(draft.productManagersRaw ?? "", "PM", pmKnown);
   return {
     ...parsed,
     productManagers: pm.names,

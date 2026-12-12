@@ -298,10 +298,3 @@ const RESOURCE_INSIGHT_BUCKET_RANK: Record<ResourceInsightStatusBucket, number> 
 /** Sort key for resource insight: To Do → In Progress → In Review → Done. */
 export const resourceInsightStatusRank = (status: string): number =>
   RESOURCE_INSIGHT_BUCKET_RANK[resourceInsightStatusBucket(status)];
-
-export const RESOURCE_INSIGHT_BUCKET_LABELS: Record<ResourceInsightStatusBucket, string> = {
-  todo: "To Do",
-  "in-progress": "In Progress",
-  "in-review": "In Review",
-  done: "Done",
-};

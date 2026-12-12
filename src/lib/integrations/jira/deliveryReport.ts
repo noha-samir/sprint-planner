@@ -1,21 +1,12 @@
 /**
  * Pure delivery-report rules. Jira I/O lives in deliveryReportFetch.ts.
- * Hours come from worklogs passed in. Missing worklogs stay null, never zero.
+ * Hours are Jira estimates. Missing estimates stay null, never zero.
  */
-
-export const DELIVERY_HOURS_NOTE =
-  "Actual hours are all Jira worklogs on that record. Estimated hours are the Development and Testing estimate fields. No worklog is -, not zero.";
 
 export const DELIVERY_ESTIMATE_NOTE =
   "Estimated hours are the Development and Testing estimate fields. Dev is the development estimate. Test is the testing estimate. Total is those two added. An empty field is -, not zero. Logged worklogs stay hidden.";
 
 export const DELIVERY_DURATION_NOTE = "Durations are calendar days, not engineering hours.";
-
-export const DELIVERY_RELEASE_NOTE =
-  "Released means the parent story is Production, Done, or Released. Subtask status is ignored. An Epic is partial when some of its stories are released and some are not.";
-
-export const DELIVERY_BACKLOG_NOTE =
-  "Backlog is Backlog or To Do that the squad already put in a sprint, including tickets that later went back to backlog. Product backlog that never entered a sprint is left out.";
 
 export type DeliveryMode = "worked" | "released";
 
@@ -31,20 +22,6 @@ export type DeliveryOutcome =
 /** Shipped tickets only. One sprint is on time. Two or more is carried over. */
 export type DeliveryScheduleMark = "on-time" | "carried-over";
 
-/** Statuses that close a ticket for the dated report. The last change inside the dates wins. */
-export const DELIVERY_OUTCOME_STATUSES = [
-  "Production",
-  "Done",
-  "Released",
-  "Blocked",
-  "Cancelled",
-  "Discoped",
-  "Backlog",
-  "To Do",
-  "Ready for Production",
-  "STAGING",
-] as const;
-
 export type DeliveryPreset = "last-month" | "last-3-months" | "last-6-months" | "last-year" | "custom";
 
 export type DeliveryStatus =
@@ -59,8 +36,6 @@ export type DeliveryStatus =
   | "cancelled";
 
 export type ReleaseStatus = "fully-released" | "partially-released" | "not-released";
-
-export type WorklogBucket = "development" | "testing" | "other";
 
 export type ReleaseDateSource = "changelog" | "status-category";
 
@@ -78,13 +53,6 @@ export interface DeliveryBoardSprint {
   state: string;
   startDate: string | null;
   endDate: string | null;
-}
-
-export interface DeliverySubtaskRef {
-  key: string;
-  summary: string;
-  bucket: WorklogBucket;
-  seconds: number;
 }
 
 export interface DeliveryChangelogItem {
@@ -176,11 +144,8 @@ export interface DeliveryIssueInput {
   parentSummary: string | null;
   estimatedDevelopmentHours: number | null;
   estimatedTestingHours: number | null;
-  /** Worklogs logged on this issue itself. They count as other actual hours. */
-  ownWorklogSeconds: number;
-  subtasks: DeliverySubtaskRef[];
   changelog: DeliveryChangelogItem[];
-  /** Changelog and worklog timestamps used to decide whether work happened in the period. */
+  /** Changelog timestamps used to decide whether work happened in the period. */
   activityAt: string[];
   sprints: DeliverySprintRef[];
   comment: string | null;
@@ -229,13 +194,8 @@ export interface DeliveryChildRecord {
   releaseDate: string | null;
   estimatedDevelopmentHours: number | null;
   estimatedTestingHours: number | null;
-  actualDevelopmentHours: number | null;
-  actualTestingHours: number | null;
-  actualOtherHours: number | null;
-  totalActualHours: number | null;
   sprintCount: number;
   sprintNames: string[];
-  subtasks: Array<{ key: string; summary: string; bucket: WorklogBucket }>;
   releaseNotes: string | null;
   blockerDetails: string | null;
   cancellationReason: string | null;
@@ -266,10 +226,6 @@ export interface DeliveryRecord {
   testingEnd: string | null;
   testingDurationDays: number | null;
   estimatedTestingHours: number | null;
-  actualDevelopmentHours: number | null;
-  actualTestingHours: number | null;
-  actualOtherHours: number | null;
-  totalActualHours: number | null;
   sprintCount: number;
   sprintNames: string[];
   sprintStarted: string | null;
@@ -319,10 +275,6 @@ export interface DeliverySummary {
   stillWorking: number;
   totalEstimatedDevelopmentHours: number | null;
   totalEstimatedTestingHours: number | null;
-  totalActualDevelopmentHours: number | null;
-  totalActualTestingHours: number | null;
-  totalActualOtherHours: number | null;
-  totalActualEngineeringHours: number | null;
   averageDevelopmentDurationDays: number | null;
   averageTestingDurationDays: number | null;
   averageLifecycleDurationDays: number | null;
@@ -403,8 +355,6 @@ export const SQUAD_DELIVERY_HISTORY_STATUSES = [
 const ENGINEERING_HISTORY_STATUSES = new Set<string>(
   SQUAD_DELIVERY_HISTORY_STATUSES.map((status) => status.toLowerCase()),
 );
-
-export const SPRINT_HISTORY_CAP = 30;
 
 const DEV_START = new Set(["in progress"]);
 const DEV_END = new Set([
@@ -572,19 +522,6 @@ export const scheduleMarkFor = (outcome: DeliveryOutcome | null, sprintCount: nu
 };
 
 /**
- * Classify a subtask summary into a worklog bucket.
- * Planner dev subtasks start with [FE], [BE], [Android], or [IOS]. A QC subtask starts with [QC] or QC.
- * Anything else, including the parent story itself, is other.
- * @param summary - Jira subtask summary.
- */
-export const worklogBucketForSubtaskSummary = (summary: string): WorklogBucket => {
-  const trimmed = summary.trim();
-  if (/^\[\s*(fe|be|android|ios)\s*\]/i.test(trimmed)) return "development";
-  if (/^\[\s*qc\s*\]/i.test(trimmed) || /^qc\b/i.test(trimmed)) return "testing";
-  return "other";
-};
-
-/**
  * Report order for issue types. Anything else sorts after these.
  * Epic, Story, Technical Task, Task, Sub-task, Bug, Production Bug.
  * @param issueType - Jira issue type or the report label.
@@ -746,71 +683,6 @@ export const addHours = (left: number | null, right: number | null): number | nu
 };
 
 /**
- * Total logged hours from development and testing. Time outside those two roles is not included.
- * @param development - Actual development hours, or null.
- * @param testing - Actual testing hours, or null.
- */
-export const totalActualHours = (development: number | null, testing: number | null): number | null =>
-  addHours(development, testing);
-
-/**
- * Turn worklog seconds into hour buckets. A parent story's own worklogs are other.
- * A subtask row passes its own bucket so [FE] or QC time is not left in other.
- * @param ownWorklogSeconds - Seconds logged on this issue.
- * @param subtasks - Child worklogs already classified.
- * @param ownBucket - Bucket for this issue's own worklogs. Omitted means other.
- */
-export const hoursFromWorklogs = (
-  ownWorklogSeconds: number,
-  subtasks: Array<Pick<DeliverySubtaskRef, "bucket" | "seconds">>,
-  ownBucket?: WorklogBucket,
-): {
-  development: number | null;
-  testing: number | null;
-  other: number | null;
-  total: number | null;
-} => {
-  let developmentSeconds = 0;
-  let testingSeconds = 0;
-  let otherSeconds = 0;
-  let sawDevelopment = false;
-  let sawTesting = false;
-  let sawOther = false;
-  if (ownWorklogSeconds > 0) {
-    const bucket = ownBucket ?? "other";
-    if (bucket === "development") {
-      developmentSeconds += ownWorklogSeconds;
-      sawDevelopment = true;
-    } else if (bucket === "testing") {
-      testingSeconds += ownWorklogSeconds;
-      sawTesting = true;
-    } else {
-      otherSeconds += ownWorklogSeconds;
-      sawOther = true;
-    }
-  }
-  for (const subtask of subtasks) {
-    if (subtask.seconds <= 0) continue;
-    if (subtask.bucket === "development") {
-      developmentSeconds += subtask.seconds;
-      sawDevelopment = true;
-    } else if (subtask.bucket === "testing") {
-      testingSeconds += subtask.seconds;
-      sawTesting = true;
-    } else {
-      otherSeconds += subtask.seconds;
-      sawOther = true;
-    }
-  }
-  const toHours = (seconds: number, seen: boolean) =>
-    seen ? Math.round((seconds / 3600) * 100) / 100 : null;
-  const development = toHours(developmentSeconds, sawDevelopment);
-  const testing = toHours(testingSeconds, sawTesting);
-  const other = toHours(otherSeconds, sawOther);
-  return { development, testing, other, total: totalActualHours(development, testing) };
-};
-
-/**
  * Inclusive calendar-day bounds for a yyyy-MM-dd range, in UTC.
  * @param day - Date-only string.
  * @param bound - Start of that day, or end of that day.
@@ -953,31 +825,6 @@ export const matchReleasedInPeriod = (issue: DeliveryIssueInput, from: string, t
     };
   }
   return { matched: false, releaseDate: null, releaseCompletionDate: null, source: null };
-};
-
-/**
- * Work happened in the period when a sprint overlaps it, or a changelog or worklog timestamp falls inside it.
- * @param issue - Parent issue.
- * @param from - Range start.
- * @param to - Range end.
- * @param overlappingSprintIds - Sprint ids already known to overlap the range.
- */
-export const matchesWorkedPeriod = (
-  issue: DeliveryIssueInput,
-  from: string,
-  to: string,
-  overlappingSprintIds: ReadonlySet<number>,
-): boolean => {
-  if (
-    issue.sprints.some(
-      (sprint) =>
-        (sprint.id != null && overlappingSprintIds.has(sprint.id)) ||
-        sprintWindowOverlaps(sprint.startDate, sprint.endDate, from, to),
-    )
-  ) {
-    return true;
-  }
-  return issue.activityAt.some((stamp) => instantInRange(stamp, from, to));
 };
 
 const DONE_STATUSES = new Set(["done", "completed"]);
@@ -1341,20 +1188,6 @@ const sprintCompletedName = (sprints: DeliverySprintRef[], releaseDate: string |
   return hit?.name ?? null;
 };
 
-const joinNotes = (values: Array<string | null | undefined>): string | null => {
-  const parts: string[] = [];
-  const seen = new Set<string>();
-  for (const value of values) {
-    const text = value?.trim();
-    if (!text || seen.has(text)) continue;
-    seen.add(text);
-    parts.push(text);
-  }
-  if (parts.length === 0) return null;
-  const joined = parts.join(" | ");
-  return joined.length > 1000 ? `${joined.slice(0, 1000)}…` : joined;
-};
-
 interface BuiltIssue {
   issue: DeliveryIssueInput;
   matched: boolean;
@@ -1364,7 +1197,6 @@ interface BuiltIssue {
   createdInPeriod: boolean;
   completedNotReleased: boolean;
   inProgressAtPeriodEnd: boolean;
-  hours: ReturnType<typeof hoursFromWorklogs>;
   release: ReleaseMatch;
   deliveryStatus: DeliveryStatus;
   releaseStatus: ReleaseStatus;
@@ -1422,11 +1254,6 @@ const buildIssue = (
     createdInPeriod: flags.createdInPeriod,
     completedNotReleased: flags.completedNotReleased,
     inProgressAtPeriodEnd: flags.inProgressAtPeriodEnd,
-    hours: hoursFromWorklogs(
-      issue.ownWorklogSeconds,
-      issue.subtasks,
-      issue.isSubtask ? worklogBucketForSubtaskSummary(issue.summary) : undefined,
-    ),
     release,
     deliveryStatus: deliveryStatusForParent(issue.status),
     releaseStatus: releaseStatusForParent(issue.status),
@@ -1464,38 +1291,6 @@ const notesFor = (
   return { releaseNotes: null, blockerDetails: null, cancellationReason: null, notes: comment };
 };
 
-const toChild = (built: BuiltIssue): DeliveryChildRecord => {
-  const notes = notesFor(built.issue, built.deliveryStatus);
-  return {
-    key: built.issue.key,
-    name: built.issue.summary || built.issue.key,
-    issueType: recordTypeForIssue(built.issue.issueType),
-    jiraStatus: built.issue.status,
-    deliveryStatus: built.deliveryStatus,
-    releaseStatus: built.releaseStatus,
-    matchedPeriod: built.matched,
-    workedInPeriod: built.workedInPeriod,
-    releasedInPeriod: built.releasedInPeriod,
-    releaseDate: built.release.releaseDate,
-    estimatedDevelopmentHours: built.issue.estimatedDevelopmentHours,
-    estimatedTestingHours: built.issue.estimatedTestingHours,
-    actualDevelopmentHours: built.hours.development,
-    actualTestingHours: built.hours.testing,
-    actualOtherHours: built.hours.other,
-    totalActualHours: built.hours.total,
-    sprintCount: built.sprints.length,
-    sprintNames: built.sprints.map((sprint) => sprint.name),
-    subtasks: built.issue.subtasks.map((subtask) => ({
-      key: subtask.key,
-      summary: subtask.summary,
-      bucket: subtask.bucket,
-    })),
-    releaseNotes: notes.releaseNotes,
-    blockerDetails: notes.blockerDetails,
-    cancellationReason: notes.cancellationReason,
-  };
-};
-
 const recordFromBuilt = (built: BuiltIssue, children: DeliveryChildRecord[]): DeliveryRecord => {
   const notes = notesFor(built.issue, built.deliveryStatus);
   const releaseDate = built.release.releaseDate;
@@ -1529,10 +1324,6 @@ const recordFromBuilt = (built: BuiltIssue, children: DeliveryChildRecord[]): De
     testingEnd: built.testingEnd,
     testingDurationDays: calendarDaysBetween(built.testingStart, built.testingEnd),
     estimatedTestingHours: built.issue.estimatedTestingHours,
-    actualDevelopmentHours: built.hours.development,
-    actualTestingHours: built.hours.testing,
-    actualOtherHours: built.hours.other,
-    totalActualHours: built.hours.total,
     sprintCount: built.sprints.length,
     sprintNames: built.sprints.map((sprint) => sprint.name),
     sprintStarted: sprintStartedName(built.sprints),
@@ -1556,50 +1347,6 @@ const recordFromBuilt = (built: BuiltIssue, children: DeliveryChildRecord[]): De
     notes: notes.notes,
     children,
   };
-};
-
-/**
- * Epic delivery from its child stories. No children falls back to the Epic's own status.
- * Partial exists only here.
- * @param children - Child story records.
- * @param epicStatus - Epic status when it has no children in the report.
- */
-export const epicStatusFromChildren = (
-  children: Array<Pick<DeliveryChildRecord, "deliveryStatus" | "releaseStatus">>,
-  epicStatus: string,
-): { deliveryStatus: DeliveryStatus; releaseStatus: ReleaseStatus } => {
-  if (children.length === 0) {
-    return {
-      deliveryStatus: deliveryStatusForParent(epicStatus),
-      releaseStatus: releaseStatusForParent(epicStatus),
-    };
-  }
-  const released = children.filter((child) => child.releaseStatus === "fully-released").length;
-  if (released === children.length) {
-    return { deliveryStatus: "fully-released", releaseStatus: "fully-released" };
-  }
-  if (released > 0) {
-    return { deliveryStatus: "partially-released", releaseStatus: "partially-released" };
-  }
-  if (children.every((child) => child.deliveryStatus === "cancelled")) {
-    return { deliveryStatus: "cancelled", releaseStatus: "not-released" };
-  }
-  if (children.some((child) => child.deliveryStatus === "blocked")) {
-    return { deliveryStatus: "blocked", releaseStatus: "not-released" };
-  }
-  if (children.every((child) => child.deliveryStatus === "completed-not-released")) {
-    return { deliveryStatus: "completed-not-released", releaseStatus: "not-released" };
-  }
-  if (children.every((child) => child.deliveryStatus === "backlog")) {
-    return { deliveryStatus: "backlog", releaseStatus: "not-released" };
-  }
-  if (children.every((child) => child.deliveryStatus === "no-status")) {
-    return { deliveryStatus: "no-status", releaseStatus: "not-released" };
-  }
-  if (children.every((child) => child.deliveryStatus === "other")) {
-    return { deliveryStatus: "other", releaseStatus: "not-released" };
-  }
-  return { deliveryStatus: "in-progress", releaseStatus: "not-released" };
 };
 
 export type ChildEstimate = {
@@ -1698,112 +1445,10 @@ export const summarizeDeliveryRecords = (records: DeliveryRecord[], stillWorking
     stillWorking,
     totalEstimatedDevelopmentHours: sumField(hourRecords.map((record) => record.estimatedDevelopmentHours)),
     totalEstimatedTestingHours: sumField(hourRecords.map((record) => record.estimatedTestingHours)),
-    totalActualDevelopmentHours: sumField(records.map((record) => record.actualDevelopmentHours)),
-    totalActualTestingHours: sumField(records.map((record) => record.actualTestingHours)),
-    totalActualOtherHours: sumField(records.map((record) => record.actualOtherHours)),
-    totalActualEngineeringHours: sumField(records.map((record) => record.totalActualHours)),
     averageDevelopmentDurationDays: averageDays(records.map((record) => record.developmentDurationDays)),
     averageTestingDurationDays: averageDays(records.map((record) => record.testingDurationDays)),
     averageLifecycleDurationDays: averageDays(records.map((record) => record.lifecycleDurationDays)),
     sprintCount: sprintKeys.size,
-  };
-};
-
-const epicRecord = (epic: BuiltIssue, children: BuiltIssue[]): DeliveryRecord => {
-  const childRecords = children.map(toChild);
-  const status = epicStatusFromChildren(childRecords, epic.issue.status);
-  const useChildren = childRecords.length > 0;
-  const estimatedDevelopmentHours = useChildren
-    ? sumField(childRecords.map((child) => child.estimatedDevelopmentHours))
-    : epic.issue.estimatedDevelopmentHours;
-  const estimatedTestingHours = useChildren
-    ? sumField(childRecords.map((child) => child.estimatedTestingHours))
-    : epic.issue.estimatedTestingHours;
-  const actualDevelopmentHours = useChildren
-    ? sumField([epic.hours.development, ...childRecords.map((child) => child.actualDevelopmentHours)])
-    : epic.hours.development;
-  const actualTestingHours = useChildren
-    ? sumField([epic.hours.testing, ...childRecords.map((child) => child.actualTestingHours)])
-    : epic.hours.testing;
-  const actualOtherHours = useChildren
-    ? sumField([epic.hours.other, ...childRecords.map((child) => child.actualOtherHours)])
-    : epic.hours.other;
-  const sprints = uniqueSprints([epic.issue, ...children].flatMap((item) => item.sprints));
-  const releaseDates = childRecords.map((child) => child.releaseDate);
-  const completionDates = children.map((child) => child.release.releaseCompletionDate ?? child.release.releaseDate);
-  const releaseDate = earliestIso(releaseDates);
-  const fully = status.releaseStatus === "fully-released";
-  const developmentStart = earliestIso([epic.developmentStart, ...children.map((child) => child.developmentStart)]);
-  const developmentEnd = latestIso([epic.developmentEnd, ...children.map((child) => child.developmentEnd)]);
-  const testingStart = earliestIso([epic.testingStart, ...children.map((child) => child.testingStart)]);
-  const testingEnd = latestIso([epic.testingEnd, ...children.map((child) => child.testingEnd)]);
-  const source = children.some((child) => child.release.source === "status-category")
-    ? "status-category"
-    : children.some((child) => child.release.source === "changelog") || epic.release.source
-      ? epic.release.source ?? "changelog"
-      : null;
-  const notes = notesFor(epic.issue, status.deliveryStatus);
-  return {
-    key: epic.issue.key,
-    name: epic.issue.summary || epic.issue.key,
-    recordType: "Epic",
-    parentEpicKey: null,
-    parentEpicName: null,
-    parentKey: null,
-    deliveryStatus: status.deliveryStatus,
-    releaseStatus: status.releaseStatus,
-    workedInPeriod: epic.workedInPeriod || children.some((child) => child.workedInPeriod),
-    releasedInPeriod: epic.releasedInPeriod || children.some((child) => child.releasedInPeriod),
-    completedInPeriod: epic.completedInPeriod || children.some((child) => child.completedInPeriod),
-    createdInPeriod: epic.createdInPeriod,
-    completedNotReleased: epic.completedNotReleased || children.some((child) => child.completedNotReleased),
-    inProgressAtPeriodEnd: epic.inProgressAtPeriodEnd || children.some((child) => child.inProgressAtPeriodEnd),
-    jiraStatus: epic.issue.status,
-    productionRollout: productionRolloutForIssue(
-      "Epic",
-      epic.issue.status,
-      children.map((child) => child.issue.status),
-    ),
-    developmentStart,
-    developmentEnd,
-    developmentDurationDays: calendarDaysBetween(developmentStart, developmentEnd),
-    estimatedDevelopmentHours,
-    testingStart,
-    testingEnd,
-    testingDurationDays: calendarDaysBetween(testingStart, testingEnd),
-    estimatedTestingHours,
-    actualDevelopmentHours,
-    actualTestingHours,
-    actualOtherHours,
-    totalActualHours: totalActualHours(actualDevelopmentHours, actualTestingHours),
-    sprintCount: sprints.length,
-    sprintNames: sprints.map((sprint) => sprint.name),
-    sprintStarted: sprintStartedName(sprints),
-    sprintCompleted: fully ? sprintCompletedName(sprints, latestIso(completionDates)) : sprintCompletedName(sprints, releaseDate),
-    carriedOver: sprints.length > 1,
-    outcome: epic.outcome,
-    outcomeAt: epic.outcomeAt,
-    scheduleMark: scheduleMarkFor(epic.outcome, sprints.length),
-    productionReleaseDate: epic.outcomeAt ?? releaseDate,
-    productionReleaseCompletionDate: fully ? latestIso(completionDates.filter((date) => date && date !== releaseDate)) : null,
-    releaseDateSource: releaseDate ? source : null,
-    lifecycleDurationDays: calendarDaysBetween(
-      earliestIso([developmentStart, testingStart, ...sprints.map((sprint) => sprint.startDate)]),
-      latestIso([...(fully ? completionDates : []), releaseDate, testingEnd, developmentEnd]),
-    ),
-    blockedDurationDays: sumField([
-      epic.blockedDurationDays,
-      ...children.map((child) => child.blockedDurationDays),
-    ]),
-    releaseNotes: joinNotes([notes.releaseNotes, ...childRecords.map((child) => child.releaseNotes)]),
-    blockerDetails: joinNotes([notes.blockerDetails, ...childRecords.map((child) => child.blockerDetails)]),
-    cancellationReason: joinNotes([
-      notes.cancellationReason,
-      ...childRecords.map((child) => child.cancellationReason),
-    ]),
-    cancellationDate: earliestIso([epic.cancellationDate, ...children.map((child) => child.cancellationDate)]),
-    notes: notes.notes,
-    children: childRecords,
   };
 };
 
@@ -1919,8 +1564,6 @@ export const resolveDeliveryRange = (
   return { from: shiftMonths(now, months), to };
 };
 
-const quotedStatusList = (statuses: readonly string[]): string => statuses.map((status) => `"${status}"`).join(", ");
-
 /**
  * Option ids and labels on a Jira Squad select, including a multi-select.
  * @param fieldValue - The Squad field from a Jira issue, or null when it was not returned.
@@ -1980,31 +1623,6 @@ export const keepDeliverySquadIssue = (
 };
 
 /**
- * Keep Backlog and To Do only when the ticket is in a sprint, was in a closed sprint, or already moved through engineering and came back.
- * Other statuses stay. The date range is not part of this clause.
- */
-export const deliveryCommitmentJql = (): string =>
-  `(status not in ("Backlog", "To Do") OR sprint is not EMPTY OR sprint in closedSprints() OR status WAS IN (${quotedStatusList(SQUAD_DELIVERY_HISTORY_STATUSES)}))`;
-
-/**
- * JQL for backlog tickets whose keys came from a sprint report.
- * Those tickets were in a sprint and may now have an empty sprint field.
- * @param input - Project, squad clause, and issue keys from sprint reports.
- */
-export const buildReturnedBacklogJql = (input: {
-  projectKey: string;
-  squadClause: string;
-  keys: string[];
-  excludedIssueTypes?: readonly string[];
-}): string | null => {
-  const projectKey = input.projectKey.trim().toUpperCase();
-  const squadClause = input.squadClause.trim();
-  const keys = [...new Set(input.keys.map((key) => key.trim().toUpperCase()).filter((key) => /^[A-Z][A-Z0-9]+-\d+$/.test(key)))];
-  if (!/^[A-Z][A-Z0-9]+$/.test(projectKey) || !squadClause || keys.length === 0) return null;
-  return `project = "${projectKey}" AND key in (${keys.join(", ")}) AND issuetype not in subTaskIssueTypes() AND ${excludedDeliveryTypeJql(input.excludedIssueTypes)} AND ${squadClause} AND status in ("Backlog", "To Do") ORDER BY key ASC`;
-};
-
-/**
  * The calendar day after a yyyy-MM-dd date. Used as an exclusive end so the end date itself is included.
  * @param day - Inclusive end date.
  */
@@ -2050,80 +1668,6 @@ export const buildDeliverySearchJql = (input: {
   if (!squadClause || !/^\d{4}-\d{2}-\d{2}$/.test(input.from) || !/^\d{4}-\d{2}-\d{2}$/.test(input.to)) return null;
   const typeClause = input.scope === "subtask" ? "issuetype in subTaskIssueTypes()" : "issuetype not in subTaskIssueTypes()";
   return `project = "${projectKey}" AND ${typeClause} AND ${excludedDeliveryTypeJql(input.excludedIssueTypes)} AND ${squadClause} AND ${deliveryOutcomeJql(input.from, input.to, input.sprintIds ?? [])} ORDER BY updated DESC`;
-};
-
-/**
- * JQL for tickets still being worked in a sprint that overlaps the dates.
- * Current status is not a final state. The detail pass drops any that reached one inside the dates.
- * @param input - Project, squad clause, and sprint ids that overlap the dates.
- */
-export const buildDeliveryStillWorkingJql = (input: {
-  projectKey: string;
-  squadClause: string;
-  sprintIds: number[];
-  excludedIssueTypes?: readonly string[];
-}): string | null => {
-  const projectKey = input.projectKey.trim().toUpperCase();
-  const squadClause = input.squadClause.trim();
-  const sprintIds = [...new Set(input.sprintIds.filter((id) => Number.isInteger(id) && id > 0))];
-  if (!/^[A-Z][A-Z0-9]+$/.test(projectKey) || !squadClause || sprintIds.length === 0) return null;
-  return `project = "${projectKey}" AND issuetype not in subTaskIssueTypes() AND ${excludedDeliveryTypeJql(input.excludedIssueTypes)} AND ${squadClause} AND sprint in (${sprintIds.join(", ")}) AND status not in (${quotedStatusList(DELIVERY_OUTCOME_STATUSES)}) ORDER BY updated DESC`;
-};
-
-const SPRINT_REPORT_GROUPS = ["issuesNotCompletedInCurrentSprint", "puntedIssues"] as const;
-
-/**
- * Issue keys that were in a sprint and did not finish there.
- * Completed issues are omitted. A later status search keeps only those that are Backlog or To Do now.
- * @param body - Greenhopper sprint report JSON.
- */
-export const returnedIssueKeysFromSprintReport = (body: unknown): string[] => {
-  if (!body || typeof body !== "object") return [];
-  const contents = (body as { contents?: unknown }).contents;
-  if (!contents || typeof contents !== "object") return [];
-  const seen = new Set<string>();
-  const keys: string[] = [];
-  for (const group of SPRINT_REPORT_GROUPS) {
-    const rows = (contents as Record<string, unknown>)[group];
-    if (!Array.isArray(rows)) continue;
-    for (const row of rows) {
-      const raw = row && typeof row === "object" && "key" in row ? row.key : null;
-      const key = typeof raw === "string" ? raw.trim().toUpperCase() : "";
-      if (!/^[A-Z][A-Z0-9]+-\d+$/.test(key) || seen.has(key)) continue;
-      seen.add(key);
-      keys.push(key);
-    }
-  }
-  return keys;
-};
-
-/**
- * Active and future sprints, plus the most recently ended closed sprints.
- * Older closed sprints are left out so the report does not read every sprint on the board.
- * @param sprints - Sprints listed from the project boards.
- * @param cap - How many closed sprints to keep.
- */
-export const sprintsToInspectForBacklog = (
-  sprints: DeliveryBoardSprint[],
-  cap = SPRINT_HISTORY_CAP,
-): { sprints: DeliveryBoardSprint[]; truncated: boolean } => {
-  const open = sprints.filter((sprint) => {
-    const state = sprint.state.trim().toLowerCase();
-    return state === "active" || state === "future";
-  });
-  const closed = sprints
-    .filter((sprint) => sprint.state.trim().toLowerCase() === "closed")
-    .slice()
-    .sort((left, right) => {
-      const leftEnd = left.endDate ? Date.parse(left.endDate) : Number.NaN;
-      const rightEnd = right.endDate ? Date.parse(right.endDate) : Number.NaN;
-      return (Number.isFinite(rightEnd) ? rightEnd : 0) - (Number.isFinite(leftEnd) ? leftEnd : 0);
-    });
-  const picked = new Map<number, DeliveryBoardSprint>();
-  for (const sprint of [...open, ...closed.slice(0, cap)]) {
-    if (!picked.has(sprint.id)) picked.set(sprint.id, sprint);
-  }
-  return { sprints: [...picked.values()], truncated: closed.length > cap };
 };
 
 /**
@@ -2205,20 +1749,6 @@ export const settleDeliveryRows = (
   records.sort(compareDeliveryRecords);
   const stillWorking = records.filter((row) => row.inProgressAtPeriodEnd === true);
   return { records, stillWorking };
-};
-
-export const DELIVERY_OUTCOME_LABEL: Record<DeliveryOutcome, string> = {
-  shipped: "Shipped",
-  blocked: "Blocked",
-  cancelled: "Cancelled",
-  "returned-to-backlog": "Returned to backlog",
-  "completed-not-released": "Completed, not released",
-  "still-working": "Still working",
-};
-
-export const DELIVERY_SCHEDULE_LABEL: Record<DeliveryScheduleMark, string> = {
-  "on-time": "On time",
-  "carried-over": "Carried over",
 };
 
 /**
@@ -2324,24 +1854,6 @@ export const formatDeliveryReleaseDate = (value: string | null | undefined): str
   return `${match[3]} ${month} ${match[1]}`;
 };
 
-export const DELIVERY_STATUS_LABEL: Record<DeliveryStatus, string> = {
-  "fully-released": "Fully released",
-  "partially-released": "Partially released",
-  "completed-not-released": "Completed, not released",
-  "in-progress": "In progress",
-  backlog: "Backlog",
-  "no-status": "No status",
-  other: "Other status",
-  blocked: "Blocked",
-  cancelled: "Cancelled",
-};
-
-export const WORKED_PERIOD_HELP =
-  "Worked in this period: the squad touched this item between these dates. It was in a sprint that overlaps the dates, its status changed, or someone logged time. The row stays either way.";
-
-export const RELEASED_PERIOD_HELP =
-  "Released in this period: this parent story moved to Production, Done, or Released between these dates. Subtask status does not count. The row stays either way.";
-
 export interface DeliveryDetailPatch {
   key: string;
   deliveryStatus: DeliveryStatus;
@@ -2353,10 +1865,6 @@ export interface DeliveryDetailPatch {
   createdInPeriod: boolean;
   completedNotReleased: boolean;
   inProgressAtPeriodEnd: boolean;
-  actualDevelopmentHours: number | null;
-  actualTestingHours: number | null;
-  actualOtherHours: number | null;
-  totalActualHours: number | null;
   developmentStart: string | null;
   developmentEnd: string | null;
   developmentDurationDays: number | null;
@@ -2387,7 +1895,7 @@ export interface DeliveryDetailPatch {
 }
 
 /**
- * Hours and dates for one issue after its changelog and worklogs have been read.
+ * Hours and dates for one issue after its changelog has been read.
  * @param issue - Enriched parent issue.
  * @param from - Range start.
  * @param to - Range end.
@@ -2423,10 +1931,6 @@ export const detailPatchFromIssue = (
     createdInPeriod: record.createdInPeriod === true,
     completedNotReleased: record.completedNotReleased === true,
     inProgressAtPeriodEnd: record.inProgressAtPeriodEnd === true,
-    actualDevelopmentHours: record.actualDevelopmentHours,
-    actualTestingHours: record.actualTestingHours,
-    actualOtherHours: record.actualOtherHours,
-    totalActualHours: record.totalActualHours,
     developmentStart: record.developmentStart,
     developmentEnd: record.developmentEnd,
     developmentDurationDays: record.developmentDurationDays,
@@ -2474,7 +1978,6 @@ const patchOnto = <T extends { key: string }>(row: T, patch: DeliveryDetailPatch
 
 /**
  * Merge a batch of Jira detail into the list rows and rebuild the summary.
- * Epic hours are the children plus the Epic's own patch, once.
  * @param records - Rows already on screen.
  * @param patches - One batch of issue details.
  */
@@ -2489,18 +1992,6 @@ export const applyDeliveryDetails = (
     if (children.length === 0) {
       return own ? { ...record, ...own, children } : record;
     }
-    const actualDevelopmentHours = sumField([
-      own?.actualDevelopmentHours ?? null,
-      ...children.map((child) => child.actualDevelopmentHours),
-    ]);
-    const actualTestingHours = sumField([
-      own?.actualTestingHours ?? null,
-      ...children.map((child) => child.actualTestingHours),
-    ]);
-    const actualOtherHours = sumField([
-      own?.actualOtherHours ?? null,
-      ...children.map((child) => child.actualOtherHours),
-    ]);
     const timeline = own
       ? {
           developmentStart: own.developmentStart,
@@ -2533,17 +2024,7 @@ export const applyDeliveryDetails = (
       children,
       workedInPeriod: rollPeriodFlag([own?.workedInPeriod, ...children.map((child) => child.workedInPeriod)]),
       releasedInPeriod: rollPeriodFlag([own?.releasedInPeriod, ...children.map((child) => child.releasedInPeriod)]),
-      actualDevelopmentHours,
-      actualTestingHours,
-      actualOtherHours,
-      totalActualHours: totalActualHours(actualDevelopmentHours, actualTestingHours),
     };
   });
   return { records: next, summary: summarizeDeliveryRecords(next) };
-};
-
-export const RELEASE_STATUS_LABEL: Record<ReleaseStatus, string> = {
-  "fully-released": "Fully released",
-  "partially-released": "Partially released",
-  "not-released": "Not released",
 };

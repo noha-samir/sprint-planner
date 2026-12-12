@@ -1201,7 +1201,6 @@ export const usePlannerStore = create<PlannerState>()(
           resources,
           config,
           squadId: get().activeSquadId,
-          retentionMode: "new_sprint",
         });
         const requestedEnd = options?.sprintEndDate?.trim() ?? "";
         const customEnd =

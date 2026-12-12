@@ -70,12 +70,6 @@ export const squadJiraConfigWriteSchema = z
 export const parseSquadJiraConfigWriteBody = (body: unknown) =>
   squadJiraConfigWriteSchema.parse(body);
 
-export const jiraTasksArraySchema = z.object({
-  tasks: z.array(taskSchema).min(1).max(maxTasks),
-});
-
-export const parseJiraTasksArrayBody = (body: unknown) => jiraTasksArraySchema.parse(body);
-
 export const jiraSingleTaskSchema = z.object({
   task: taskSchema,
   plannerPeople: z
@@ -109,12 +103,6 @@ export const jiraRemoteChangesSchema = z.object({
 
 export const parseJiraRemoteChangesBody = (body: unknown) => jiraRemoteChangesSchema.parse(body);
 
-export const autoMapNamesSchema = z.object({
-  names: z.array(z.string().trim().min(1).max(200)).max(200).optional(),
-});
-
-export const parseAutoMapNamesBody = (body: unknown) => autoMapNamesSchema.parse(body);
-
 export const jiraCommentWriteSchema = z.object({
   text: z.string().trim().min(1).max(JIRA_COMMENT_MAX_CHARS),
   mentions: z
@@ -127,8 +115,6 @@ export const jiraCommentWriteSchema = z.object({
     .max(JIRA_COMMENT_MAX_MENTIONS)
     .default([]),
 });
-
-export const parseJiraCommentWriteBody = (body: unknown) => jiraCommentWriteSchema.parse(body);
 
 /** Jira comment ids are numeric strings. */
 export const jiraCommentIdSchema = z.string().regex(/^\d{1,20}$/);

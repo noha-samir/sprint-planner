@@ -182,7 +182,3 @@ export function appendSummaryGroups(
 ): BulkNotificationSummary {
   return { ...base, groups: [...base.groups, ...extra] };
 }
-
-export function mergeSummaryText(parts: Array<string | null | undefined>): string {
-  return parts.filter((part) => Boolean(part && part.trim())).join("\n\n");
-}

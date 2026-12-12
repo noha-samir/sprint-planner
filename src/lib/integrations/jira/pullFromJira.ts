@@ -19,14 +19,9 @@ import {
   hoursFromJiraNumberField,
   hoursFromJiraTimetracking,
 } from "./hours";
-import { isJiraStoryLink, parseJiraIssueKey } from "./issueKey";
+import { parseJiraIssueKey } from "./issueKey";
 import { buildJiraSyncedFields } from "./syncedFields";
 import type { JiraSubtaskRole, JiraTaskSubtaskRef, SquadJiraConfig, TaskJiraMeta } from "./types";
-import {
-  JIRA_BULK_PULL_SKIP_REASON,
-  type BulkPullFromJiraResult,
-  type BulkPullTaskResult,
-} from "./bulkPullMessages";
 import { resolveIsEmStory } from "./emStoryFlag";
 import { resolveIsPmStory } from "@/lib/planner/pmStoryFlag";
 import { isStandaloneIssueType, isTechnicalTaskIssueType } from "@/lib/planner/taskIssueFilters";
@@ -601,70 +596,4 @@ export const syncTaskFromJira = async (
   patch.jira = jira;
 
   return { patch, jira, warnings, ...(statusFromChildren ? { statusFromChildren } : {}) };
-};
-
-/**
- * Pull many stories from Jira sequentially.
- * emAccountId: if provided, sets isEmStory on each task based on Jira assignee comparison.
- * pmAccountIds: if provided, sets isPmStory when assignee matches a squad PM.
- */
-export const bulkPullTasksFromJira = async (
-  tasks: Task[],
-  squadConfig: SquadJiraConfig,
-  plannerPeople: PlannerPersonRef[] | string[] = [],
-  emAccountId?: string | null,
-  pmAccountIds?: string[] | null,
-): Promise<BulkPullFromJiraResult> => {
-  const results: BulkPullTaskResult[] = [];
-  let synced = 0;
-  let failed = 0;
-  let skipped = 0;
-
-  for (const task of tasks) {
-    if (isDiscopedTaskStatus(task.status)) {
-      failed += 1;
-      results.push({
-        taskId: task.id,
-        storyName: task.storyName,
-        ok: false,
-        error: JIRA_BULK_PULL_SKIP_REASON.DISCOPED,
-      });
-      continue;
-    }
-    if (!isJiraStoryLink(task.storyLink)) {
-      skipped += 1;
-      results.push({
-        taskId: task.id,
-        storyName: task.storyName,
-        ok: false,
-        skipped: true,
-        skipReason: JIRA_BULK_PULL_SKIP_REASON.NO_LINK,
-      });
-      continue;
-    }
-
-    try {
-      const result = await syncTaskFromJira(task, squadConfig, plannerPeople, emAccountId, pmAccountIds);
-      synced += 1;
-      results.push({
-        taskId: task.id,
-        storyName: task.storyName,
-        ok: true,
-        patch: result.patch,
-        jira: result.jira,
-        warnings: result.warnings,
-        statusFromChildren: result.statusFromChildren,
-      });
-    } catch (error) {
-      failed += 1;
-      results.push({
-        taskId: task.id,
-        storyName: task.storyName,
-        ok: false,
-        error: error instanceof Error ? error.message : "Pull failed",
-      });
-    }
-  }
-
-  return { results, synced, failed, skipped };
 };

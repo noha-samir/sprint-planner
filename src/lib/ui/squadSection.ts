@@ -8,10 +8,6 @@ export const SQUAD_SECTIONS = [
 
 export type SquadSectionId = (typeof SQUAD_SECTIONS)[number]["id"];
 
-/** Pastel accent for a Squad settings section. */
-export const squadSectionAccent = (section: SquadSectionId): string =>
-  SQUAD_SECTIONS.find((item) => item.id === section)?.accent ?? "#E2E8F0";
-
 const listeners = new Set<() => void>();
 let activeSection: SquadSectionId = "people";
 

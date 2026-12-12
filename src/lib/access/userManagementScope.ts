@@ -73,27 +73,6 @@ export const emailIsSquadLead = (
   return (squad.pmEmails ?? []).some((pm) => pm.trim().toLowerCase() === normalized);
 };
 
-/**
- * Map email → squad ids where that email is EM or PM.
- */
-export const squadLeadSquadIdsByEmail = (
-  squads: Array<Pick<Squad, "id" | "emEmail" | "pmEmails">>,
-): Map<string, string[]> => {
-  const map = new Map<string, string[]>();
-  for (const squad of squads) {
-    const leads = [
-      squad.emEmail.trim().toLowerCase(),
-      ...(squad.pmEmails ?? []).map((pm) => pm.trim().toLowerCase()),
-    ].filter(Boolean);
-    for (const email of leads) {
-      const list = map.get(email) ?? [];
-      if (!list.includes(squad.id)) list.push(squad.id);
-      map.set(email, list);
-    }
-  }
-  return map;
-};
-
 export const emailsOnSquad = (
   registry: Pick<AccessRegistry, "users" | "squadAccounts" | "squads"> & {
     users: Array<UserAccount & { homeSquadId?: string | null }>;

@@ -79,15 +79,6 @@ const addAllocatedHours = (
   allocatedMap.set(resourceKey(type, name), (allocatedMap.get(resourceKey(type, name)) ?? 0) + hours);
 };
 
-const roleHoursForUtilization = (effort: ReturnType<typeof resolveUtilizationEffort>): number =>
-  effort.feHours +
-  effort.beHours +
-  effort.androidHours +
-  effort.iosHours +
-  effort.qcHours +
-  effort.integrationHours +
-  effort.bufferHours;
-
 export const computeUtilization = (
   resources: Resource[],
   scheduleResult: ScheduleResult,
@@ -224,6 +215,3 @@ export const computeSprintUtilizationFromTasks = (
     },
   };
 };
-
-export const sumPersonUtilizationRoleHours = (effort: ReturnType<typeof resolveUtilizationEffort>): number =>
-  roleHoursForUtilization(effort);

@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Task } from "@/lib/scheduler/types";
 import {
-  bulkSyncTasksToJira,
   formatBulkSyncConfirmMessage,
   formatBulkSyncSummary,
   syncTaskToJira,
@@ -81,80 +80,31 @@ const baseTask = (overrides: Partial<Task> = {}): Task => ({
   ...overrides,
 });
 
-describe("bulkSyncTasksToJira", () => {
-  it("skips only tasks without a jira link; zero-hour stories still push", async () => {
-    const config = defaultSquadJiraConfig();
-    config.assigneeMap = { Jordan: "acc-1" };
-    const result = await bulkSyncTasksToJira(
-      [
-        baseTask({ storyLink: "" }),
-        baseTask({ id: "empty", feDevs: [], feHours: 0, beHours: 0, qcHours: 0 }),
-        baseTask({ id: "task-2" }),
-      ],
-      config,
-    );
-    expect(result.skipped).toBe(1);
-    expect(result.synced).toBe(2);
-    expect(result.failed).toBe(0);
-  });
-
-  it("does not sync Discoped stories and reports them as errors", async () => {
+describe("syncTaskToJira", () => {
+  it("syncs zero-hour assignee and reports hours-without-assignee errors", async () => {
     const config = defaultSquadJiraConfig();
     config.assigneeMap = { Jordan: "acc-1" };
     const { createJiraSubtask } = await import("./client");
-    vi.mocked(createJiraSubtask).mockClear();
-    const result = await bulkSyncTasksToJira(
-      [
-        baseTask({ id: "discoped", storyName: "Old Story", status: "Discoped" }),
-        baseTask({ id: "task-2", storyName: "Active Story" }),
-      ],
-      config,
-    );
-    expect(result.synced).toBe(1);
-    expect(result.failed).toBe(1);
-    expect(result.results.find((row) => row.taskId === "discoped")).toMatchObject({
-      ok: false,
-      error: "Discoped stories are not synced to Jira",
-    });
-    expect(createJiraSubtask).toHaveBeenCalledTimes(1);
-    const summary = formatBulkSyncSummary(result);
-    expect(summary).toContain("Errors:");
-    expect(summary).toContain("Discoped — not synced");
-    expect(summary).toContain("— Old Story");
-  });
-
-  it("syncs zero-hour assignee and reports hours-without-assignee errors at the end", async () => {
-    const config = defaultSquadJiraConfig();
-    config.assigneeMap = { Jordan: "acc-1" };
-    const { createJiraSubtask } = await import("./client");
-    const result = await bulkSyncTasksToJira(
-      [
-        baseTask({
-          id: "zero-fe",
-          storyName: "Zero FE",
-          feDevs: ["Jordan"],
-          feHours: 0,
-          beDevs: [],
-          beHours: 5,
+    const result = await syncTaskToJira(
+      baseTask({
+        id: "zero-fe",
+        storyName: "Zero FE",
+        feDevs: ["Jordan"],
+        feHours: 0,
+        beDevs: [],
+        beHours: 5,
         androidDevs: [],
         androidHours: 0,
         iosDevs: [],
         iosHours: 0,
         needsIos: false,
-          qcHours: 0,
-        }),
-      ],
+        qcHours: 0,
+      }),
       config,
     );
-    expect(result.synced).toBe(1);
-    expect(result.results[0]?.warnings?.[0]).toContain("0 hours");
-    expect(result.results[0]?.errors).toEqual(['BE has 5h on "Zero FE" but no assignee']);
+    expect(result.warnings[0]).toContain("0 hours");
+    expect(result.errors).toEqual(['BE has 5h on "Zero FE" but no assignee']);
     expect(createJiraSubtask).toHaveBeenCalled();
-    const summary = formatBulkSyncSummary(result);
-    expect(summary).toContain("Warnings:");
-    expect(summary).toContain("Errors:");
-    expect(summary).toContain('BE has 5h on "Zero FE" but no assignee');
-    expect(summary.indexOf("Warnings:")).toBeGreaterThan(summary.indexOf("Errors:"));
   });
 
   it("pushes a Technical Task's Dev hours without missing-assignee errors", async () => {
@@ -163,22 +113,18 @@ describe("bulkSyncTasksToJira", () => {
     config.parentStoryFields.testingEstimateHours = "customfield_test";
     const { updateJiraParentIssue } = await import("./client");
     vi.mocked(updateJiraParentIssue).mockClear();
-    const result = await bulkSyncTasksToJira(
-      [
-        baseTask({
-          id: "tech",
-          storyName: "Stop Redis errors",
-          issueType: "Technical Task",
-          feDevs: [],
-          feHours: 6,
-          qcHours: 0,
-        }),
-      ],
+    const result = await syncTaskToJira(
+      baseTask({
+        id: "tech",
+        storyName: "Stop Redis errors",
+        issueType: "Technical Task",
+        feDevs: [],
+        feHours: 6,
+        qcHours: 0,
+      }),
       config,
     );
-    expect(result.synced).toBe(1);
-    expect(result.failed).toBe(0);
-    expect(result.results[0]?.errors ?? []).toEqual([]);
+    expect(result.errors).toEqual([]);
     expect(vi.mocked(updateJiraParentIssue).mock.calls[0]?.[2]).toMatchObject({ customfield_dev: 6 });
   });
 
@@ -189,13 +135,13 @@ describe("bulkSyncTasksToJira", () => {
     const { getJiraIssueFieldValue, updateJiraParentIssue } = await import("./client");
     vi.mocked(getJiraIssueFieldValue).mockResolvedValueOnce("feature/pay");
     vi.mocked(updateJiraParentIssue).mockClear();
-    await bulkSyncTasksToJira([baseTask({ id: "kept" })], config);
+    await syncTaskToJira(baseTask({ id: "kept" }), config);
     const keptFields = vi.mocked(updateJiraParentIssue).mock.calls[0]?.[2] ?? {};
     expect(keptFields).not.toHaveProperty("customfield_branch");
 
     vi.mocked(getJiraIssueFieldValue).mockResolvedValueOnce("");
     vi.mocked(updateJiraParentIssue).mockClear();
-    await bulkSyncTasksToJira([baseTask({ id: "filled", storyName: "Pricing Engine" })], config);
+    await syncTaskToJira(baseTask({ id: "filled", storyName: "Pricing Engine" }), config);
     expect(vi.mocked(updateJiraParentIssue).mock.calls[0]?.[2]).toMatchObject({
       customfield_branch: "BR-1",
     });

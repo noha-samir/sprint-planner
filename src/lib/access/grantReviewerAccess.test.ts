@@ -47,7 +47,7 @@ vi.mock("./registry", () => ({
   invalidateAccessRegistryCache: () => invalidateAccessRegistryCache(),
 }));
 
-import { assignAccessTitle, ensureBorrowedAccessProfile, grantReviewerAccess, placeAccessProfile } from "./grantReviewerAccess";
+import { ensureBorrowedAccessProfile, grantReviewerAccess } from "./grantReviewerAccess";
 
 describe("grantReviewerAccess", () => {
   beforeEach(() => {
@@ -126,50 +126,6 @@ describe("grantReviewerAccess", () => {
       data: expect.objectContaining({
         email: "ada@bosta.co",
         title: "Backend",
-        plannerAccess: false,
-      }),
-    });
-  });
-});
-
-describe("assignAccessTitle", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    findJiraAccount.mockResolvedValue(null);
-    requireJiraApiCredentials.mockResolvedValue({ email: "admin@example.com", apiToken: "tok", siteUrl: "https://example.atlassian.net" });
-    fetchJiraUserByAccountId.mockResolvedValue({ accountId: "acct-1", displayName: "Ada Lovelace", email: null });
-    findUser.mockResolvedValue(null);
-    createUser.mockResolvedValue({ email: "pending" });
-    updateUser.mockResolvedValue({ email: "pending" });
-  });
-
-  it("adds an Access row with Sprint Planner access off even when Jira hides the email", async () => {
-    await assignAccessTitle("ship", "acct-1", "Backend", "Ada Lovelace");
-
-    expect(createUser).toHaveBeenCalledWith({
-      data: expect.objectContaining({
-        role: "reviewer",
-        squadId: null,
-        title: "Backend",
-        plannerAccess: false,
-        email: expect.stringMatching(/@sprint-planner\.local$/),
-      }),
-    });
-  });
-
-  it("uses the Jira email when Jira returns one", async () => {
-    fetchJiraUserByAccountId.mockResolvedValue({
-      accountId: "acct-1",
-      displayName: "Ada Lovelace",
-      email: "ada@example.com",
-    });
-
-    await assignAccessTitle("ship", "acct-1", "Frontend", "Ada Lovelace");
-
-    expect(createUser).toHaveBeenCalledWith({
-      data: expect.objectContaining({
-        email: "ada@example.com",
-        title: "Frontend",
         plannerAccess: false,
       }),
     });
@@ -265,74 +221,6 @@ describe("ensureBorrowedAccessProfile", () => {
         title: null,
         plannerAccess: false,
       }),
-    });
-  });
-});
-
-describe("placeAccessProfile", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    findJiraAccount.mockResolvedValue(null);
-    findPersonHome.mockResolvedValue({ squadId: "ship" });
-    requireJiraApiCredentials.mockResolvedValue({
-      email: "admin@example.com",
-      apiToken: "tok",
-      siteUrl: "https://example.atlassian.net",
-    });
-    fetchJiraUserByAccountId.mockResolvedValue({
-      accountId: "acct-1",
-      displayName: "Ada Lovelace",
-      email: "ada@example.com",
-    });
-    findUser.mockResolvedValue(null);
-    createUser.mockResolvedValue({ email: "ada@example.com" });
-    updateUser.mockResolvedValue({ email: "ada@example.com" });
-  });
-
-  it("creates an Access profile mirrored from PersonHome", async () => {
-    await expect(placeAccessProfile("ship", "acct-1", "Ada Lovelace", "Backend")).resolves.toEqual({
-      created: true,
-      plannerAccess: false,
-    });
-    expect(createUser).toHaveBeenCalledWith({
-      data: {
-        email: "ada@example.com",
-        role: "reviewer",
-        squadId: "ship",
-        noHome: false,
-        title: "Backend",
-        plannerAccess: false,
-        jiraAccountId: "acct-1",
-      },
-    });
-  });
-
-  it("keeps a super admin role and mirrors PersonHome, not the viewing squad", async () => {
-    findUser.mockResolvedValue({ role: "super_admin", title: "Engineering Manager", plannerAccess: true });
-    findPersonHome.mockResolvedValue({ squadId: "edge" });
-
-    await expect(placeAccessProfile("ventures", "acct-1", "Noha Helmy", null)).resolves.toEqual({
-      created: false,
-      plannerAccess: true,
-    });
-    expect(updateUser).toHaveBeenCalledWith({
-      where: { email: "ada@example.com" },
-      data: { squadId: "edge", noHome: false, jiraAccountId: "acct-1" },
-    });
-  });
-
-  it("does not invent a sit squad different from PersonHome", async () => {
-    findUser.mockResolvedValue({ role: "reviewer", title: "Backend", plannerAccess: false });
-    findPersonHome.mockResolvedValue({ squadId: "ship" });
-
-    await expect(placeAccessProfile("ventures", "acct-1", "Ada Lovelace", "Backend")).resolves.toEqual({
-      created: false,
-      plannerAccess: false,
-    });
-    expect(createUser).not.toHaveBeenCalled();
-    expect(updateUser).toHaveBeenCalledWith({
-      where: { email: "ada@example.com" },
-      data: { squadId: "ship", noHome: false, jiraAccountId: "acct-1" },
     });
   });
 });

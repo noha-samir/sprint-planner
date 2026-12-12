@@ -153,19 +153,6 @@ export function thursdayReleaseChipLabel(scope: ThursdayReleaseScope): string | 
   }
 }
 
-export function thursdayReleaseSpreadsheetValue(scope: ThursdayReleaseScope): string {
-  switch (scope) {
-    case "uat":
-      return "UAT";
-    case "production":
-      return "Production";
-    case "both":
-      return "UAT & Prod";
-    default:
-      return "";
-  }
-}
-
 export interface Config {
   sprintStartDate: string;
   /** Anchor date for planning; that day and every 14th day after it are non-working (biweekly planning). */

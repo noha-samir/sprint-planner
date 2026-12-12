@@ -5,16 +5,14 @@ interface ArchiveSprintPayload {
   resources: Resource[];
   config: Config;
   squadId?: string | null;
-  retentionMode?: "new_sprint" | "close_squad";
 }
 
 export const archiveSprintSnapshot = async (payload: ArchiveSprintPayload): Promise<void> => {
-  const { squadId, retentionMode = "close_squad", ...body } = payload;
+  const { squadId, ...body } = payload;
   const headers: Record<string, string> = { "Content-Type": "application/json" };
   if (squadId) {
     headers["x-squad-id"] = squadId;
   }
-  headers["x-retention-mode"] = retentionMode;
   const response = await fetch("/api/history", {
     method: "POST",
     headers,

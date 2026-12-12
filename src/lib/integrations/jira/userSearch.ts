@@ -9,11 +9,6 @@ export interface JiraUserRef {
   email?: string | null;
 }
 
-export interface ResolvePlannerAccountResult {
-  accountId: string | null;
-  candidates: JiraUserRef[];
-}
-
 /**
  * Fetch a single Jira user by account id (for renaming mapped resources to displayName).
  */
@@ -168,51 +163,6 @@ export const pickJiraAccountIdForPlannerName = (
   }
 
   return null;
-};
-
-/**
- * Resolve planner resource name to a Jira accountId via user search.
- * Optional nickname is tried when the primary name is missing or ambiguous.
- */
-export const resolveJiraAccountForPlannerName = async (
-  credentials: JiraApiCredentials,
-  plannerName: string,
-  nickname?: string | null,
-): Promise<ResolvePlannerAccountResult> => {
-  const primary = await searchJiraUsers(credentials, plannerName);
-  let accountId = pickJiraAccountIdForPlannerName(plannerName, primary);
-  let candidates = primary;
-
-  const nick = nickname?.trim() ?? "";
-  if (!accountId && nick && nick.toLowerCase() !== plannerName.trim().toLowerCase()) {
-    const byNick = await searchJiraUsers(credentials, nick);
-    const nickPick = pickJiraAccountIdForPlannerName(nick, byNick);
-    if (nickPick) {
-      return { accountId: nickPick, candidates: byNick };
-    }
-    if (byNick.length > 0) {
-      const merged = new Map<string, JiraUserRef>();
-      for (const user of [...primary, ...byNick]) {
-        merged.set(user.accountId, user);
-      }
-      candidates = [...merged.values()];
-      accountId = pickJiraAccountIdForPlannerName(plannerName, candidates);
-    }
-  }
-
-  return { accountId, candidates };
-};
-
-/**
- * Resolve planner resource name to a Jira accountId via user search.
- */
-export const resolveJiraAccountIdForPlannerName = async (
-  credentials: JiraApiCredentials,
-  plannerName: string,
-  nickname?: string | null,
-): Promise<string | null> => {
-  const result = await resolveJiraAccountForPlannerName(credentials, plannerName, nickname);
-  return result.accountId;
 };
 
 /** Warning text when a planner name is not mapped / not found in Jira. */

@@ -269,7 +269,6 @@ export const buildBulkEditPatches = (
 
       const resolved = resolveAssignees(
         raw,
-        column.resourceType,
         column.label,
         resourceSets.get(column.resourceType) ?? new Set<string>(),
       );

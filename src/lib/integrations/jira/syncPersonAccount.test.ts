@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const requireJiraApiCredentials = vi.fn();
-const resolveJiraAccountForPlannerName = vi.fn();
 const fetchJiraUserByAccountId = vi.fn();
 const applyAssigneeMappings = vi.fn();
 const upsertJiraAccount = vi.fn();
@@ -25,7 +24,6 @@ vi.mock("@/lib/authz/sessionJiraCredentials", () => ({
 }));
 
 vi.mock("./userSearch", () => ({
-  resolveJiraAccountForPlannerName: (...args: unknown[]) => resolveJiraAccountForPlannerName(...args),
   fetchJiraUserByAccountId: (...args: unknown[]) => fetchJiraUserByAccountId(...args),
 }));
 
@@ -70,19 +68,14 @@ vi.mock("@/lib/db/prisma", () => ({
   },
 }));
 
-import { isMissingJiraEmailSync, MISSING_JIRA_EMAIL } from "./missingJiraEmail";
-import { syncPersonAccountByName } from "./syncPersonAccount";
+import { syncPersonFromAccount } from "./syncPersonAccount";
 
 const config = { assigneeMap: { "Noha Helmy": "acct-1" } };
 
-describe("syncPersonAccountByName", () => {
+describe("syncPersonFromAccount", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     requireJiraApiCredentials.mockResolvedValue({ email: "admin@bosta.co", apiToken: "tok", siteUrl: "https://example.atlassian.net" });
-    resolveJiraAccountForPlannerName.mockResolvedValue({
-      accountId: "acct-1",
-      candidates: [{ accountId: "acct-1", displayName: "Noha Helmy" }],
-    });
     fetchJiraUserByAccountId.mockResolvedValue({
       accountId: "acct-1",
       displayName: "Noha Helmy",
@@ -98,7 +91,7 @@ describe("syncPersonAccountByName", () => {
   });
 
   it("links the Jira email and the roster account for one matching name", async () => {
-    await expect(syncPersonAccountByName("ventures", "Noha Helmy")).resolves.toMatchObject({
+    await expect(syncPersonFromAccount("ventures", "Noha Helmy", "acct-1")).resolves.toMatchObject({
       accountId: "acct-1",
       displayName: "Noha Helmy",
       email: "noha.helmy@bosta.co",
@@ -126,7 +119,7 @@ describe("syncPersonAccountByName", () => {
       borrows: [],
     });
 
-    await syncPersonAccountByName("ventures", "Noha Helmy");
+    await syncPersonFromAccount("ventures", "Noha Helmy", "acct-1");
 
     expect(createHome).toHaveBeenCalledWith({
       data: { jiraAccountId: "acct-1", squadId: "ventures", resourceName: "Noha Helmy" },
@@ -145,7 +138,7 @@ describe("syncPersonAccountByName", () => {
     );
 
     await expect(
-      syncPersonAccountByName("ventures", "Noha Helmy", "noha.oldacct@sprint-planner.local"),
+      syncPersonFromAccount("ventures", "Noha Helmy", "acct-1", "noha.oldacct@sprint-planner.local"),
     ).resolves.toMatchObject({ accessLinked: true, email: "noha.helmy@bosta.co" });
 
     expect(updateUser).toHaveBeenCalledWith({
@@ -156,72 +149,11 @@ describe("syncPersonAccountByName", () => {
   });
 
   it("does not attach a different Access email to the Jira account", async () => {
-    const result = await syncPersonAccountByName("ventures", "Noha Helmy", "other@bosta.co");
+    const result = await syncPersonFromAccount("ventures", "Noha Helmy", "acct-1", "other@bosta.co");
 
     expect(result.accessLinked).toBe(false);
     expect(upsertJiraAccount).toHaveBeenCalledTimes(1);
     expect(upsertJiraAccount).toHaveBeenCalledWith("noha.helmy@bosta.co", "acct-1");
-  });
-
-  it("refuses several Jira users with the same name", async () => {
-    resolveJiraAccountForPlannerName.mockResolvedValue({
-      accountId: null,
-      candidates: [
-        { accountId: "acct-1", displayName: "Noha Helmy" },
-        { accountId: "acct-2", displayName: "Noha H" },
-      ],
-    });
-
-    await expect(syncPersonAccountByName("ventures", "Noha")).rejects.toMatchObject({
-      message: expect.stringContaining("Several Jira users"),
-      status: 409,
-    });
-    expect(applyAssigneeMappings).not.toHaveBeenCalled();
-  });
-
-  it("refuses a name Jira does not have", async () => {
-    resolveJiraAccountForPlannerName.mockResolvedValue({ accountId: null, candidates: [] });
-
-    await expect(syncPersonAccountByName("ventures", "Missing Person")).rejects.toMatchObject({
-      status: 404,
-    });
-  });
-
-  it("stores a failed lookup from People on the roster email", async () => {
-    resolveJiraAccountForPlannerName.mockResolvedValue({ accountId: null, candidates: [] });
-    findAccounts.mockResolvedValue([{ email: "noha.helmy@bosta.co" }]);
-
-    await expect(syncPersonAccountByName("ventures", "Noha Helmy")).rejects.toMatchObject({ status: 404 });
-
-    expect(updateMany).toHaveBeenCalledWith({
-      where: { email: { in: ["noha.helmy@bosta.co"] } },
-      data: expect.objectContaining({ jiraSyncedAt: null, jiraSyncError: expect.stringContaining("no user") }),
-    });
-  });
-
-  it("stores a failed lookup and can succeed on the next click", async () => {
-    resolveJiraAccountForPlannerName.mockResolvedValueOnce({ accountId: null, candidates: [] });
-
-    await expect(syncPersonAccountByName("ventures", "Noha Helmy", "noha.helmy@bosta.co")).rejects.toMatchObject({
-      status: 404,
-    });
-    expect(updateMany).toHaveBeenCalledWith({
-      where: { email: { in: ["noha.helmy@bosta.co"] } },
-      data: expect.objectContaining({ jiraSyncedAt: null, jiraSyncError: expect.stringContaining("no user") }),
-    });
-
-    updateMany.mockClear();
-    resolveJiraAccountForPlannerName.mockResolvedValue({
-      accountId: "acct-1",
-      candidates: [{ accountId: "acct-1", displayName: "Noha Helmy" }],
-    });
-    await expect(syncPersonAccountByName("ventures", "Noha Helmy", "noha.helmy@bosta.co")).resolves.toMatchObject({
-      jiraSynced: true,
-    });
-    expect(updateMany).toHaveBeenCalledWith({
-      where: { email: { in: ["noha.helmy@bosta.co"] } },
-      data: expect.objectContaining({ jiraSyncedAt: expect.any(Date), jiraSyncError: null }),
-    });
   });
 
   it("marks synced from the Access email you provided when Jira hides the email", async () => {
@@ -231,7 +163,7 @@ describe("syncPersonAccountByName", () => {
       email: null,
     });
 
-    await expect(syncPersonAccountByName("ventures", "Noha Helmy", "noha.helmy@bosta.co")).resolves.toMatchObject({
+    await expect(syncPersonFromAccount("ventures", "Noha Helmy", "acct-1", "noha.helmy@bosta.co")).resolves.toMatchObject({
       jiraSynced: true,
       email: "noha.helmy@bosta.co",
     });
@@ -249,7 +181,7 @@ describe("syncPersonAccountByName", () => {
     });
     findAccounts.mockResolvedValue([{ email: "abdelrahman@bosta.co" }]);
 
-    await expect(syncPersonAccountByName("ventures", "Abdelrahman Abbas")).resolves.toMatchObject({
+    await expect(syncPersonFromAccount("ventures", "Abdelrahman Abbas", "acct-1")).resolves.toMatchObject({
       jiraSynced: true,
       email: "abdelrahman@bosta.co",
     });
@@ -267,32 +199,9 @@ describe("syncPersonAccountByName", () => {
     });
     findAccounts.mockResolvedValue([]);
 
-    await expect(syncPersonAccountByName("ventures", "Abdelrahman Abbas")).resolves.toMatchObject({
+    await expect(syncPersonFromAccount("ventures", "Abdelrahman Abbas", "acct-1")).resolves.toMatchObject({
       jiraSynced: false,
       error: expect.stringContaining("email"),
     });
-  });
-});
-
-describe("isMissingJiraEmailSync", () => {
-  it("is true for soft miss with the missing-email message", () => {
-    expect(
-      isMissingJiraEmailSync({ jiraSynced: false, error: MISSING_JIRA_EMAIL }),
-    ).toBe(true);
-    expect(
-      isMissingJiraEmailSync({
-        jiraSynced: false,
-        error: "Jira did not return an email for Abdelrahman Abbas.",
-      }),
-    ).toBe(true);
-  });
-
-  it("is false for successful sync or unrelated failures", () => {
-    expect(isMissingJiraEmailSync({ jiraSynced: true, error: null })).toBe(false);
-    expect(isMissingJiraEmailSync({ jiraSynced: false, error: "No Jira user matched." })).toBe(
-      false,
-    );
-    expect(isMissingJiraEmailSync({ jiraSynced: false, error: null })).toBe(false);
-    expect(isMissingJiraEmailSync({ error: MISSING_JIRA_EMAIL })).toBe(false);
   });
 });

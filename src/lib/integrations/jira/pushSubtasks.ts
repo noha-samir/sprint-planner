@@ -13,7 +13,7 @@ import {
   matchAllRoleSubtasksFromSummaries,
   mergeDiscoveredIntoJiraMeta,
 } from "./discoverSubtasks";
-import { isJiraStoryLink, parseJiraIssueKey, projectKeyFromIssueKey } from "./issueKey";
+import { parseJiraIssueKey, projectKeyFromIssueKey } from "./issueKey";
 import { taskHasJiraDevWork } from "./syncEligibility";
 import { buildJiraSyncedFields, listJiraPendingChanges } from "./syncedFields";
 import { branchNameToPush, buildParentJiraFieldPayload } from "./parentFields";
@@ -33,11 +33,6 @@ import {
 import { warningsForUnmappedPlannerNames } from "./userSearch";
 import type { JiraApiCredentials } from "./credentials";
 import type { SquadJiraConfig, TaskJiraMeta } from "./types";
-import {
-  JIRA_BULK_SKIP_REASON,
-  type BulkSyncTaskResult,
-  type BulkSyncToJiraResult,
-} from "./bulkSyncMessages";
 
 export type { BulkSyncTaskResult, BulkSyncToJiraResult, JiraBulkSkipReason } from "./bulkSyncMessages";
 export {
@@ -58,8 +53,6 @@ export interface SyncTaskToJiraResult {
   /** Set when the subtasks were further along than the planner, so their status was pushed instead. */
   statusFromChildren?: { from: string; to: string };
 }
-
-export type PushSubtasksResult = SyncTaskToJiraResult;
 
 export { isTaskEligibleForJiraSync } from "./syncEligibility";
 
@@ -353,64 +346,4 @@ const ROLE_SUMMARY_LABEL_SAFE = (role: string): string => {
   if (role === "android") return "Android";
   if (role === "ios") return "IOS";
   return role.toUpperCase();
-};
-
-/**
- * Sync multiple tasks sequentially (visible dashboard rows).
- */
-export const bulkSyncTasksToJira = async (
-  tasks: Task[],
-  squadConfig: SquadJiraConfig,
-): Promise<BulkSyncToJiraResult> => {
-  const results: BulkSyncTaskResult[] = [];
-  let synced = 0;
-  let failed = 0;
-  let skipped = 0;
-
-  for (const task of tasks) {
-    if (isDiscopedTaskStatus(task.status)) {
-      failed += 1;
-      results.push({
-        taskId: task.id,
-        storyName: task.storyName,
-        ok: false,
-        error: JIRA_BULK_SKIP_REASON.DISCOPED,
-      });
-      continue;
-    }
-    if (!isJiraStoryLink(task.storyLink)) {
-      skipped += 1;
-      results.push({
-        taskId: task.id,
-        storyName: task.storyName,
-        ok: false,
-        skipped: true,
-        skipReason: JIRA_BULK_SKIP_REASON.NO_LINK,
-      });
-      continue;
-    }
-    try {
-      const result = await syncTaskToJira(task, squadConfig);
-      synced += 1;
-      results.push({
-        taskId: task.id,
-        storyName: task.storyName,
-        ok: true,
-        jira: result.jira,
-        warnings: result.warnings,
-        errors: result.errors,
-        statusFromChildren: result.statusFromChildren,
-      });
-    } catch (error) {
-      failed += 1;
-      results.push({
-        taskId: task.id,
-        storyName: task.storyName,
-        ok: false,
-        error: error instanceof Error ? error.message : "Sync failed",
-      });
-    }
-  }
-
-  return { results, synced, failed, skipped };
 };

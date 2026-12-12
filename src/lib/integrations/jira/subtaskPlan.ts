@@ -1,5 +1,5 @@
 import type { Task } from "@/lib/scheduler/types";
-import { effectiveIosHours, effectiveMobileHours, mobileAppLabel } from "@/lib/scheduler/mobilePlatform";
+import { effectiveIosHours, mobileAppLabel } from "@/lib/scheduler/mobilePlatform";
 import { splitHoursAcrossAssignees } from "./hours";
 import type {
   JiraSubtaskRole,
@@ -230,6 +230,3 @@ export const unmappedAssigneeNamesForSync = (
   }
   return names;
 };
-
-export const parentDevelopmentHoursFromTask = (task: Task): number =>
-  Math.max(0, task.feHours) + Math.max(0, task.beHours) + effectiveMobileHours(task);

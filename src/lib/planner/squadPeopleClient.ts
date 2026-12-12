@@ -59,30 +59,6 @@ const emit = () => {
   listeners.forEach((listener) => listener());
 };
 
-/**
- * Show a title on the open roster immediately, before the next people reload lands.
- * A reload that still has no title keeps this choice.
- * @param accountId - Jira account the title was saved for.
- * @param title - Title the person should be grouped under.
- */
-export const notePersonTitle = (accountId: string, title: PersonTitle) => {
-  const account = accountId.trim();
-  if (!account) return;
-  pendingTitles.set(account, title);
-  const body = snapshot.body;
-  if (!body) return;
-  snapshot = {
-    squadId: snapshot.squadId,
-    body: {
-      ...body,
-      people: body.people.map((person) =>
-        person.accountId === account ? { ...person, accessTitle: title } : person,
-      ),
-    },
-  };
-  emit();
-};
-
 /** Latest people payload for the open squad. The same object is returned until the next load. */
 export const getSquadPeople = (): Snapshot => snapshot;
 

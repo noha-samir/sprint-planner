@@ -115,6 +115,16 @@ export const canReadFromSession = (access: SessionAccess | null, squadId: string
   });
 };
 
+/** Sprint lifecycle on the squad (new sprint, mark progress, buffer, restore): super admin or that squad's EM. */
+export const canManageSprintFromSession = (
+  access: SessionAccess | null,
+  squadId: string | null,
+): boolean => {
+  if (!access || !squadId) return false;
+  if (access.globalAdmin || access.role === "super_admin") return true;
+  return access.squadRoles[squadId] === "em" && canWriteFromSession(access, squadId);
+};
+
 /** Whether the session may mutate planner/Jira write APIs for the squad. */
 export const canWriteFromSession = (access: SessionAccess | null, squadId: string | null): boolean => {
   if (!access) return false;

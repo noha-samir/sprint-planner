@@ -9,7 +9,6 @@ import {
   buildDeliverySearchJql,
   changelogInstant,
   changelogsByIssueId,
-  buildDeliveryStillWorkingJql,
   classifyDeliveryIssue,
   scheduleMarkFor,
   formatDeliveryReleaseDate,
@@ -22,21 +21,14 @@ import {
   excludedDeliveryTypeJql,
   calendarDaysBetween,
   deliveryStatusForParent,
-  epicStatusFromChildren,
-  hoursFromWorklogs,
   isParentReleasedStatus,
   isProductTeamStatus,
   isUntouchedProductBacklog,
-  buildReturnedBacklogJql,
   keepDeliverySquadIssue,
-  returnedIssueKeysFromSprintReport,
-  sprintsToInspectForBacklog,
   matchReleasedInPeriod,
-  matchesWorkedPeriod,
   productionRolloutForIssue,
   releaseStatusForParent,
   resolveDeliveryRange,
-  worklogBucketForSubtaskSummary,
   type DeliveryIssueInput,
 } from "./deliveryReport";
 
@@ -50,8 +42,6 @@ const issue = (overrides: Partial<DeliveryIssueInput> & Pick<DeliveryIssueInput,
   parentSummary: null,
   estimatedDevelopmentHours: null,
   estimatedTestingHours: null,
-  ownWorklogSeconds: 0,
-  subtasks: [],
   changelog: [],
   activityAt: [],
   sprints: [],
@@ -84,36 +74,6 @@ describe("parent release status", () => {
   });
 });
 
-describe("worklog hours", () => {
-  it("splits FE and QC subtasks and leaves the parent worklog as other", () => {
-    const hours = hoursFromWorklogs(3600, [
-      { bucket: worklogBucketForSubtaskSummary("[FE] Checkout"), seconds: 7200 },
-      { bucket: worklogBucketForSubtaskSummary("[QC] Checkout"), seconds: 1800 },
-      { bucket: worklogBucketForSubtaskSummary("Spike"), seconds: 600 },
-    ]);
-    expect(hours.development).toBe(2);
-    expect(hours.testing).toBe(0.5);
-    expect(hours.total).toBe(2.5);
-  });
-
-  it("returns null when nothing was logged", () => {
-    expect(hoursFromWorklogs(0, [])).toEqual({
-      development: null,
-      testing: null,
-      other: null,
-      total: null,
-    });
-  });
-
-  it("classifies planner role prefixes", () => {
-    expect(worklogBucketForSubtaskSummary("[BE] Pay")).toBe("development");
-    expect(worklogBucketForSubtaskSummary("[Android] Pay")).toBe("development");
-    expect(worklogBucketForSubtaskSummary("[IOS] Pay")).toBe("development");
-    expect(worklogBucketForSubtaskSummary("QC regression")).toBe("testing");
-    expect(worklogBucketForSubtaskSummary("Write the spec")).toBe("other");
-  });
-});
-
 describe("period matching", () => {
   const released = issue({
     key: "VEN-1",
@@ -132,7 +92,6 @@ describe("period matching", () => {
   });
 
   it("keeps a story worked in February out of a March release view", () => {
-    expect(matchesWorkedPeriod(released, "2026-02-01", "2026-02-28", new Set([9]))).toBe(true);
     expect(matchReleasedInPeriod(released, "2026-02-01", "2026-02-28").matched).toBe(false);
     expect(matchReleasedInPeriod(released, "2026-03-01", "2026-03-31").matched).toBe(true);
   });
@@ -245,7 +204,6 @@ describe("epic grouping", () => {
     issueType: "Epic",
     status: "In Progress",
     estimatedDevelopmentHours: 40,
-    ownWorklogSeconds: 3600,
     changelog: [{ created: "2026-03-04T00:00:00.000Z", toStatus: "In Progress" }],
     activityAt: ["2026-03-04T00:00:00.000Z"],
   });
@@ -263,7 +221,6 @@ describe("epic grouping", () => {
       { created: "2026-03-20T00:00:00.000Z", toStatus: "Production" },
     ],
     activityAt: ["2026-03-20T00:00:00.000Z"],
-    subtasks: [{ key: "VEN-101-1", summary: "[FE] Pay", bucket: "development", seconds: 5 * 3600 }],
   });
   const openChild = issue({
     key: "VEN-102",
@@ -271,7 +228,6 @@ describe("epic grouping", () => {
     status: "In Progress",
     parentKey: "VEN-100",
     parentType: "Epic",
-    subtasks: [{ key: "VEN-102-1", summary: "[BE] Refunds", bucket: "development", seconds: 3 * 3600 }],
   });
   const technical = issue({
     key: "VEN-200",
@@ -280,7 +236,6 @@ describe("epic grouping", () => {
     status: "Done",
     changelog: [{ created: "2026-03-05T00:00:00.000Z", toStatus: "Done" }],
     activityAt: ["2026-03-05T00:00:00.000Z"],
-    ownWorklogSeconds: 2 * 3600,
   });
 
   it("lists each story that reached a final state and leaves the epic and the open story out", () => {
@@ -303,7 +258,7 @@ describe("epic grouping", () => {
       parentEpicName: "Checkout",
     });
     expect(report.records[0]?.children).toEqual([]);
-    expect(report.records[1]).toMatchObject({ outcome: "shipped", actualDevelopmentHours: null });
+    expect(report.records[1]).toMatchObject({ outcome: "shipped" });
     expect(report.summary.recordCount).toBe(2);
     expect(report.summary.shipped).toBe(2);
     expect(report.stillWorking).toEqual([]);
@@ -371,40 +326,6 @@ describe("epic grouping", () => {
     expect(records[0]?.recordType).toBe("Story");
   });
 
-  it("leaves a shipped story with no worklog as N/A", () => {
-    const bare = issue({
-      key: "VEN-300",
-      status: "Done",
-      activityAt: ["2026-03-12T00:00:00.000Z"],
-      changelog: [{ created: "2026-03-12T00:00:00.000Z", toStatus: "Done" }],
-    });
-    const report = assembleDeliveryReport({
-      mode: "worked",
-      from: "2026-03-01",
-      to: "2026-03-31",
-      issues: [bare],
-      overlappingSprintIds: [],
-      truncated: false,
-      warnings: [],
-      nowIso: "2026-03-31T00:00:00.000Z",
-    });
-    expect(report.records[0]?.totalActualHours).toBeNull();
-    expect(report.summary.totalActualEngineeringHours).toBeNull();
-  });
-});
-
-describe("epic status", () => {
-  it("is fully released only when every child story is released", () => {
-    expect(
-      epicStatusFromChildren(
-        [
-          { deliveryStatus: "fully-released", releaseStatus: "fully-released" },
-          { deliveryStatus: "fully-released", releaseStatus: "fully-released" },
-        ],
-        "In Progress",
-      ).releaseStatus,
-    ).toBe("fully-released");
-  });
 });
 
 describe("range and jql", () => {
@@ -576,48 +497,6 @@ describe("range and jql", () => {
     });
     expect(subtasks).toContain("issuetype in subTaskIssueTypes()");
     expect(subtasks).toContain('updated >= "2026-03-01"');
-    expect(buildDeliveryStillWorkingJql({ projectKey: "ven", squadClause: 'cf[10001] = "100"', sprintIds: [4, 5] })).toContain(
-      "sprint in (4, 5)",
-    );
-  });
-
-  it("builds a search for sprint-report keys that are backlog now", () => {
-    expect(
-      buildReturnedBacklogJql({
-        projectKey: "ven",
-        squadClause: 'cf[10001] = "100"',
-        keys: ["ven-9", "nope", "VEN-9"],
-        excludedIssueTypes: ["IR", "Lab Test"],
-      }),
-    ).toBe(
-      'project = "VEN" AND key in (VEN-9) AND issuetype not in subTaskIssueTypes() AND issuetype not in ("IR", "Lab Test") AND summary !~ "automation" AND summary !~ "design" AND cf[10001] = "100" AND status in ("Backlog", "To Do") ORDER BY key ASC',
-    );
-    expect(buildReturnedBacklogJql({ projectKey: "ven", squadClause: 'cf[10001] = "100"', keys: [] })).toBeNull();
-  });
-
-  it("reads unfinished and removed sprint-report keys and ignores finished ones", () => {
-    expect(
-      returnedIssueKeysFromSprintReport({
-        contents: {
-          completedIssues: [{ key: "VEN-1" }],
-          issuesNotCompletedInCurrentSprint: [{ key: "ven-2" }, { key: "VEN-2" }],
-          puntedIssues: [{ key: "VEN-3" }, { key: "" }],
-        },
-      }),
-    ).toEqual(["VEN-2", "VEN-3"]);
-    expect(returnedIssueKeysFromSprintReport(null)).toEqual([]);
-  });
-
-  it("inspects open sprints and only the latest closed sprints", () => {
-    const sprints = [
-      { id: 1, name: "Old", state: "closed", startDate: "2025-01-01", endDate: "2025-01-14" },
-      { id: 2, name: "New", state: "closed", startDate: "2026-02-01", endDate: "2026-02-14" },
-      { id: 3, name: "Open", state: "active", startDate: "2026-03-01", endDate: "2026-03-14" },
-    ];
-    expect(sprintsToInspectForBacklog(sprints, 1)).toEqual({
-      sprints: [sprints[2], sprints[1]],
-      truncated: true,
-    });
   });
 
   it("drops a ticket whose Squad field is another squad", () => {
@@ -638,7 +517,6 @@ describe("range and jql", () => {
       isSubtask: true,
       parentKey: "VEN-1",
       status: "Done",
-      ownWorklogSeconds: 3600,
       changelog: [{ created: "2026-03-09T00:00:00.000Z", toStatus: "Done" }],
     });
     const parent = issue({
@@ -653,7 +531,6 @@ describe("range and jql", () => {
       isSubtask: true,
       parentKey: "VEN-1",
       status: "Done",
-      ownWorklogSeconds: 3600,
       changelog: [{ created: "2026-03-09T00:00:00.000Z", toStatus: "Done" }],
     });
     const records = buildDeliveryRecords(
@@ -666,7 +543,6 @@ describe("range and jql", () => {
     );
     expect(records.map((record) => record.key)).toEqual(["VEN-9"]);
     expect(records[0]?.recordType).toBe("Sub-task");
-    expect(records[0]?.actualDevelopmentHours).toBe(1);
     const hidden = buildDeliveryRecords(
       [parent, withParent],
       "worked",

@@ -1,6 +1,4 @@
-import { assignAccessTitle, placeAccessProfile } from "@/lib/access/grantReviewerAccess";
-import { syncRosterNameToJira } from "@/lib/access/syncAccessJiraName";
-import { personTitleOrNull, type PersonTitle } from "@/lib/access/personTitle";
+import { personTitleOrNull } from "@/lib/access/personTitle";
 import { prisma } from "@/lib/db/prisma";
 import { sanitizeSquadKey } from "@/lib/authz/permissions";
 import { placementForAccess } from "./personAccess";
@@ -483,87 +481,6 @@ export const loadSquadPeople = async (squadId: string, options?: { includeDuplic
 };
 
 /**
- * Add or move this person's Access profile onto a squad. A new profile cannot sign in.
- * @param accountId - Jira account id.
- * @param squadId - Squad chosen on the People page.
- * @returns Whether the Access row was created, whether sign-in is on, and the squad name.
- */
-export const placePersonOnAccessSquad = async (accountId: string, squadId: string) => {
-  const account = accountId.trim();
-  const squad = sanitizeSquadKey(squadId);
-  if (!account || !squad) throw new PersonMembershipError("Choose a squad and a person.", 400);
-  const squadRow = await prisma.squad.findUnique({
-    where: { id: squad },
-    select: { id: true, name: true },
-  });
-  if (!squadRow) throw new PersonMembershipError("That squad does not exist.", 404);
-  const home = await prisma.personHome.findUnique({
-    where: { jiraAccountId: account },
-    select: { resourceName: true },
-  });
-  const borrow = home
-    ? null
-    : await prisma.personBorrow.findFirst({
-        where: { homeAccountId: account },
-        select: { resourceName: true },
-      });
-  const map = await prisma.jiraAssigneeMap.findFirst({
-    where: { jiraAccountId: account },
-    select: { squadId: true, resourceName: true },
-  });
-  const name = home?.resourceName || borrow?.resourceName || map?.resourceName || "person";
-  let syncedAccount = account;
-  let displayName = name;
-  let renames: Array<{ squadId: string; from: string; to: string }> = [];
-  try {
-    const synced = await syncRosterNameToJira(account, name, squad);
-    syncedAccount = synced.accountId;
-    displayName = synced.displayName;
-    renames = synced.renames;
-  } catch {
-    // The squad still has to be saved when Jira cannot rename this person.
-  }
-  try {
-    const placed = await placeAccessProfile(squad, syncedAccount, displayName, null);
-    return { ...placed, squadName: squadRow.name, jiraName: displayName, renames };
-  } catch (error) {
-    const status = typeof (error as { status?: number }).status === "number" ? (error as { status: number }).status : 400;
-    const message = error instanceof Error ? error.message : "Could not add this person to Access.";
-    throw new PersonMembershipError(message, status);
-  }
-};
-
-/**
- * Save the Access title for the person linked to this Jira account.
- * Creates the Access row when it is missing, with Sprint Planner access off.
- * @param squadId - Squad that is open. A home squad already stored for this account is used instead.
- * @param accountId - Jira account id.
- * @param title - Full people title, including Senior Engineering Manager.
- */
-export const savePersonTitle = async (squadId: string, accountId: string, title: PersonTitle) => {
-  const account = accountId.trim();
-  const openSquad = sanitizeSquadKey(squadId);
-  if (!account || !openSquad) throw new PersonMembershipError("Missing person.", 400);
-  const home = await prisma.personHome.findUnique({
-    where: { jiraAccountId: account },
-    select: { squadId: true, resourceName: true },
-  });
-  const borrow = home
-    ? null
-    : await prisma.personBorrow.findFirst({
-        where: { homeAccountId: account },
-        select: { resourceName: true },
-      });
-  try {
-    await assignAccessTitle(home?.squadId || openSquad, account, title, home?.resourceName || borrow?.resourceName || "person");
-  } catch (error) {
-    const status = typeof (error as { status?: number }).status === "number" ? (error as { status: number }).status : 400;
-    const message = error instanceof Error ? error.message : "Could not save the title.";
-    throw new PersonMembershipError(message, status);
-  }
-};
-
-/**
  * Jira account of this squad's engineering manager, when they have signed in.
  * @param squadId - Open squad.
  */
@@ -671,23 +588,4 @@ export const deletePersonVacation = async (squadId: string, vacationId: string) 
     throw new PersonMembershipError("That vacation is not on this squad.", 404);
   }
   await prisma.personVacation.delete({ where: { id: vacationId } });
-};
-
-/**
- * Keep stored names aligned when Jira renames a roster person.
- * @param squadId - Squad whose roster was renamed.
- * @param from - Previous roster name.
- * @param to - Jira display name.
- */
-export const renamePersonMembership = async (squadId: string, from: string, to: string) => {
-  const safe = sanitizeSquadKey(squadId);
-  if (!safe || !from.trim() || !to.trim() || from === to) return;
-  await prisma.personHome.updateMany({
-    where: { squadId: safe, resourceName: from },
-    data: { resourceName: to },
-  });
-  await prisma.personBorrow.updateMany({
-    where: { borrowingSquadId: safe, resourceName: from },
-    data: { resourceName: to },
-  });
 };
