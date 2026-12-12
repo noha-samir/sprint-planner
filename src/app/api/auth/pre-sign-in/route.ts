@@ -6,6 +6,7 @@ import { upsertJiraAccount } from "@/lib/authz/jiraAccountsStore";
 import { verifyJiraEmailAndApiKey } from "@/lib/authz/jiraSignIn";
 import { sanitizeSquadKey } from "@/lib/authz/permissions";
 import { resolveEntitlements } from "@/lib/authz/resolveEntitlements";
+import { signInSquadsForMemberships } from "@/lib/authz/sessionScope";
 import { clientIpFromRequest, consumeRateLimit } from "@/lib/security/rateLimit";
 
 export async function POST(request: Request) {
@@ -89,20 +90,19 @@ export async function POST(request: Request) {
   const knownIds = new Set(
     registry.squads.map((s) => sanitizeSquadKey(s.id)).filter((id): id is string => id != null),
   );
-  let squads = ent.memberships
+  const memberships = ent.memberships
     .map((m) => {
       const id = sanitizeSquadKey(m.squadId);
       if (!id || !knownIds.has(id)) return null;
-      return { id, name: nameById[id] ?? m.name ?? id, role: m.role };
+      return { squadId: id, role: m.role, name: nameById[id] ?? m.name ?? id };
     })
-    .filter((s): s is { id: string; name: string; role: "em" | "editor" | "reviewer" } => s != null);
-
-  // Editors only pick among squads where they are editor.
-  const hasEm = squads.some((s) => s.role === "em");
-  const editorSquads = squads.filter((s) => s.role === "editor");
-  if (!hasEm && editorSquads.length > 0) {
-    squads = editorSquads;
-  }
+    .filter((m): m is { squadId: string; role: "em" | "editor" | "reviewer"; name: string } => m != null);
+  // Same rule as sign-in: editors with no EM role only pick among squads where they edit.
+  const squads = signInSquadsForMemberships(memberships).map((m) => ({
+    id: m.squadId,
+    name: m.name,
+    role: m.role,
+  }));
 
   if (squads.length === 0) {
     return NextResponse.json({ error: "No squad access for this account" }, { status: 403 });

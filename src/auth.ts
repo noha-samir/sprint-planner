@@ -9,6 +9,7 @@ import { verifyJiraEmailAndApiKey } from "@/lib/authz/jiraSignIn";
 import { sanitizeSquadKey } from "@/lib/authz/permissions";
 import { resolveEntitlements } from "@/lib/authz/resolveEntitlements";
 import { getSessionVersion } from "@/lib/authz/sessionRevocation";
+import { memberSessionScope, signInSquadsForMemberships } from "@/lib/authz/sessionScope";
 import { resolveAuthCryptoSecret } from "@/lib/crypto/secretBox";
 import { logger } from "@/lib/logging/logger";
 import type { SquadMembershipRole } from "@/lib/authz/types";
@@ -84,29 +85,29 @@ const applyEntitlementsToToken = async (
     };
   }
 
-  const hasEm = memberships.some((m) => m.role === "em");
-  const hasEditor = memberships.some((m) => m.role === "editor");
-  const sessionRole = hasEm ? ("em" as const) : hasEditor ? ("editor" as const) : ("reviewer" as const);
-
-  // Editors are locked to squads where they are editor (not other memberships).
-  const scopedMemberships =
-    sessionRole === "editor" ? memberships.filter((m) => m.role === "editor") : memberships;
-  const allowedSquads = [...new Set(scopedMemberships.map((m) => m.squadId))];
-  const squadRoles = Object.fromEntries(scopedMemberships.map((m) => [m.squadId, m.role])) as Record<
-    string,
-    SquadMembershipRole
-  >;
+  // The role comes from the squad this session opened; losing that squad ends the session.
   const prevSquad = sanitizeSquadKey(typeof token.squadId === "string" ? token.squadId : null);
-  const squadId =
-    prevSquad && allowedSquads.includes(prevSquad) ? prevSquad : allowedSquads[0] ?? null;
+  const scope = memberSessionScope(memberships, prevSquad);
+  if (!scope) {
+    return {
+      ...token,
+      error: "SessionRevoked",
+      role: undefined,
+      globalAdmin: false,
+      allowedSquads: [],
+      squadRoles: {},
+      jiraAccountId: undefined,
+      entitlementsRefreshedAt: Date.now(),
+    };
+  }
 
   return {
     ...token,
-    role: sessionRole,
+    role: scope.role,
     globalAdmin: false,
-    allowedSquads,
-    squadRoles,
-    squadId,
+    allowedSquads: scope.allowedSquads,
+    squadRoles: scope.squadRoles,
+    squadId: scope.squadId,
     entitlementsRefreshedAt: Date.now(),
     error: undefined,
   };
@@ -221,54 +222,25 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           return null;
         }
 
-        await upsertJiraAccount(email, jiraProfile.accountId, apiKey);
-
-        let selected: string | null = null;
-        if (memberships.length === 1) {
-          selected = memberships[0].squadId;
-        } else {
-          if (!squadIdPick || !memberships.some((m) => m.squadId === squadIdPick)) {
-            return null;
-          }
-          selected = squadIdPick;
-        }
-
-        const hasEm = memberships.some((m) => m.role === "em");
-        const hasEditor = memberships.some((m) => m.role === "editor");
-        const sessionRole = hasEm ? ("em" as const) : hasEditor ? ("editor" as const) : ("reviewer" as const);
-
-        // Editor may only sign into a squad where they are editor.
-        if (
-          sessionRole === "editor" &&
-          (!selected || !memberships.some((m) => m.squadId === selected && m.role === "editor"))
-        ) {
+        const choices = signInSquadsForMemberships(memberships);
+        const selected = choices.length === 1 ? choices[0].squadId : squadIdPick;
+        // The session gets the role held on the squad picked here, and that squad only.
+        const scope = memberSessionScope(memberships, selected);
+        if (!scope) {
           return null;
         }
 
-        // Editor: only the selected squad (own squad), not every membership row.
-        const scopedMemberships =
-          sessionRole === "editor" ? memberships.filter((m) => m.role === "editor") : memberships;
-        const allowedSquads =
-          sessionRole === "editor" && selected
-            ? [selected]
-            : [...new Set(scopedMemberships.map((m) => m.squadId))];
-        const squadRoles =
-          sessionRole === "editor" && selected
-            ? ({ [selected]: "editor" } as Record<string, SquadMembershipRole>)
-            : (Object.fromEntries(scopedMemberships.map((m) => [m.squadId, m.role])) as Record<
-                string,
-                SquadMembershipRole
-              >);
-        logger.info("sign_in_ok", { email, role: sessionRole });
+        await upsertJiraAccount(email, jiraProfile.accountId, apiKey);
+        logger.info("sign_in_ok", { email, role: scope.role });
 
         return {
           id: email,
           email,
-          role: sessionRole,
-          squadId: selected,
+          role: scope.role,
+          squadId: scope.squadId,
           globalAdmin: false,
-          allowedSquads,
-          squadRoles,
+          allowedSquads: scope.allowedSquads,
+          squadRoles: scope.squadRoles,
           jiraAccountId: jiraProfile.accountId,
           sessionVersion,
         };

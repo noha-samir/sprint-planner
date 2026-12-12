@@ -32,7 +32,7 @@ function coerceSquadRoles(value: unknown): Record<string, SquadMembershipRole> {
 /**
  * Derive server-side access from the NextAuth session.
  * Returns null when the session is missing or revoked.
- * Editors are forced to their primary squad only.
+ * Members (not super admins) are limited to the squad they signed into.
  */
 export const getSessionAccess = (session: Session | null): SessionAccess | null => {
   if (session?.error === "SessionRevoked") {
@@ -64,16 +64,11 @@ export const getSessionAccess = (session: Session | null): SessionAccess | null 
             : squadRoles;
   }
 
-  // Editor is locked to their own squad only (primary), even if the token lists more.
-  if (role === "editor") {
+  // Members are locked to the squad they signed into, with the role the session holds there.
+  // A role held on another squad never applies here. Super admins still switch among all squads.
+  if (!globalAdmin) {
     allowedSquads = primarySquad ? [primarySquad] : [];
-    squadRoles = primarySquad ? { [primarySquad]: "editor" } : {};
-  }
-
-  // An engineering manager sees only their own squad. Super admins still switch among all squads.
-  if (role === "em" && !globalAdmin) {
-    allowedSquads = primarySquad ? [primarySquad] : [];
-    squadRoles = primarySquad ? { [primarySquad]: "em" } : {};
+    squadRoles = primarySquad ? { [primarySquad]: role as SquadMembershipRole } : {};
   }
 
   return {
