@@ -1,6 +1,11 @@
 "use client";
 
 import { create } from "zustand";
+import {
+  SPRINT_SETTINGS_DEFAULTS,
+  withSharedSprintSettings,
+  type SharedSprintSettings,
+} from "@/lib/scheduler/sharedSprintSettings";
 import { persist } from "zustand/middleware";
 import { parseCalendarDate, todayDateKey, totalWorkingHoursForSprint } from "@/lib/scheduler/calendar";
 import { schedule } from "@/lib/scheduler/engine";
@@ -144,12 +149,16 @@ interface PlannerState {
     sprintEndDate?: string | null;
     normalSprint?: boolean;
     carryRemainingByTaskId?: CarryOverRemainingByTaskId;
+    /** Shared hours, workday start, normal length and holidays the new sprint takes. */
+    sharedSettings?: SharedSprintSettings;
   }) => Promise<void>;
   /** Replace the live board with an archived History snapshot (tasks / resources / config). */
   restoreSprintFromHistory: (snapshot: {
     tasks: Task[];
     resources: Resource[];
     config: Config;
+    /** Shared hours, workday start, normal length and holidays the restored sprint runs on. */
+    sharedSettings?: SharedSprintSettings;
   }) => void;
   hydrateFromServer: (data: ServerPlannerSnapshot, options?: { force?: boolean; squadId?: string }) => void;
   /** Open one squad's saved board and select that squad in the same update. */
@@ -180,12 +189,12 @@ const createDefaultConfig = (): Config => {
     sprintStartDate: today,
     planningSunday: today,
     extraHolidays: [],
-    hoursPerDay: 6,
-    sprintWorkingDays: 10,
+    hoursPerDay: SPRINT_SETTINGS_DEFAULTS.hoursPerDay,
+    sprintWorkingDays: SPRINT_SETTINGS_DEFAULTS.sprintWorkingDays,
     sprintEndDate: null,
     theme: "ocean",
-    releaseStrategy: "earliestStoriesFirst",
-    workdayStartHour: 11,
+    releaseStrategy: SPRINT_SETTINGS_DEFAULTS.defaultReleaseStrategy,
+    workdayStartHour: SPRINT_SETTINGS_DEFAULTS.workdayStartHour,
     replanAsOf: null,
   };
 };
@@ -423,7 +432,7 @@ const normalizeResourceCapacities = (resources: Resource[]): Resource[] =>
 
 const normalizeConfig = (config: Config): Config => ({
   ...config,
-  workdayStartHour: config.workdayStartHour ?? 11,
+  workdayStartHour: config.workdayStartHour ?? SPRINT_SETTINGS_DEFAULTS.workdayStartHour,
   replanAsOf: config.replanAsOf ?? null,
 });
 
@@ -1209,16 +1218,20 @@ export const usePlannerStore = create<PlannerState>()(
           !Number.isNaN(parseCalendarDate(requestedEnd).getTime())
             ? requestedEnd
             : null;
-        const nextConfig = normalizeConfig({
-          ...createDefaultConfig(),
-          ...config,
-          sprintStartDate,
-          planningSunday: sprintStartDate,
-          sprintEndDate: customEnd,
-          sprintWorkingDays: customEnd ? config.sprintWorkingDays : 10,
-          extraHolidays: [],
-          replanAsOf: null,
-        });
+        const shared = options?.sharedSettings ?? SPRINT_SETTINGS_DEFAULTS;
+        const nextConfig = normalizeConfig(
+          withSharedSprintSettings(
+            {
+              ...createDefaultConfig(),
+              ...config,
+              sprintStartDate,
+              planningSunday: sprintStartDate,
+              sprintEndDate: customEnd,
+              replanAsOf: null,
+            },
+            shared,
+          ),
+        );
         const carryOverTasks = buildCarryOverTasks(tasks, options?.carryRemainingByTaskId);
         const keptIds = new Set(carryOverTasks.map((task) => task.id));
         const preservedOrder = plannerMeta.dashboardTaskOrder.filter((id) => keptIds.has(id));
@@ -1251,7 +1264,9 @@ export const usePlannerStore = create<PlannerState>()(
         });
       },
       restoreSprintFromHistory: (snapshot) => {
-        const nextConfig = normalizeConfig(snapshot.config);
+        const nextConfig = normalizeConfig(
+          snapshot.sharedSettings ? withSharedSprintSettings(snapshot.config, snapshot.sharedSettings) : snapshot.config,
+        );
         const built = buildWithPlannerMeta(
           snapshot.tasks,
           snapshot.resources,

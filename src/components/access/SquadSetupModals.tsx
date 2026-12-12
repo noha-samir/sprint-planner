@@ -135,41 +135,40 @@ export function NewSquadModal({
   return <SquadFormModal open={open} mode="create" onClose={onClose} onSave={onCreate} />;
 }
 
-export type SprintDefaults = { sprintStartDate: string; hoursPerDay: number; workdayStartHour: number };
+export type SprintDefaults = { sprintStartDate: string };
 
 type SprintDefaultsProps = {
   squadName: string | null;
   onClose: () => void;
-  /** Resolves to an error message, or null when the defaults were saved. */
+  /** Resolves to an error message, or null when the first sprint was saved. */
   onSave: (defaults: SprintDefaults) => Promise<string | null>;
 };
 
-/** Sprint start, hours per day, and workday start for a squad that was just created. */
+/**
+ * First sprint start for a squad that was just created. Hours, workday start, sprint length
+ * and holidays come from the shared sprint settings.
+ */
 export function SprintDefaultsModal({ squadName, onClose, onSave }: SprintDefaultsProps) {
   const [sprintStartDate, setSprintStartDate] = useState(todayDateKey());
-  const [hoursPerDay, setHoursPerDay] = useState(6);
-  const [workdayStartHour, setWorkdayStartHour] = useState(11);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!squadName) return;
     setSprintStartDate(todayDateKey());
-    setHoursPerDay(6);
-    setWorkdayStartHour(11);
     setError(null);
   }, [squadName]);
 
   if (!squadName) return null;
 
-  const ready = /^\d{4}-\d{2}-\d{2}$/.test(sprintStartDate) && hoursPerDay >= 1 && hoursPerDay <= 12;
+  const ready = /^\d{4}-\d{2}-\d{2}$/.test(sprintStartDate);
 
   const save = async () => {
     if (!ready || saving) return;
     setSaving(true);
     setError(null);
     try {
-      const failure = await onSave({ sprintStartDate, hoursPerDay, workdayStartHour });
+      const failure = await onSave({ sprintStartDate });
       if (failure) setError(failure);
     } finally {
       setSaving(false);
@@ -177,7 +176,7 @@ export function SprintDefaultsModal({ squadName, onClose, onSave }: SprintDefaul
   };
 
   return (
-    <ModalShell title={`Sprint defaults for ${squadName}`} busy={saving} onClose={onClose}>
+    <ModalShell title={`First sprint for ${squadName}`} busy={saving} onClose={onClose}>
       <label className="mt-3 block text-sm">
         <span className="font-medium text-slate-800">Sprint start date</span>
         <input
@@ -187,30 +186,9 @@ export function SprintDefaultsModal({ squadName, onClose, onSave }: SprintDefaul
           onChange={(event) => setSprintStartDate(event.target.value)}
         />
       </label>
-      <div className="mt-3 grid grid-cols-2 gap-3 text-sm">
-        <label className="block">
-          <span className="font-medium text-slate-800">Hours per day</span>
-          <input
-            className="field-input mt-1 w-full"
-            type="number"
-            min={1}
-            max={12}
-            value={hoursPerDay}
-            onChange={(event) => setHoursPerDay(Number(event.target.value) || 0)}
-          />
-        </label>
-        <label className="block">
-          <span className="font-medium text-slate-800">Workday start (0–23)</span>
-          <input
-            className="field-input mt-1 w-full"
-            type="number"
-            min={0}
-            max={23}
-            value={workdayStartHour}
-            onChange={(event) => setWorkdayStartHour(Math.max(0, Math.min(23, Math.trunc(Number(event.target.value)) || 0)))}
-          />
-        </label>
-      </div>
+      <p className="mt-2 text-xs text-slate-500">
+        Hours per day, workday start, sprint length and holidays come from the shared sprint settings (Squad → Sprint).
+      </p>
       {error ? (
         <p className="mt-3 rounded-lg border border-rose-200 bg-rose-50 px-2 py-1.5 text-xs text-rose-800">{error}</p>
       ) : null}
@@ -224,7 +202,7 @@ export function SprintDefaultsModal({ squadName, onClose, onSave }: SprintDefaul
           disabled={!ready || saving}
           onClick={() => void save()}
         >
-          {saving ? "Saving…" : "Save defaults"}
+          {saving ? "Saving…" : "Save"}
         </button>
       </div>
     </ModalShell>

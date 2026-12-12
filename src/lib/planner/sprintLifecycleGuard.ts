@@ -42,6 +42,34 @@ const sameDates = (a: string[], b: string[]) => {
   return left.length === right.length && left.every((value, index) => value === right[index]);
 };
 
+/** Shared values a squad's new sprint takes (see SprintSettings). */
+export type SharedSprintValues = { hoursPerDay: number; workdayStartHour: number; holidays: string[] };
+
+/**
+ * What an engineering manager's save would change that only a super admin may change:
+ * hours per day, workday start and holidays. A new sprint (new start date) may take the shared values.
+ * Empty when allowed. Sprint dates, length, release ordering, Mark Progress and buffer are the EM's.
+ */
+export const sharedSettingsViolations = (
+  stored: StoredSprintState,
+  next: IncomingSprintState,
+  shared: SharedSprintValues,
+): string[] => {
+  const config = stored.config;
+  if (!config) return [];
+  const keepsStored =
+    next.config.hoursPerDay === config.hoursPerDay &&
+    (config.workdayStartHour == null || next.config.workdayStartHour === config.workdayStartHour) &&
+    sameDates(next.holidays, stored.holidays);
+  if (keepsStored) return [];
+  const newSprint = next.config.sprintStartDate !== config.sprintStartDate;
+  const takesShared =
+    next.config.hoursPerDay === shared.hoursPerDay &&
+    next.config.workdayStartHour === shared.workdayStartHour &&
+    sameDates(next.holidays, shared.holidays);
+  return newSprint && takesShared ? [] : ["hours per day, workday start or holidays (shared sprint settings)"];
+};
+
 /**
  * What an editor's save would change that only the EM or a super admin may change.
  * Empty when the save is allowed. A first save of a new squad (nothing stored yet) is allowed.

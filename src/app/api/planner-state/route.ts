@@ -28,6 +28,9 @@ const getSquadIdFromRequest = (request: Request): string | null => {
   );
 };
 
+const isSuperAdmin = (access: { role: string; globalAdmin: boolean }) =>
+  access.role === "super_admin" || access.globalAdmin;
+
 export async function GET(request: Request) {
   const session = await auth();
   const access = getSessionAccess(session);
@@ -92,7 +95,11 @@ export async function POST(request: Request) {
   try {
     const saved = await writeSquadPlannerState(requestedSquadId, payload, {
       baseUpdatedAt,
-      guardSprintLifecycle: !canManageSprintFromSession(access, requestedSquadId),
+      guardSprintLifecycle: isSuperAdmin(access)
+        ? undefined
+        : canManageSprintFromSession(access, requestedSquadId)
+          ? "em"
+          : "editor",
     });
     logger.info("planner_state_saved", {
       squadId: requestedSquadId,

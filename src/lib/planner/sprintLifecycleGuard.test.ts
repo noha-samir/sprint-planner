@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { sprintLifecycleViolations, type IncomingSprintState, type StoredSprintState } from "./sprintLifecycleGuard";
+import {
+  sharedSettingsViolations,
+  sprintLifecycleViolations,
+  type IncomingSprintState,
+  type StoredSprintState,
+} from "./sprintLifecycleGuard";
 
 const config = {
   sprintStartDate: "2026-12-06",
@@ -77,5 +82,34 @@ describe("sprintLifecycleViolations", () => {
         incoming({ holidays: ["2026-12-25"], tasks: [{ id: "t1", bufferHours: 0 }] }),
       ),
     ).toEqual([]);
+  });
+});
+
+describe("sharedSettingsViolations (engineering manager)", () => {
+  const shared = { hoursPerDay: 8, workdayStartHour: 10, holidays: ["2027-01-07"] };
+
+  it("allows sprint dates, length, release ordering and Mark Progress", () => {
+    const later = "2026-12-10T09:00:00.000Z";
+    const next = incoming({
+      config: { ...config, sprintEndDate: "2026-12-20", sprintWorkingDays: 8, releaseStrategy: "latestReleaseOnly", replanAsOf: later },
+      metaReplanAsOf: later,
+      tasks: [{ id: "t1", bufferHours: 5 }],
+    });
+    expect(sharedSettingsViolations(stored(), next, shared)).toEqual([]);
+  });
+
+  it("refuses hours, workday start or holidays inside the current sprint", () => {
+    expect(sharedSettingsViolations(stored(), incoming({ config: { ...config, hoursPerDay: 6 } }), shared)).toHaveLength(1);
+    expect(sharedSettingsViolations(stored(), incoming({ holidays: [] }), shared)).toHaveLength(1);
+  });
+
+  it("lets a new sprint take the shared settings, and only those", () => {
+    const newSprint = { ...config, sprintStartDate: "2026-12-20", planningSunday: "2026-12-20" };
+    expect(
+      sharedSettingsViolations(stored(), incoming({ config: newSprint, holidays: ["2027-01-07"] }), shared),
+    ).toEqual([]);
+    expect(
+      sharedSettingsViolations(stored(), incoming({ config: { ...newSprint, hoursPerDay: 12 }, holidays: ["2027-01-07"] }), shared),
+    ).toHaveLength(1);
   });
 });

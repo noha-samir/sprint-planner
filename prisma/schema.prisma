@@ -82,6 +82,28 @@ model AppConfig {
   updatedAt          DateTime @updatedAt
 }
 
+/// Sprint settings shared by every squad (one row, id 1). Only a super admin edits them.
+/// Each squad's SprintConfig holds the copy its current sprint runs on; a new sprint copies these values.
+model SprintSettings {
+  id                     Int             @id @default(1)
+  /// Working hours per person per day, breaks and meetings included (development is 6 of 8).
+  hoursPerDay            Int             @default(8)
+  /// First working hour of the day (local).
+  workdayStartHour       Int             @default(10)
+  /// Working days in a normal sprint.
+  sprintWorkingDays      Int             @default(10)
+  /// Release ordering a new squad starts with; each squad's EM may choose another.
+  defaultReleaseStrategy ReleaseStrategy @default(earliestStoriesFirst)
+  createdAt              DateTime        @default(now())
+  updatedAt              DateTime        @updatedAt
+}
+
+/// Public holidays for every squad (yyyy-MM-dd). A sprint only counts the ones inside its window.
+model PublicHoliday {
+  date      String   @id
+  createdAt DateTime @default(now())
+}
+
 model Squad {
   id        String   @id
   name      String

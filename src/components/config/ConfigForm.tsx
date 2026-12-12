@@ -1,144 +1,250 @@
 "use client";
 
+import { useState } from "react";
 import { useSession } from "next-auth/react";
 import { format, parseISO } from "date-fns";
 import { sessionCapabilities } from "@/lib/access/control";
 import { PublicHolidays } from "@/components/config/PublicHolidays";
 import { SprintWindowCalendar } from "@/components/config/SprintWindowCalendar";
+import { flushPlannerStateToServer, reloadPlannerFromServer } from "@/lib/planner/flushPlannerState";
+import { saveSharedSprintSettings, useSharedSprintSettings } from "@/lib/planner/sharedSprintSettingsClient";
 import {
   dateKey,
   getSprintSlotCalendarDays,
   getSprintWindowEnd,
   getSprintWorkingDayCountInWindow,
+  totalWorkingHoursForSprint,
 } from "@/lib/scheduler/calendar";
+import type { SharedSprintSettings, SprintSettingsApplyMode } from "@/lib/scheduler/sharedSprintSettings";
 import type { ReleaseStrategy } from "@/lib/scheduler/types";
 import { usePlannerStore } from "@/store/usePlannerStore";
 
-const clampWorkdayStartHour = (value: number) => Math.max(0, Math.min(23, Math.trunc(value) || 0));
+const RELEASE_OPTIONS: Array<{ value: ReleaseStrategy; label: string }> = [
+  { value: "earliestStoriesFirst", label: "Earlier releases first (default)" },
+  { value: "latestReleaseOnly", label: "Latest release only (legacy)" },
+];
 
+const sameSettings = (a: SharedSprintSettings, b: SharedSprintSettings) => JSON.stringify(a) === JSON.stringify(b);
+
+/**
+ * Squad → Sprint. The open squad's current sprint (its EM starts and ends sprints from the Dashboard
+ * and picks the release ordering), and the settings every squad shares (super admin edits them).
+ */
 export function ConfigForm() {
   const { data: session } = useSession();
   const activeSquadId = usePlannerStore((state) => state.activeSquadId);
-  const isEditor = Boolean(sessionCapabilities(session, activeSquadId)?.canEditOpsTabs);
+  const capabilities = sessionCapabilities(session, activeSquadId);
+  const canEditShared = Boolean(capabilities?.canManageUsers);
+  const canEditSquadSprint = Boolean(capabilities?.canManageSprintLifecycle);
   const { config, updateConfig } = usePlannerStore();
+  const { settings, error: loadError } = useSharedSprintSettings();
+
+  /** Unsaved edits; null shows the saved settings. */
+  const [edits, setEdits] = useState<SharedSprintSettings | null>(null);
+  const draft = edits ?? settings;
+  const setDraft = (next: SharedSprintSettings | null) => setEdits(next);
+  const [askApply, setAskApply] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState<{ tone: "success" | "error"; text: string } | null>(null);
+
   const workingDays = getSprintWorkingDayCountInWindow(config);
   const windowEnd = getSprintWindowEnd(config);
-  const slotKeys = new Set(getSprintSlotCalendarDays(config).map((day) => dateKey(day)));
-  const holidays = [...config.extraHolidays].filter((day) => slotKeys.has(day)).sort();
+  const sprintDays = new Set(getSprintSlotCalendarDays(config).map((day) => dateKey(day)));
+  const holidaysInSprint = [...config.extraHolidays].filter((day) => sprintDays.has(day)).sort();
+  const dirty = Boolean(draft && settings && !sameSettings(draft, settings));
+
+  const save = async (apply: SprintSettingsApplyMode) => {
+    if (!draft) return;
+    setSaving(true);
+    setMessage(null);
+    // Keep any unsaved board edits before the server changes the current sprints.
+    if (apply === "now") await flushPlannerStateToServer(activeSquadId);
+    const error = await saveSharedSprintSettings(draft, apply);
+    if (!error) setEdits(null);
+    if (!error && apply === "now") await reloadPlannerFromServer(activeSquadId);
+    setSaving(false);
+    setAskApply(false);
+    setMessage(
+      error
+        ? { tone: "error", text: error }
+        : {
+            tone: "success",
+            text:
+              apply === "now"
+                ? "Saved. Every squad's current sprint now uses these settings."
+                : "Saved. Each squad gets these settings when its next sprint starts.",
+          },
+    );
+  };
+
+  const field = (key: "hoursPerDay" | "workdayStartHour" | "sprintWorkingDays", value: string) =>
+    setDraft(draft ? { ...draft, [key]: Math.trunc(Number(value)) || 0 } : null);
 
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-4">
-      <section className="squad-panel space-y-1 p-4">
-        <h3 className="text-sm font-semibold text-slate-900">Sprint window</h3>
+      <section className="squad-panel space-y-2 p-4">
+        <h3 className="text-sm font-semibold text-slate-900">This squad&apos;s sprint</h3>
         <p className="text-sm text-slate-700">
           Starts {format(parseISO(config.sprintStartDate), "d MMM yyyy")} · Ends {format(windowEnd, "d MMM yyyy")} ·{" "}
-          {workingDays} working {workingDays === 1 ? "day" : "days"}
+          {workingDays} working {workingDays === 1 ? "day" : "days"} · {totalWorkingHoursForSprint(config)}h ·{" "}
+          {config.hoursPerDay}h a day from {config.workdayStartHour ?? 10}:00
         </p>
         <p className="text-sm text-slate-700">
           Holidays in this sprint:{" "}
-          {holidays.length === 0
+          {holidaysInSprint.length === 0
             ? "None"
-            : holidays.map((day) => format(parseISO(day), "d MMM yyyy")).join(", ")}
+            : holidaysInSprint.map((day) => format(parseISO(day), "d MMM yyyy")).join(", ")}
         </p>
-      </section>
-      <SprintWindowCalendar />
-      <div className="grid gap-4 lg:grid-cols-2">
-      <section className="squad-panel space-y-4 p-4">
-        <h3 className="text-sm font-semibold text-slate-900">Calendar</h3>
-        <label className="block space-y-1">
-          <span className="text-sm font-medium text-slate-800">Sprint start date</span>
-          <input
-            type="date"
-            disabled={!isEditor}
-            className="field-input"
-            value={config.sprintStartDate}
-            onChange={(event) =>
-              updateConfig({
-                sprintStartDate: event.target.value,
-                planningSunday: event.target.value,
-                ...(config.sprintEndDate && config.sprintEndDate < event.target.value ? { sprintEndDate: null } : {}),
-              })
-            }
-          />
-          <p className="text-[13px] text-slate-500">
-            That day and every 14 days after are non-working. Sundays in between still count as sprint days.
-          </p>
-        </label>
-        <label className="block space-y-1">
-          <span className="text-sm font-medium text-slate-800">Sprint end date</span>
-          <div className="flex items-center gap-2">
-            <input
-              type="date"
-              disabled={!isEditor}
-              className="field-input min-w-0 flex-1"
-              min={config.sprintStartDate}
-              value={config.sprintEndDate ?? ""}
-              onChange={(event) => {
-                const next = event.target.value;
-                if (next && next < config.sprintStartDate) return;
-                updateConfig({ sprintEndDate: next || null });
-              }}
-            />
-            {config.sprintEndDate ? (
-              <button
-                type="button"
-                className="btn-secondary shrink-0 px-2.5 py-1.5 text-xs"
-                disabled={!isEditor}
-                onClick={() => updateConfig({ sprintEndDate: null })}
-              >
-                Normal length
-              </button>
-            ) : null}
-          </div>
-          <p className="text-[13px] text-slate-500">
-            {config.sprintEndDate
-              ? "Custom end date. Clear it to go back to the normal two-week length."
-              : "Leave empty for the normal two-week sprint."}
-          </p>
-        </label>
-        <PublicHolidays canEdit={isEditor} />
-      </section>
-      <section className="squad-panel h-fit space-y-4 p-4">
-        <h3 className="text-sm font-semibold text-slate-900">Working day</h3>
-        <label className="block space-y-1">
-          <span className="text-sm font-medium text-slate-800">Hours per day</span>
-          <input
-            type="number"
-            disabled={!isEditor}
-            className="field-input"
-            value={config.hoursPerDay}
-            onChange={(event) => updateConfig({ hoursPerDay: Number(event.target.value) || 8 })}
-          />
-        </label>
-        <label className="block space-y-1">
-          <span className="text-sm font-medium text-slate-800">Workday start (hour, 0–23)</span>
-          <input
-            type="number"
-            min={0}
-            max={23}
-            disabled={!isEditor}
-            title="First working hour of the day (local), e.g. 11 after standups."
-            className="field-input"
-            value={config.workdayStartHour ?? 11}
-            onChange={(event) =>
-              updateConfig({ workdayStartHour: clampWorkdayStartHour(Number(event.target.value)) })
-            }
-          />
-        </label>
-        <label className="block space-y-1">
-          <span className="text-sm font-medium text-slate-800">Release ordering (non–PO-priority stories)</span>
+        <p className="text-[13px] text-slate-500">
+          The squad&apos;s engineering manager starts and ends sprints from the Dashboard (New Sprint).
+        </p>
+        <label className="block max-w-md space-y-1 pt-1">
+          <span className="text-sm font-medium text-slate-800">Release ordering (stories without PO priority)</span>
           <select
-            disabled={!isEditor}
+            disabled={!canEditSquadSprint}
             className="field-input"
             value={config.releaseStrategy ?? "earliestStoriesFirst"}
             onChange={(event) => updateConfig({ releaseStrategy: event.target.value as ReleaseStrategy })}
           >
-            <option value="earliestStoriesFirst">Earlier releases first (default)</option>
-            <option value="latestReleaseOnly">Latest release only (legacy)</option>
+            {RELEASE_OPTIONS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
           </select>
         </label>
       </section>
-      </div>
+      <SprintWindowCalendar />
+
+      <section className="squad-panel space-y-4 p-4">
+        <div>
+          <h3 className="text-sm font-semibold text-slate-900">Shared sprint settings (all squads)</h3>
+          <p className="text-[13px] text-slate-500">
+            {canEditShared
+              ? "Saving asks whether current sprints change now or from their next sprint."
+              : "Set by a super admin. Each squad's sprint uses them from the sprint they start in."}
+          </p>
+        </div>
+        {loadError ? <p className="text-sm text-rose-700">{loadError}</p> : null}
+        {draft ? (
+          <div className="grid gap-4 lg:grid-cols-2">
+            <div className="space-y-3">
+              <label className="block space-y-1">
+                <span className="text-sm font-medium text-slate-800">Hours per day</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={24}
+                  disabled={!canEditShared}
+                  className="field-input"
+                  value={draft.hoursPerDay}
+                  onChange={(event) => field("hoursPerDay", event.target.value)}
+                />
+                <p className="text-[13px] text-slate-500">Includes 2 hours of breaks, meetings and stand-ups.</p>
+              </label>
+              <label className="block space-y-1">
+                <span className="text-sm font-medium text-slate-800">Workday start (hour, 0–23)</span>
+                <input
+                  type="number"
+                  min={0}
+                  max={23}
+                  disabled={!canEditShared}
+                  className="field-input"
+                  value={draft.workdayStartHour}
+                  onChange={(event) => field("workdayStartHour", event.target.value)}
+                />
+              </label>
+              <label className="block space-y-1">
+                <span className="text-sm font-medium text-slate-800">Normal sprint length (working days)</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={60}
+                  disabled={!canEditShared}
+                  className="field-input"
+                  value={draft.sprintWorkingDays}
+                  onChange={(event) => field("sprintWorkingDays", event.target.value)}
+                />
+              </label>
+              <label className="block space-y-1">
+                <span className="text-sm font-medium text-slate-800">Default release ordering for new squads</span>
+                <select
+                  disabled={!canEditShared}
+                  className="field-input"
+                  value={draft.defaultReleaseStrategy}
+                  onChange={(event) =>
+                    setDraft({ ...draft, defaultReleaseStrategy: event.target.value as ReleaseStrategy })
+                  }
+                >
+                  {RELEASE_OPTIONS.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            <PublicHolidays
+              holidays={draft.holidays}
+              canEdit={canEditShared}
+              sprintDays={sprintDays}
+              onChange={(holidays) => setDraft({ ...draft, holidays })}
+            />
+          </div>
+        ) : loadError ? null : (
+          <p className="text-sm text-slate-500">Loading…</p>
+        )}
+        {canEditShared ? (
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              className="btn-primary disabled:opacity-50"
+              disabled={!dirty || saving}
+              onClick={() => setAskApply(true)}
+            >
+              Save shared settings
+            </button>
+            {dirty ? (
+              <button type="button" className="btn-secondary" disabled={saving} onClick={() => setEdits(null)}>
+                Discard
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+        {message ? (
+          <p className={message.tone === "error" ? "text-sm text-rose-700" : "text-sm text-emerald-700"}>{message.text}</p>
+        ) : null}
+      </section>
+
+      {askApply ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4" role="presentation">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="apply-sprint-settings-title"
+            className="w-full max-w-md space-y-4 rounded-2xl bg-white p-5 shadow-xl"
+          >
+            <h3 id="apply-sprint-settings-title" className="text-base font-semibold text-slate-900">
+              When should these settings apply?
+            </h3>
+            <p className="text-sm text-slate-600">
+              Hours per day, workday start, normal sprint length and holidays. Each squad keeps its own sprint dates
+              and release ordering.
+            </p>
+            <div className="flex flex-col gap-2">
+              <button type="button" className="btn-primary" disabled={saving} onClick={() => void save("now")}>
+                Now — change every squad&apos;s current sprint
+              </button>
+              <button type="button" className="btn-secondary" disabled={saving} onClick={() => void save("next_sprint")}>
+                From each squad&apos;s next sprint
+              </button>
+              <button type="button" className="btn-secondary" disabled={saving} onClick={() => setAskApply(false)}>
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

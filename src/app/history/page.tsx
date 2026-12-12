@@ -12,6 +12,8 @@ import { thursdayReleaseChipLabel, type Task } from "@/lib/scheduler/types";
 import { isExcludedFromSchedule, noReleaseDateLabel, statusRowClass } from "@/lib/scheduler/taskStatus";
 import { activeSprintTasks } from "@/store/taskRules";
 import { usePlannerStore } from "@/store/usePlannerStore";
+import { archiveSprintSnapshot } from "@/lib/history/client";
+import { fetchSharedSprintSettings } from "@/lib/planner/sharedSprintSettingsClient";
 import type { SprintHistoryEntry, SprintHistoryListItem } from "@/lib/history/types";
 import { safeStoryHref } from "@/lib/ui/safeStoryHref";
 
@@ -166,7 +168,7 @@ export default function HistoryPage() {
   const isArchivedSelection =
     !!selectedEntry && selectedEntry.id !== "__current_sprint__" && selectedEntry.id !== currentEntry.id;
 
-  const handleRestoreSelected = () => {
+  const handleRestoreSelected = async () => {
     if (!selectedEntry || !isArchivedSelection) {
       return;
     }
@@ -175,16 +177,39 @@ export default function HistoryPage() {
         `Restore this archived sprint to the live dashboard?\n\n` +
           `Sprint start: ${selectedEntry.sprintStartDate}\n` +
           `Work items: ${selectedEntry.tasks.length}\n\n` +
-          `This replaces the current live board. Save/sync will persist the restore.`,
+          `The current live board is saved to History first, then replaced.`,
       )
     ) {
+      return;
+    }
+    // The restored sprint runs on today's shared hours, workday start and holidays.
+    const sharedSettings = await fetchSharedSprintSettings();
+    if (!sharedSettings) {
+      setRestoreFeedback("Could not load the shared sprint settings. Nothing was restored.");
+      return;
+    }
+    const live = usePlannerStore.getState();
+    try {
+      // Keep the board being replaced, so a restore never loses the live sprint.
+      await archiveSprintSnapshot({
+        tasks: live.tasks,
+        resources: live.resources,
+        config: live.config,
+        squadId: live.activeSquadId,
+      });
+    } catch (error) {
+      setRestoreFeedback(
+        error instanceof Error ? `${error.message} Nothing was restored.` : "Could not save the live board to History.",
+      );
       return;
     }
     restoreSprintFromHistory({
       tasks: selectedEntry.tasks,
       resources: selectedEntry.resources,
       config: selectedEntry.config,
+      sharedSettings,
     });
+    void loadHistory();
     const liveCount = usePlannerStore.getState().tasks.length;
     setSelectedEntryId("__current_sprint__");
     setRestoreFeedback(
@@ -231,7 +256,7 @@ export default function HistoryPage() {
             <button
               type="button"
               className="btn-primary px-2 py-1 text-sm"
-              onClick={handleRestoreSelected}
+              onClick={() => void handleRestoreSelected()}
               disabled={detailLoading}
             >
               Restore to live board

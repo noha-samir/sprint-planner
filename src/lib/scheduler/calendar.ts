@@ -1,5 +1,6 @@
 import { addDays, differenceInCalendarDays, format, parseISO, setHours, setMinutes } from "date-fns";
 import type { Config } from "./types";
+import { SPRINT_SETTINGS_DEFAULTS } from "./sharedSprintSettings";
 
 const FRIDAY = 5;
 const SATURDAY = 6;
@@ -17,7 +18,7 @@ export const effectiveHoursPerDay = (config: Config) => Math.max(1, config.hours
 const MS_IN_DAY = 24 * 60 * 60 * 1000;
 
 const workdayStartHour = (config: Config) =>
-  Math.max(0, Math.min(23, config.workdayStartHour ?? 11));
+  Math.max(0, Math.min(23, config.workdayStartHour ?? SPRINT_SETTINGS_DEFAULTS.workdayStartHour));
 
 export const toWorkdayStart = (date: Date, config: Config) =>
   setMinutes(setHours(date, workdayStartHour(config)), 0);

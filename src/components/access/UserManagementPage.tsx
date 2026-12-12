@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { fetchSharedSprintSettings } from "@/lib/planner/sharedSprintSettingsClient";
+import type { SharedSprintSettings } from "@/lib/scheduler/sharedSprintSettings";
 import { useSession } from "next-auth/react";
 import { usePathname, useRouter } from "next/navigation";
 import { AccessPersonModal, type AccessPersonDraft, type AccessPersonResult } from "@/components/access/AccessPersonModal";
@@ -55,16 +57,17 @@ const nextSquadId = (squads: Squad[]): string => {
   return `squad-${candidate}`;
 };
 
-const defaultSprintConfig = (defaults: SprintDefaults) => ({
+/** A new squad's first sprint: its start date plus the shared sprint settings. */
+const firstSprintConfig = (defaults: SprintDefaults, shared: SharedSprintSettings) => ({
   sprintStartDate: defaults.sprintStartDate,
   planningSunday: defaults.sprintStartDate,
-  extraHolidays: [] as string[],
-  hoursPerDay: defaults.hoursPerDay,
-  sprintWorkingDays: 10,
+  extraHolidays: [...shared.holidays],
+  hoursPerDay: shared.hoursPerDay,
+  sprintWorkingDays: shared.sprintWorkingDays,
   sprintEndDate: null,
   theme: "ocean",
-  releaseStrategy: "earliestStoriesFirst",
-  workdayStartHour: defaults.workdayStartHour,
+  releaseStrategy: shared.defaultReleaseStrategy,
+  workdayStartHour: shared.workdayStartHour,
   replanAsOf: null,
 });
 
@@ -440,11 +443,13 @@ export default function UserManagementPage({ embedded = false }: { embedded?: bo
 
   const saveSprintDefaults = async (defaults: SprintDefaults): Promise<string | null> => {
     if (!sprintDefaultsSquad) return null;
+    const shared = await fetchSharedSprintSettings();
+    if (!shared) return "Could not load the shared sprint settings.";
     const response = await fetch("/api/planner-state", {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-squad-id": sprintDefaultsSquad.id },
       body: JSON.stringify({
-        config: defaultSprintConfig(defaults),
+        config: firstSprintConfig(defaults, shared),
         tasks: [],
         resources: [],
         plannerMeta: null,

@@ -1,4 +1,5 @@
 import { PublicError } from "@/lib/http/publicError";
+import { SPRINT_SETTINGS_DEFAULTS } from "@/lib/scheduler/sharedSprintSettings";
 import {
   Prisma,
   type AssigneeRole,
@@ -11,7 +12,7 @@ import {
 import { prisma } from "@/lib/db/prisma";
 import { normalizeMobileAppFlag } from "@/lib/scheduler/mobilePlatform";
 import { buildJiraSyncedFields, normalizeJiraSyncedFields } from "@/lib/integrations/jira/syncedFields";
-import { sprintLifecycleViolations } from "@/lib/planner/sprintLifecycleGuard";
+import { sharedSettingsViolations, sprintLifecycleViolations } from "@/lib/planner/sprintLifecycleGuard";
 import { sanitizeSquadKey } from "./permissions";
 
 const EMPTY_PLANNER_PAYLOAD = {
@@ -29,12 +30,12 @@ const defaultConfig = () => ({
   sprintStartDate: new Date().toISOString().slice(0, 10),
   planningSunday: new Date().toISOString().slice(0, 10),
   extraHolidays: [] as string[],
-  hoursPerDay: 8,
+  hoursPerDay: SPRINT_SETTINGS_DEFAULTS.hoursPerDay,
   sprintWorkingDays: 10,
   sprintEndDate: null as string | null,
   theme: "ocean" as const,
-  releaseStrategy: "earliestStoriesFirst" as const,
-  workdayStartHour: 11 as number | null,
+  releaseStrategy: SPRINT_SETTINGS_DEFAULTS.defaultReleaseStrategy,
+  workdayStartHour: SPRINT_SETTINGS_DEFAULTS.workdayStartHour as number | null,
   replanAsOf: null as string | null,
 });
 
@@ -95,10 +96,11 @@ export type WriteSquadPlannerOptions = {
   maxTasks?: number;
   maxResources?: number;
   /**
-   * Refuse changes only the squad's EM or a super admin may make (sprint dates and settings,
-   * holidays, Mark Progress, buffer hours). Set for editors.
+   * Who is saving, when not a super admin. "editor": refuse sprint dates and settings, holidays,
+   * Mark Progress and buffer hours (the EM's). "em": refuse hours per day, workday start and holidays
+   * unless a new sprint takes the shared settings (the super admin's).
    */
-  guardSprintLifecycle?: boolean;
+  guardSprintLifecycle?: "editor" | "em";
 };
 
 const DEFAULT_MAX_TASKS = 500;
@@ -409,7 +411,7 @@ export async function writeSquadPlannerState(
     }
 
     if (options?.guardSprintLifecycle) {
-      const [storedConfig, storedHolidays, storedMeta, storedTasks] = await Promise.all([
+      const [storedConfig, storedHolidays, storedMeta, storedTasks, sharedRow, sharedHolidays] = await Promise.all([
         tx.sprintConfig.findUnique({ where: { squadId: safe } }),
         tx.squadHoliday.findMany({ where: { squadId: safe }, select: { date: true } }),
         tx.plannerMeta.findUnique({
@@ -417,38 +419,50 @@ export async function writeSquadPlannerState(
           select: { replanAsOf: true, uatTrackingEnabled: true },
         }),
         tx.task.findMany({ where: { squadId: safe }, select: { id: true, bufferHours: true } }),
+        tx.sprintSettings.findUnique({ where: { id: 1 } }),
+        tx.publicHoliday.findMany({ select: { date: true } }),
       ]);
-      const violations = sprintLifecycleViolations(
-        {
-          config: storedConfig,
-          holidays: storedHolidays.map((row) => row.date),
-          meta: storedMeta,
-          bufferByTaskId: new Map(storedTasks.map((row) => [row.id, row.bufferHours ?? 0])),
+      const storedState = {
+        config: storedConfig,
+        holidays: storedHolidays.map((row) => row.date),
+        meta: storedMeta,
+        bufferByTaskId: new Map(storedTasks.map((row) => [row.id, row.bufferHours ?? 0])),
+      };
+      const nextState = {
+        config: {
+          sprintStartDate,
+          planningSunday,
+          sprintEndDate,
+          sprintWorkingDays,
+          hoursPerDay,
+          workdayStartHour,
+          releaseStrategy,
+          replanAsOf,
         },
-        {
-          config: {
-            sprintStartDate,
-            planningSunday,
-            sprintEndDate,
-            sprintWorkingDays,
-            hoursPerDay,
-            workdayStartHour,
-            releaseStrategy,
-            replanAsOf,
-          },
-          holidays,
-          metaReplanAsOf: typeof metaRaw.replanAsOf === "string" ? metaRaw.replanAsOf : null,
-          tasks: tasks.map((task) => {
-            const row = asRecord(task);
-            return { id: String(row.id ?? ""), bufferHours: Number(row.bufferHours) || 0 };
-          }),
-        },
-      );
-      if (violations.length > 0) {
-        throw new PublicError(
-          `Only the squad's engineering manager or a super admin can change ${violations.join(", ")}.`,
-          403,
-        );
+        holidays,
+        metaReplanAsOf: typeof metaRaw.replanAsOf === "string" ? metaRaw.replanAsOf : null,
+        tasks: tasks.map((task) => {
+          const row = asRecord(task);
+          return { id: String(row.id ?? ""), bufferHours: Number(row.bufferHours) || 0 };
+        }),
+      };
+      if (options.guardSprintLifecycle === "editor") {
+        const violations = sprintLifecycleViolations(storedState, nextState);
+        if (violations.length > 0) {
+          throw new PublicError(
+            `Only the squad's engineering manager or a super admin can change ${violations.join(", ")}.`,
+            403,
+          );
+        }
+      } else {
+        const violations = sharedSettingsViolations(storedState, nextState, {
+          hoursPerDay: sharedRow?.hoursPerDay ?? SPRINT_SETTINGS_DEFAULTS.hoursPerDay,
+          workdayStartHour: sharedRow?.workdayStartHour ?? SPRINT_SETTINGS_DEFAULTS.workdayStartHour,
+          holidays: sharedHolidays.map((row) => row.date),
+        });
+        if (violations.length > 0) {
+          throw new PublicError(`Only a super admin can change ${violations.join(", ")}.`, 403);
+        }
       }
     }
 

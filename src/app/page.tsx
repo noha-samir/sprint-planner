@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { fetchSharedSprintSettings } from "@/lib/planner/sharedSprintSettingsClient";
 import { format } from "date-fns";
 import { useSession } from "next-auth/react";
 import { StartNewSprintModal } from "@/components/tasks/StartNewSprintModal";
@@ -112,7 +113,18 @@ function NewSprintButton() {
           void (async () => {
             setBusy(true);
             try {
-              await startNewSprint({ sprintStartDate, carryRemainingByTaskId, normalSprint, sprintEndDate });
+              // The new sprint takes the shared hours, workday start, length and holidays.
+              const sharedSettings = await fetchSharedSprintSettings();
+              if (!sharedSettings) {
+                throw new Error("Could not load the shared sprint settings. The live board was left unchanged.");
+              }
+              await startNewSprint({
+                sprintStartDate,
+                carryRemainingByTaskId,
+                normalSprint,
+                sprintEndDate,
+                sharedSettings,
+              });
               setModalOpen(false);
             } catch (error) {
               window.alert(
