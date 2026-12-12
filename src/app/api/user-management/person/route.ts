@@ -1,3 +1,5 @@
+import { readJsonBody } from "@/lib/http/readJsonBody";
+import { publicErrorMessage } from "@/lib/http/publicErrorResponse";
 import { NextResponse } from "next/server";
 import { ZodError, z } from "zod";
 import { auth } from "@/auth";
@@ -37,7 +39,7 @@ export async function POST(request: Request) {
   const access = getSessionAccess(session);
   if (!access || access.role !== "super_admin") return forbidden();
   try {
-    const body = personSchema.parse(await request.json());
+    const body = personSchema.parse(await readJsonBody(request));
     const result = await createOrUpdateAccessPerson(body);
     invalidateSquadPeopleCache();
     return NextResponse.json(result);
@@ -51,7 +53,7 @@ export async function POST(request: Request) {
         { status: error.status },
       );
     }
-    const message = error instanceof Error ? error.message : "Could not save this person.";
+    const message = publicErrorMessage(error, "Could not save this person.");
     const status = typeof (error as { status?: number }).status === "number" ? (error as { status: number }).status : 503;
     return NextResponse.json({ error: message }, { status });
   }
@@ -63,7 +65,7 @@ export async function DELETE(request: Request) {
   const access = getSessionAccess(session);
   if (!access || access.role !== "super_admin") return forbidden();
   try {
-    const body = deletePersonSchema.parse(await request.json());
+    const body = deletePersonSchema.parse(await readJsonBody(request));
     if (body.permanent) {
       await hardDeleteAccessUser(body.email);
     } else {
@@ -79,7 +81,7 @@ export async function DELETE(request: Request) {
     if (missing) {
       return NextResponse.json({ error: "That user is not in Access." }, { status: 404 });
     }
-    const message = error instanceof Error ? error.message : "Could not remove this person.";
+    const message = publicErrorMessage(error, "Could not remove this person.");
     return NextResponse.json({ error: message }, { status: 503 });
   }
 }

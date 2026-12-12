@@ -1,3 +1,4 @@
+import { readJsonBody, unreadableBodyResponse } from "@/lib/http/readJsonBody";
 import { NextResponse } from "next/server";
 import { ZodError, z } from "zod";
 import { requireWriteAccess } from "@/lib/integrations/jira/apiAuth";
@@ -28,12 +29,12 @@ export async function POST(request: Request) {
 
   let body: z.infer<typeof clearSprintSchema>;
   try {
-    body = clearSprintSchema.parse(await request.json());
+    body = clearSprintSchema.parse(await readJsonBody(request));
   } catch (error) {
     if (error instanceof ZodError) {
       return NextResponse.json({ error: "Invalid Jira sprint payload.", details: error.flatten() }, { status: 400 });
     }
-    return NextResponse.json({ error: "Invalid JSON body." }, { status: 400 });
+    return unreadableBodyResponse(error);
   }
 
   const { eligible, skipped } = partitionJiraSprintClear(

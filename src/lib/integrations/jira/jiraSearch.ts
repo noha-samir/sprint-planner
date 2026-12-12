@@ -20,7 +20,9 @@ type SearchJqlBody = {
   nextPageToken?: string;
 };
 
-export const quoteJql = (value: string): string => `"${value.replace(/"/g, '\\"')}"`;
+import { quoteJql } from "./jql";
+
+export { quoteJql };
 
 const jiraFetch = async (
   credentials: JiraApiCredentials,

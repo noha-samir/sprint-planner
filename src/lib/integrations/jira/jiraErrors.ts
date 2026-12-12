@@ -1,9 +1,10 @@
-export class JiraApiError extends Error {
-  status: number;
+import { PublicError } from "@/lib/http/publicError";
 
+/** A Jira failure with a message already made safe for users (see publicJiraErrorMessage). */
+export class JiraApiError extends PublicError {
   constructor(message: string, status: number) {
-    super(message);
-    this.status = status;
+    super(message, status);
+    this.name = "JiraApiError";
   }
 }
 

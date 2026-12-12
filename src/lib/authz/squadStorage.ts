@@ -1,3 +1,4 @@
+import { PublicError } from "@/lib/http/publicError";
 import {
   Prisma,
   type AssigneeRole,
@@ -10,6 +11,7 @@ import {
 import { prisma } from "@/lib/db/prisma";
 import { normalizeMobileAppFlag } from "@/lib/scheduler/mobilePlatform";
 import { buildJiraSyncedFields, normalizeJiraSyncedFields } from "@/lib/integrations/jira/syncedFields";
+import { sprintLifecycleViolations } from "@/lib/planner/sprintLifecycleGuard";
 import { sanitizeSquadKey } from "./permissions";
 
 const EMPTY_PLANNER_PAYLOAD = {
@@ -92,6 +94,11 @@ export type WriteSquadPlannerOptions = {
   /** Max tasks accepted in one write (DoS guard). */
   maxTasks?: number;
   maxResources?: number;
+  /**
+   * Refuse changes only the squad's EM or a super admin may make (sprint dates and settings,
+   * holidays, Mark Progress, buffer hours). Set for editors.
+   */
+  guardSprintLifecycle?: boolean;
 };
 
 const DEFAULT_MAX_TASKS = 500;
@@ -100,7 +107,7 @@ const DEFAULT_MAX_RESOURCES = 200;
 async function ensureSquadExists(squadId: string): Promise<void> {
   const existing = await prisma.squad.findUnique({ where: { id: squadId }, select: { id: true } });
   if (!existing) {
-    throw new Error(`Unknown squad "${squadId}". Provision it in user management first.`);
+    throw new PublicError(`Unknown squad "${squadId}". Provision it in user management first.`);
   }
 }
 
@@ -332,7 +339,7 @@ export async function writeSquadPlannerState(
   options?: WriteSquadPlannerOptions,
 ): Promise<{ updatedAt: string; keptResources: KeptPlannerResource[] }> {
   const safe = sanitizeSquadKey(squadId);
-  if (!safe) throw new Error("Invalid squad id");
+  if (!safe) throw new PublicError("Invalid squad id");
 
   await ensureSquadExists(safe);
 
@@ -341,10 +348,10 @@ export async function writeSquadPlannerState(
   const tasks = Array.isArray(payload.tasks) ? payload.tasks : [];
   const resources = Array.isArray(payload.resources) ? payload.resources : [];
   if (tasks.length > maxTasks) {
-    throw new Error(`Too many tasks (max ${maxTasks}).`);
+    throw new PublicError(`Too many tasks (max ${maxTasks}).`);
   }
   if (resources.length > maxResources) {
-    throw new Error(`Too many resources (max ${maxResources}).`);
+    throw new PublicError(`Too many resources (max ${maxResources}).`);
   }
 
   const configRaw = asRecord(payload.config);
@@ -398,6 +405,50 @@ export async function writeSquadPlannerState(
       }
       if (serverMs > baseMs) {
         throw new StalePlannerWriteError(serverUpdatedAt.toISOString());
+      }
+    }
+
+    if (options?.guardSprintLifecycle) {
+      const [storedConfig, storedHolidays, storedMeta, storedTasks] = await Promise.all([
+        tx.sprintConfig.findUnique({ where: { squadId: safe } }),
+        tx.squadHoliday.findMany({ where: { squadId: safe }, select: { date: true } }),
+        tx.plannerMeta.findUnique({
+          where: { squadId: safe },
+          select: { replanAsOf: true, uatTrackingEnabled: true },
+        }),
+        tx.task.findMany({ where: { squadId: safe }, select: { id: true, bufferHours: true } }),
+      ]);
+      const violations = sprintLifecycleViolations(
+        {
+          config: storedConfig,
+          holidays: storedHolidays.map((row) => row.date),
+          meta: storedMeta,
+          bufferByTaskId: new Map(storedTasks.map((row) => [row.id, row.bufferHours ?? 0])),
+        },
+        {
+          config: {
+            sprintStartDate,
+            planningSunday,
+            sprintEndDate,
+            sprintWorkingDays,
+            hoursPerDay,
+            workdayStartHour,
+            releaseStrategy,
+            replanAsOf,
+          },
+          holidays,
+          metaReplanAsOf: typeof metaRaw.replanAsOf === "string" ? metaRaw.replanAsOf : null,
+          tasks: tasks.map((task) => {
+            const row = asRecord(task);
+            return { id: String(row.id ?? ""), bufferHours: Number(row.bufferHours) || 0 };
+          }),
+        },
+      );
+      if (violations.length > 0) {
+        throw new PublicError(
+          `Only the squad's engineering manager or a super admin can change ${violations.join(", ")}.`,
+          403,
+        );
       }
     }
 

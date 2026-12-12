@@ -1,3 +1,4 @@
+import { readJsonBody, unreadableBodyResponse } from "@/lib/http/readJsonBody";
 import { NextResponse } from "next/server";
 import { ZodError } from "zod";
 import { z } from "zod";
@@ -34,7 +35,7 @@ export async function POST(request: Request) {
 
   let body;
   try {
-    body = discoverEmStoriesSchema.parse(await request.json().catch(() => ({})));
+    body = discoverEmStoriesSchema.parse(await readJsonBody(request).catch(() => ({})));
   } catch (error) {
     if (error instanceof ZodError) {
       return NextResponse.json(
@@ -42,7 +43,7 @@ export async function POST(request: Request) {
         { status: 400 },
       );
     }
-    return NextResponse.json({ error: "Invalid JSON body." }, { status: 400 });
+    return unreadableBodyResponse(error);
   }
 
   const squadConfig = await readSquadJiraConfig(authResult.squadId);

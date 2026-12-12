@@ -1,3 +1,4 @@
+import { quoteJql } from "./jql";
 /**
  * Pure delivery-report rules. Jira I/O lives in deliveryReportFetch.ts.
  * Hours are Jira estimates. Missing estimates stay null, never zero.
@@ -651,7 +652,7 @@ export const isExcludedDeliveryTicket = (
   return /\bautomation\b/.test(value);
 };
 
-const quoteDeliveryType = (name: string): string => `"${name.replace(/"/g, '\\"')}"`;
+const quoteDeliveryType = (name: string): string => quoteJql(name);
 
 /**
  * JQL piece that drops automation and design titles, and the saved issue types the delivery report does not show.

@@ -1,3 +1,5 @@
+import { readJsonBody } from "@/lib/http/readJsonBody";
+import { publicErrorResponse } from "@/lib/http/publicErrorResponse";
 import { NextResponse } from "next/server";
 import { ZodError, z } from "zod";
 import { canWriteFromSession, type SessionAccess } from "@/lib/access/server";
@@ -9,18 +11,12 @@ import {
   listDuplicateHomes,
   loadSquadPeople,
   loadVacationOwner,
-  PersonMembershipError,
   updatePersonVacation,
 } from "@/lib/planner/personRoster";
 import { canEditPersonVacation } from "@/lib/planner/vacationAccess";
 
-const membershipError = (error: unknown, fallback: string) => {
-  if (error instanceof PersonMembershipError) {
-    return NextResponse.json({ error: error.message }, { status: error.status });
-  }
-  const message = error instanceof Error ? error.message : fallback;
-  return NextResponse.json({ error: message }, { status: 500 });
-};
+const membershipError = (error: unknown, fallback: string) =>
+  publicErrorResponse(error, fallback, { event: "people_route_failed" });
 
 /** Home people, borrows, vacations, and unresolved duplicate accounts for the open squad. */
 export async function GET(request: Request) {
@@ -68,7 +64,7 @@ export async function PUT(request: Request) {
   const authResult = await requireSuperAdminAccess(request);
   if ("error" in authResult) return authResult.error;
   try {
-    const body = homeSchema.parse(await request.json());
+    const body = homeSchema.parse(await readJsonBody(request));
     await choosePersonHome(body.accountId, body.squadId);
     return NextResponse.json({ duplicates: await listDuplicateHomes() });
   } catch (error) {
@@ -84,7 +80,7 @@ export async function POST(request: Request) {
   const authResult = await requireWriteAccess(request);
   if ("error" in authResult) return authResult.error;
   try {
-    const body = vacationSchema.parse(await request.json());
+    const body = vacationSchema.parse(await readJsonBody(request));
     if (!canEditPersonVacation(vacationActor(authResult.access, authResult.squadId), body.accountId)) {
       return NextResponse.json({ error: "You can edit days off only for yourself." }, { status: 403 });
     }
@@ -107,7 +103,7 @@ export async function PATCH(request: Request) {
   const authResult = await requireWriteAccess(request);
   if ("error" in authResult) return authResult.error;
   try {
-    const body = vacationPatchSchema.parse(await request.json());
+    const body = vacationPatchSchema.parse(await readJsonBody(request));
     const owner = await loadVacationOwner(body.id);
     if (!owner || owner.squadId !== authResult.squadId) {
       return NextResponse.json({ error: "That vacation is not on this squad." }, { status: 404 });

@@ -1,3 +1,4 @@
+import { readJsonBody, unreadableBodyResponse } from "@/lib/http/readJsonBody";
 import { normalizeJiraSiteUrl } from "@/lib/integrations/jira/credentials";
 import { NextResponse } from "next/server";
 import { ZodError } from "zod";
@@ -24,7 +25,7 @@ export async function PUT(request: Request) {
 
   let body;
   try {
-    body = parseSquadJiraConfigWriteBody(await request.json());
+    body = parseSquadJiraConfigWriteBody(await readJsonBody(request));
   } catch (error) {
     if (error instanceof ZodError) {
       return NextResponse.json(
@@ -32,7 +33,7 @@ export async function PUT(request: Request) {
         { status: 400 },
       );
     }
-    return NextResponse.json({ error: "Invalid JSON body." }, { status: 400 });
+    return unreadableBodyResponse(error);
   }
 
   if (typeof body.siteUrl === "string" && body.siteUrl.trim() && !normalizeJiraSiteUrl(body.siteUrl)) {

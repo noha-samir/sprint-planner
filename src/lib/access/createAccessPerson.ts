@@ -1,3 +1,4 @@
+import { PublicError } from "@/lib/http/publicError";
 import { upsertJiraAccount } from "@/lib/authz/jiraAccountsStore";
 import { requireJiraApiCredentials } from "@/lib/authz/sessionJiraCredentials";
 import { sanitizeSquadKey } from "@/lib/authz/permissions";
@@ -15,14 +16,12 @@ import {
 } from "./personTitle";
 import { invalidateAccessRegistryCache } from "./registry";
 
-export class AccessPersonError extends Error {
-  status: number;
+export class AccessPersonError extends PublicError {
   candidates?: JiraUserRef[];
 
   constructor(message: string, status: number, candidates?: JiraUserRef[]) {
-    super(message);
+    super(message, status);
     this.name = "AccessPersonError";
-    this.status = status;
     this.candidates = candidates;
   }
 }

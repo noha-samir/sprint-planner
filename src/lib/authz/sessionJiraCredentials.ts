@@ -24,6 +24,21 @@ export const clearSessionJiraCredentialCache = (): void => {
   credentialCache.clear();
 };
 
+/** Drop one user's cached tokens (sign-out), so a decrypted token does not outlive the session in memory. */
+export const forgetSessionJiraCredentials = (email: string): void => {
+  const suffix = `|${email.trim().toLowerCase()}`;
+  for (const key of credentialCache.keys()) {
+    if (key.endsWith(suffix)) credentialCache.delete(key);
+  }
+};
+
+/** Expired entries still hold a decrypted token: remove them instead of leaving them in memory. */
+const pruneExpiredCredentials = (now: number): void => {
+  for (const [key, entry] of credentialCache) {
+    if (now - entry.at >= CREDENTIAL_CACHE_MS) credentialCache.delete(key);
+  }
+};
+
 const loadFreshSessionJiraCredentials = async (
   squadId: string | null | undefined,
   email: string,
@@ -47,8 +62,10 @@ const loadSessionJiraCredentials = async (
 ): Promise<SessionJiraLookup> => {
   const email = sessionEmail?.trim().toLowerCase() || (await readSessionEmail());
   const key = `${squadId ?? ""}|${email}`;
+  const now = Date.now();
+  pruneExpiredCredentials(now);
   const cached = credentialCache.get(key);
-  if (cached && Date.now() - cached.at < CREDENTIAL_CACHE_MS) return cached.value;
+  if (cached) return cached.value;
   const value = loadFreshSessionJiraCredentials(squadId, email);
   credentialCache.set(key, { at: Date.now(), value });
   value.catch(() => {

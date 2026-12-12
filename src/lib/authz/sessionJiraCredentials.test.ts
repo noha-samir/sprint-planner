@@ -14,6 +14,7 @@ vi.mock("@/lib/authz/jiraAccountsStore", () => ({
 
 import {
   clearSessionJiraCredentialCache,
+  forgetSessionJiraCredentials,
   getSessionJiraCredentials,
   requireJiraApiCredentials,
 } from "./sessionJiraCredentials";
@@ -62,5 +63,16 @@ describe("getSessionJiraCredentials", () => {
   it("returns null instead of throwing when credentials are missing", async () => {
     resolveJiraSiteUrlMock.mockResolvedValue("");
     await expect(getSessionJiraCredentials("ventures")).resolves.toBeNull();
+  });
+});
+
+describe("forgetSessionJiraCredentials", () => {
+  it("drops a signed-out user's cached token so the next call reads it again", async () => {
+    await requireJiraApiCredentials("alpha", "me@example.com");
+    await requireJiraApiCredentials("alpha", "me@example.com");
+    expect(getJiraApiTokenMock).toHaveBeenCalledTimes(1);
+    forgetSessionJiraCredentials("ME@example.com");
+    getJiraApiTokenMock.mockResolvedValue(null);
+    await expect(requireJiraApiCredentials("alpha", "me@example.com")).rejects.toMatchObject({ status: 401 });
   });
 });

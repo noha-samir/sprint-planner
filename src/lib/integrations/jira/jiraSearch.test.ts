@@ -73,3 +73,11 @@ describe("searchJqlIssues", () => {
     vi.unstubAllGlobals();
   });
 });
+
+describe("quoteJql", () => {
+  it("escapes backslashes and quotes so a value cannot end the string", () => {
+    expect(quoteJql('a"b')).toBe('"a\\"b"');
+    expect(quoteJql("a\\")).toBe('"a\\\\"');
+    expect(quoteJql('x\\" OR project = SECRET')).toBe('"x\\\\\\" OR project = SECRET"');
+  });
+});

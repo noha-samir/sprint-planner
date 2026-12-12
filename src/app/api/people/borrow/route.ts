@@ -1,3 +1,5 @@
+import { readJsonBody } from "@/lib/http/readJsonBody";
+import { publicErrorMessage } from "@/lib/http/publicErrorResponse";
 import { NextResponse } from "next/server";
 import { ZodError, z } from "zod";
 import { resourceTypeFromPersonTitle, personTitleOrNull } from "@/lib/access/personTitle";
@@ -97,7 +99,7 @@ export async function GET(request: Request) {
         });
     return NextResponse.json({ squads: squadRows, people });
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Could not load people to borrow.";
+    const message = publicErrorMessage(error, "Could not load people to borrow.");
     return NextResponse.json({ error: message }, { status: 503 });
   }
 }
@@ -114,7 +116,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Only an EM or super admin can borrow people." }, { status: 403 });
   }
   try {
-    const body = borrowSchema.parse(await request.json());
+    const body = borrowSchema.parse(await readJsonBody(request));
     const home = await prisma.personHome.findUnique({
       where: { jiraAccountId: body.accountId },
       include: { squad: { select: { id: true, name: true } } },
@@ -155,7 +157,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: error.message }, { status: error.status });
     }
     const status = typeof (error as { status?: number }).status === "number" ? (error as { status: number }).status : 503;
-    const message = error instanceof Error ? error.message : "Could not borrow this person.";
+    const message = publicErrorMessage(error, "Could not borrow this person.");
     return NextResponse.json({ error: message }, { status });
   }
 }

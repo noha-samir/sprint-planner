@@ -1,3 +1,4 @@
+import { LARGE_JSON_BODY_LIMIT, readJsonBody } from "@/lib/http/readJsonBody";
 import { NextResponse } from "next/server";
 import { requireJiraApiCredentials } from "@/lib/authz/sessionJiraCredentials";
 import { getCapabilities } from "@/lib/access/control";
@@ -45,6 +46,10 @@ const deliveryForbidden = (access: SessionAccess, squadId: string) => {
  * Delivery report for the active squad, read from Jira.
  * `format=xlsx` downloads the same rows. The page does not call that unless Export is clicked.
  */
+/** Only plain Jira issue keys (e.g. ABC-123) are put into a JQL search. */
+const ISSUE_KEY = /^[A-Z][A-Z0-9_]*-\d+$/;
+const MAX_DETAIL_KEYS = 200;
+
 export async function GET(request: Request) {
   const authResult = await requireReadAccess(request);
   if ("error" in authResult) {
@@ -72,9 +77,9 @@ export async function GET(request: Request) {
     if (phase === "details") {
       const keys = (url.searchParams.get("keys") ?? "")
         .split(",")
-        .map((key) => key.trim())
-        .filter(Boolean);
-      if (!from || !to || keys.length === 0) {
+        .map((key) => key.trim().toUpperCase())
+        .filter((key) => ISSUE_KEY.test(key));
+      if (!from || !to || keys.length === 0 || keys.length > MAX_DETAIL_KEYS) {
         return NextResponse.json({ error: "Details need a date range and issue keys." }, { status: 400 });
       }
       const sprintIds = (url.searchParams.get("sprintIds") ?? "")
@@ -119,7 +124,7 @@ export async function POST(request: Request) {
   }
   const denied = deliveryForbidden(authResult.access, authResult.squadId);
   if (denied) return denied;
-  const body = (await request.json().catch(() => null)) as DeliveryReport | null;
+  const body = (await readJsonBody(request, LARGE_JSON_BODY_LIMIT).catch(() => null)) as DeliveryReport | null;
   if (!body || !Array.isArray(body.records) || !body.summary || !body.from || !body.to) {
     return NextResponse.json({ error: "The report to export is missing." }, { status: 400 });
   }

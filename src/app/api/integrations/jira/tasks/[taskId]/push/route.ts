@@ -1,3 +1,4 @@
+import { readJsonBody, unreadableBodyResponse } from "@/lib/http/readJsonBody";
 import { NextResponse } from "next/server";
 import { ZodError } from "zod";
 import type { Task } from "@/lib/scheduler/types";
@@ -16,7 +17,7 @@ export async function POST(request: Request, context: { params: Promise<{ taskId
   const { taskId } = await context.params;
   let body;
   try {
-    body = parseJiraSingleTaskBody(await request.json());
+    body = parseJiraSingleTaskBody(await readJsonBody(request));
   } catch (error) {
     if (error instanceof ZodError) {
       return NextResponse.json(
@@ -24,7 +25,7 @@ export async function POST(request: Request, context: { params: Promise<{ taskId
         { status: 400 },
       );
     }
-    return NextResponse.json({ error: "Invalid JSON body." }, { status: 400 });
+    return unreadableBodyResponse(error);
   }
 
   const task = body.task as unknown as Task;

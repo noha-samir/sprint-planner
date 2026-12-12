@@ -1,3 +1,4 @@
+import { publicErrorMessage } from "@/lib/http/publicErrorResponse";
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 import {
@@ -28,7 +29,7 @@ export async function GET(request: Request) {
   try {
     squadId = await resolveRequestedSquadId(access, getSquadIdFromRequest(request));
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Failed to resolve squad";
+    const message = publicErrorMessage(error, "Failed to resolve squad");
     return NextResponse.json({ error: message }, { status: 503 });
   }
 
@@ -45,7 +46,7 @@ export async function GET(request: Request) {
       reason: error instanceof Error ? error.message : "unknown",
     });
     return NextResponse.json(
-      { error: error instanceof Error ? error.message : "Failed to resolve squad PMs" },
+      { error: publicErrorMessage(error, "Failed to resolve squad PMs") },
       { status: 503 },
     );
   }

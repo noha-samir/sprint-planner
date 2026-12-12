@@ -1,3 +1,4 @@
+import { PublicError } from "@/lib/http/publicError";
 import { personTitleOrNull } from "@/lib/access/personTitle";
 import { prisma } from "@/lib/db/prisma";
 import { sanitizeSquadKey } from "@/lib/authz/permissions";
@@ -7,11 +8,9 @@ import { personIsTracked } from "./personPlacement";
 import { duplicateHomeAccounts, expandDateRange } from "./personCapacity";
 import { mirrorAccessUserHome, resolveAccessEmailForAccount } from "./setPersonHomeSquad";
 
-export class PersonMembershipError extends Error {
-  status: number;
+export class PersonMembershipError extends PublicError {
   constructor(message: string, status = 409) {
-    super(message);
-    this.status = status;
+    super(message, status);
   }
 }
 

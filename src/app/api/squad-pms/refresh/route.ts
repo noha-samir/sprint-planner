@@ -1,3 +1,5 @@
+import { readJsonBody, unreadableBodyResponse } from "@/lib/http/readJsonBody";
+import { publicErrorMessage } from "@/lib/http/publicErrorResponse";
 import { NextResponse } from "next/server";
 import { ZodError } from "zod";
 import { z } from "zod";
@@ -34,7 +36,7 @@ export async function POST(request: Request) {
   try {
     squadId = await resolveRequestedSquadId(access, getSquadIdFromRequest(request));
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Failed to resolve squad";
+    const message = publicErrorMessage(error, "Failed to resolve squad");
     return NextResponse.json({ error: message }, { status: 503 });
   }
 
@@ -44,7 +46,7 @@ export async function POST(request: Request) {
 
   let body: z.infer<typeof refreshBodySchema>;
   try {
-    body = refreshBodySchema.parse(await request.json());
+    body = refreshBodySchema.parse(await readJsonBody(request));
   } catch (error) {
     if (error instanceof ZodError) {
       return NextResponse.json(
@@ -52,7 +54,7 @@ export async function POST(request: Request) {
         { status: 400 },
       );
     }
-    return NextResponse.json({ error: "Invalid JSON body." }, { status: 400 });
+    return unreadableBodyResponse(error);
   }
 
   try {
@@ -64,7 +66,7 @@ export async function POST(request: Request) {
       reason: error instanceof Error ? error.message : "unknown",
     });
     return NextResponse.json(
-      { error: error instanceof Error ? error.message : "Failed to refresh PM story flags" },
+      { error: publicErrorMessage(error, "Failed to refresh PM story flags") },
       { status: 503 },
     );
   }

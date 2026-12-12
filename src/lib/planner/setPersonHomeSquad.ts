@@ -1,15 +1,14 @@
+import { PublicError } from "@/lib/http/publicError";
 import { prisma } from "@/lib/db/prisma";
 import { sanitizeSquadKey } from "@/lib/authz/permissions";
 import { linkPersonKeys } from "@/lib/planner/personIdentity";
 import { totalWorkingHoursForSprint } from "@/lib/scheduler/calendar";
 import type { Config, ResourceType } from "@/lib/scheduler/types";
 
-export class SetPersonHomeError extends Error {
-  status: number;
+export class SetPersonHomeError extends PublicError {
   constructor(message: string, status = 400) {
-    super(message);
+    super(message, status);
     this.name = "SetPersonHomeError";
-    this.status = status;
   }
 }
 

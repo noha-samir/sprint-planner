@@ -1,3 +1,4 @@
+import { readJsonBody, unreadableBodyResponse } from "@/lib/http/readJsonBody";
 import { NextResponse } from "next/server";
 import { ZodError } from "zod";
 import { requireWriteAccess } from "@/lib/integrations/jira/apiAuth";
@@ -19,7 +20,7 @@ export async function POST(request: Request) {
 
   let body;
   try {
-    body = parseJiraRemoteChangesBody(await request.json());
+    body = parseJiraRemoteChangesBody(await readJsonBody(request));
   } catch (error) {
     if (error instanceof ZodError) {
       return NextResponse.json(
@@ -27,7 +28,7 @@ export async function POST(request: Request) {
         { status: 400 },
       );
     }
-    return NextResponse.json({ error: "Invalid JSON body." }, { status: 400 });
+    return unreadableBodyResponse(error);
   }
 
   try {

@@ -1,3 +1,5 @@
+import { readJsonBody, unreadableBodyResponse } from "@/lib/http/readJsonBody";
+import { publicErrorMessage } from "@/lib/http/publicErrorResponse";
 import { NextResponse } from "next/server";
 import { ZodError, z } from "zod";
 import { auth } from "@/auth";
@@ -71,7 +73,7 @@ export async function GET() {
       }),
     });
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Failed to load access registry";
+    const message = publicErrorMessage(error, "Failed to load access registry");
     return NextResponse.json({ error: message }, { status: 503 });
   }
 }
@@ -82,7 +84,7 @@ export async function PATCH(request: Request) {
   const access = getSessionAccess(session);
   if (!access || access.role !== "super_admin") return forbidden();
   try {
-    const body = plannerAccessSchema.parse(await request.json());
+    const body = plannerAccessSchema.parse(await readJsonBody(request));
     await setUserPlannerAccess(body.email, body.plannerAccess);
     return NextResponse.json({ email: body.email, plannerAccess: body.plannerAccess });
   } catch (error) {
@@ -93,7 +95,7 @@ export async function PATCH(request: Request) {
     if (missing) {
       return NextResponse.json({ error: "That user is not in Access." }, { status: 404 });
     }
-    const message = error instanceof Error ? error.message : "Could not update Sprint Planner access.";
+    const message = publicErrorMessage(error, "Could not update Sprint Planner access.");
     return NextResponse.json({ error: message }, { status: 503 });
   }
 }
@@ -107,13 +109,13 @@ export async function PUT(request: Request) {
   try {
     previous = await readAccessRegistry();
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Failed to load access registry";
+    const message = publicErrorMessage(error, "Failed to load access registry");
     return NextResponse.json({ error: message }, { status: 503 });
   }
 
   let parsed: ReturnType<typeof parseUserManagementWriteBody>;
   try {
-    parsed = parseUserManagementWriteBody(await request.json());
+    parsed = parseUserManagementWriteBody(await readJsonBody(request));
   } catch (error) {
     if (error instanceof ZodError) {
       return NextResponse.json(
@@ -121,7 +123,7 @@ export async function PUT(request: Request) {
         { status: 400 },
       );
     }
-    return NextResponse.json({ error: "Invalid JSON body." }, { status: 400 });
+    return unreadableBodyResponse(error);
   }
 
   const body: AccessRegistry = {
@@ -161,14 +163,14 @@ export async function PUT(request: Request) {
     if (error instanceof PlannerAccessCheckError) {
       return NextResponse.json({ error: error.message }, { status: error.status });
     }
-    const detail = error instanceof Error ? error.message.split("\n")[0] : "Jira check failed";
+    const detail = publicErrorMessage(error, "Jira check failed");
     return NextResponse.json({ error: detail }, { status: 503 });
   }
 
   try {
     await writeAccessRegistry(body, { allowSquadDeletion: false });
   } catch (error) {
-    const detail = error instanceof Error ? error.message.split("\n")[0] : "Save failed";
+    const detail = publicErrorMessage(error, "Save failed");
     return NextResponse.json({ error: `Could not save access. ${detail}` }, { status: 503 });
   }
   const next = await readAccessRegistry();
@@ -205,7 +207,7 @@ export async function DELETE(request: Request) {
   try {
     registry = await readAccessRegistry();
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Failed to load access registry";
+    const message = publicErrorMessage(error, "Failed to load access registry");
     return NextResponse.json({ error: message }, { status: 503 });
   }
 

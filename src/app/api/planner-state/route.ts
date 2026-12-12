@@ -1,7 +1,10 @@
+import { LARGE_JSON_BODY_LIMIT, readJsonBody, unreadableBodyResponse } from "@/lib/http/readJsonBody";
+import { publicErrorMessage, publicErrorResponse } from "@/lib/http/publicErrorResponse";
 import { NextResponse } from "next/server";
 import { ZodError } from "zod";
 import { auth } from "@/auth";
 import {
+  canManageSprintFromSession,
   canReadFromSession,
   canWriteFromSession,
   forbidden,
@@ -40,7 +43,7 @@ export async function GET(request: Request) {
     logger.error("planner_state_get_failed", {
       reason: error instanceof Error ? error.message : "unknown",
     });
-    const message = error instanceof Error ? error.message : "Failed to load planner state";
+    const message = publicErrorMessage(error, "Failed to load planner state");
     return NextResponse.json({ error: message }, { status: 503 });
   }
 }
@@ -54,7 +57,7 @@ export async function POST(request: Request) {
   try {
     requestedSquadId = await resolveRequestedSquadId(access, getSquadIdFromRequest(request));
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Failed to resolve squad";
+    const message = publicErrorMessage(error, "Failed to resolve squad");
     return NextResponse.json({ error: message }, { status: 503 });
   }
 
@@ -67,7 +70,7 @@ export async function POST(request: Request) {
 
   let parsed;
   try {
-    parsed = parsePlannerStateWriteBody(await request.json());
+    parsed = parsePlannerStateWriteBody(await readJsonBody(request, LARGE_JSON_BODY_LIMIT));
   } catch (error) {
     if (error instanceof ZodError) {
       return NextResponse.json(
@@ -75,7 +78,7 @@ export async function POST(request: Request) {
         { status: 400 },
       );
     }
-    return NextResponse.json({ error: "Invalid JSON body." }, { status: 400 });
+    return unreadableBodyResponse(error);
   }
 
   const baseUpdatedAt = typeof parsed.baseUpdatedAt === "string" ? parsed.baseUpdatedAt : null;
@@ -87,7 +90,10 @@ export async function POST(request: Request) {
   };
 
   try {
-    const saved = await writeSquadPlannerState(requestedSquadId, payload, { baseUpdatedAt });
+    const saved = await writeSquadPlannerState(requestedSquadId, payload, {
+      baseUpdatedAt,
+      guardSprintLifecycle: !canManageSprintFromSession(access, requestedSquadId),
+    });
     logger.info("planner_state_saved", {
       squadId: requestedSquadId,
       taskCount: Array.isArray(parsed.tasks) ? parsed.tasks.length : 0,
@@ -108,12 +114,9 @@ export async function POST(request: Request) {
         { status: 409 },
       );
     }
-    logger.error("planner_state_save_failed", {
-      squadId: requestedSquadId,
-      reason: error instanceof Error ? error.message : "unknown",
+    return publicErrorResponse(error, "Failed to save planner state", {
+      event: "planner_state_save_failed",
+      context: { squadId: requestedSquadId },
     });
-    const message = error instanceof Error ? error.message : "Failed to save planner state";
-    const status = message.includes("Too many") ? 400 : 500;
-    return NextResponse.json({ error: message }, { status });
   }
 }

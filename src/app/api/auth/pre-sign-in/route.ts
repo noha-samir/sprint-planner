@@ -1,3 +1,5 @@
+import { readJsonBody, unreadableBodyResponse } from "@/lib/http/readJsonBody";
+import { publicErrorMessage } from "@/lib/http/publicErrorResponse";
 import { NextResponse } from "next/server";
 import { isSignInAllowedEmail } from "@/constants/signIn";
 import { getAllowedEmailDomain } from "@/lib/config/appConfig";
@@ -24,9 +26,9 @@ export async function POST(request: Request) {
 
   let body: { email?: string; apiKey?: string };
   try {
-    body = (await request.json()) as { email?: string; apiKey?: string };
-  } catch {
-    return NextResponse.json({ error: "Invalid JSON body." }, { status: 400 });
+    body = (await readJsonBody(request)) as { email?: string; apiKey?: string };
+  } catch (error) {
+    return unreadableBodyResponse(error);
   }
 
   const email = String(body.email ?? "")
@@ -59,7 +61,7 @@ export async function POST(request: Request) {
     registry = await readAccessRegistry();
     ent = await resolveEntitlements(email);
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Access registry unavailable";
+    const message = publicErrorMessage(error, "Access registry unavailable");
     return NextResponse.json({ error: message }, { status: 503 });
   }
 

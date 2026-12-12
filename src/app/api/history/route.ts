@@ -1,3 +1,4 @@
+import { LARGE_JSON_BODY_LIMIT, readJsonBody, unreadableBodyResponse } from "@/lib/http/readJsonBody";
 import { NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
 import { auth } from "@/auth";
@@ -11,7 +12,6 @@ import {
 import type { Config, Resource, Task } from "@/lib/scheduler/types";
 import type { SprintHistoryEntry, SprintHistoryListItem } from "@/lib/history/types";
 import { prisma } from "@/lib/db/prisma";
-import { sanitizeSquadKey } from "@/lib/authz/permissions";
 
 const asJson = (value: unknown): Prisma.InputJsonValue => value as Prisma.InputJsonValue;
 
@@ -126,7 +126,7 @@ export async function POST(request: Request) {
   let parsedBody;
   try {
     const { parseHistoryWriteBody } = await import("@/lib/validation/apiBodies");
-    parsedBody = parseHistoryWriteBody(await request.json());
+    parsedBody = parseHistoryWriteBody(await readJsonBody(request, LARGE_JSON_BODY_LIMIT));
   } catch (error) {
     const { ZodError } = await import("zod");
     if (error instanceof ZodError) {
@@ -135,7 +135,7 @@ export async function POST(request: Request) {
         { status: 400 },
       );
     }
-    return NextResponse.json({ error: "Invalid JSON body." }, { status: 400 });
+    return unreadableBodyResponse(error);
   }
 
   const { tasks, resources, config } = normalizePayload({

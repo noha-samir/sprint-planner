@@ -8,6 +8,7 @@ import { clearJiraApiToken, upsertJiraAccount } from "@/lib/authz/jiraAccountsSt
 import { verifyJiraEmailAndApiKey } from "@/lib/authz/jiraSignIn";
 import { sanitizeSquadKey } from "@/lib/authz/permissions";
 import { resolveEntitlements } from "@/lib/authz/resolveEntitlements";
+import { forgetSessionJiraCredentials } from "@/lib/authz/sessionJiraCredentials";
 import { getSessionVersion } from "@/lib/authz/sessionRevocation";
 import { memberSessionScope, signInSquadsForMemberships } from "@/lib/authz/sessionScope";
 import { resolveAuthCryptoSecret } from "@/lib/crypto/secretBox";
@@ -253,6 +254,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       const email =
         typeof token?.email === "string" ? token.email.trim().toLowerCase() : "";
       if (!email) return;
+      forgetSessionJiraCredentials(email);
       try {
         await clearJiraApiToken(email);
         logger.info("sign_out_token_cleared", { email });

@@ -1,3 +1,4 @@
+import { PublicError } from "@/lib/http/publicError";
 import { ensureBorrowedAccessProfile, grantReviewerAccess } from "@/lib/access/grantReviewerAccess";
 import { personTitleOrNull } from "@/lib/access/personTitle";
 import { prisma } from "@/lib/db/prisma";
@@ -54,7 +55,7 @@ export const createMappedResource = async (
   );
 
   if (!safe || !accountId || !displayName) {
-    throw new Error("Missing squad, account, or display name");
+    throw new PublicError("Missing squad, account, or display name");
   }
   if (accessEmail && !accessEmail.includes("@")) {
     throw Object.assign(new Error("Enter a real email for this person."), { status: 400 });

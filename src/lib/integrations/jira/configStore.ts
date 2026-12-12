@@ -1,3 +1,4 @@
+import { PublicError } from "@/lib/http/publicError";
 import { appEnv } from "@/lib/config/env";
 import { sanitizeSquadKey } from "@/lib/authz/permissions";
 import { prisma } from "@/lib/db/prisma";
@@ -129,7 +130,7 @@ const compactSquadJiraConfigForStorage = (config: SquadJiraConfig): Record<strin
 async function ensureSquadExists(squadId: string): Promise<void> {
   const existing = await prisma.squad.findUnique({ where: { id: squadId }, select: { id: true } });
   if (!existing) {
-    throw new Error(`Unknown squad "${squadId}". Provision it in user management first.`);
+    throw new PublicError(`Unknown squad "${squadId}". Provision it in user management first.`);
   }
 }
 
@@ -194,7 +195,7 @@ export async function readSquadJiraConfig(squadId: string): Promise<SquadJiraCon
 export async function writeSquadJiraConfig(squadId: string, config: SquadJiraConfig): Promise<void> {
   const safe = sanitizeSquadKey(squadId);
   if (!safe) {
-    throw new Error("Invalid squad id");
+    throw new PublicError("Invalid squad id");
   }
   await ensureSquadExists(safe);
   const compact = compactSquadJiraConfigForStorage(config);

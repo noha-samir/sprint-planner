@@ -1,3 +1,4 @@
+import { readJsonBody, unreadableBodyResponse } from "@/lib/http/readJsonBody";
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { getSessionAccess } from "@/lib/access/server";
@@ -24,9 +25,9 @@ export async function PUT(request: Request) {
   }
   let body: unknown;
   try {
-    body = await request.json();
-  } catch {
-    return NextResponse.json({ error: "Invalid JSON body." }, { status: 400 });
+    body = await readJsonBody(request);
+  } catch (error) {
+    return unreadableBodyResponse(error);
   }
   const raw =
     body && typeof body === "object" && "allowedEmailDomain" in body
