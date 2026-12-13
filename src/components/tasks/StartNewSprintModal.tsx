@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { format } from "date-fns";
 import type { Task } from "@/lib/scheduler/types";
 import {
@@ -63,7 +63,10 @@ export function StartNewSprintModal({
     [tasks],
   );
 
-  useEffect(() => {
+  // Reset the wizard when it opens or the sprint's stories change (during render, not in an effect).
+  const [shownFor, setShownFor] = useState<{ open: boolean; tasks: typeof currentSprintTasks } | null>(null);
+  if (shownFor?.open !== open || shownFor.tasks !== currentSprintTasks) {
+    setShownFor({ open, tasks: currentSprintTasks });
     if (open) {
       setSprintStartDate(todayDateKey());
       setNormalSprint(true);
@@ -72,7 +75,7 @@ export function StartNewSprintModal({
       setCarryRows(defaultCarryWizardRows(currentSprintTasks));
       setValidationError(null);
     }
-  }, [open, currentSprintTasks]);
+  }
 
   const needsPushNames = useMemo(
     () =>

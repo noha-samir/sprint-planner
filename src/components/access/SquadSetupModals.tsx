@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { todayDateKey } from "@/lib/scheduler/calendar";
 
 type ShellProps = {
@@ -52,13 +52,17 @@ export function SquadFormModal({ open, mode, initial, onClose, onSave }: SquadFo
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (!open) return;
-    setName(initial?.name ?? "");
-    setEmEmail(initial?.emEmail ?? "");
-    setPmText(initial?.pmEmails?.join(", ") ?? "");
-    setError(null);
-  }, [open, initial]);
+  // Reset the form each time the modal opens or gets another squad (during render, not in an effect).
+  const [shownFor, setShownFor] = useState<{ open: boolean; initial: typeof initial } | null>(null);
+  if (shownFor?.open !== open || shownFor.initial !== initial) {
+    setShownFor({ open, initial });
+    if (open) {
+      setName(initial?.name ?? "");
+      setEmEmail(initial?.emEmail ?? "");
+      setPmText(initial?.pmEmails?.join(", ") ?? "");
+      setError(null);
+    }
+  }
 
   if (!open) return null;
 
@@ -153,11 +157,15 @@ export function SprintDefaultsModal({ squadName, onClose, onSave }: SprintDefaul
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (!squadName) return;
-    setSprintStartDate(todayDateKey());
-    setError(null);
-  }, [squadName]);
+  // Start from today each time the modal opens for a squad (during render, not in an effect).
+  const [shownFor, setShownFor] = useState<string | null | undefined>(undefined);
+  if (shownFor !== squadName) {
+    setShownFor(squadName);
+    if (squadName) {
+      setSprintStartDate(todayDateKey());
+      setError(null);
+    }
+  }
 
   if (!squadName) return null;
 

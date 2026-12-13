@@ -37,16 +37,24 @@ export function BorrowPersonModal({ open, activeSquadId, onClose, onBorrowed }: 
     [activeSquadId],
   );
 
+  // Reset the form when the modal opens (during render; the effect below only loads the squads).
+  const [openedFor, setOpenedFor] = useState<{ open: boolean; headers: Record<string, string> } | null>(null);
+  if (openedFor?.open !== open || openedFor.headers !== headers) {
+    setOpenedFor({ open, headers });
+    if (open) {
+      setHomeSquadId("");
+      setTitle("");
+      setCandidates([]);
+      setPickedAccountId("");
+      setError(null);
+      setLoading(true);
+    }
+  }
+
   useEffect(() => {
     if (!open) return;
-    setHomeSquadId("");
-    setTitle("");
-    setCandidates([]);
-    setPickedAccountId("");
-    setError(null);
     const controller = new AbortController();
     void (async () => {
-      setLoading(true);
       try {
         const response = await fetch("/api/people/borrow", { cache: "no-store", headers, signal: controller.signal });
         const body = (await response.json().catch(() => null)) as { squads?: SquadChoice[]; error?: string } | null;
@@ -65,18 +73,35 @@ export function BorrowPersonModal({ open, activeSquadId, onClose, onBorrowed }: 
     return () => controller.abort();
   }, [open, headers]);
 
-  useEffect(() => {
+  /** The open squad can't lend to itself (the "no home squad" choice is always allowed). */
+  const pickedOpenSquad = homeSquadId !== NO_HOME_BORROW_SOURCE && homeSquadId === activeSquadId;
+
+  // Clear the people list when the home squad changes (during render; the effect below loads it).
+  const [candidatesFor, setCandidatesFor] = useState<{
+    open: boolean;
+    homeSquadId: string;
+    activeSquadId: string | null;
+    headers: Record<string, string>;
+  } | null>(null);
+  if (
+    candidatesFor?.open !== open ||
+    candidatesFor.homeSquadId !== homeSquadId ||
+    candidatesFor.activeSquadId !== activeSquadId ||
+    candidatesFor.headers !== headers
+  ) {
+    setCandidatesFor({ open, homeSquadId, activeSquadId, headers });
     setCandidates([]);
     setPickedAccountId("");
-    if (!open || !homeSquadId) return;
-    if (homeSquadId !== NO_HOME_BORROW_SOURCE && homeSquadId === activeSquadId) {
-      setError("Pick a squad other than the one that is open.");
-      return;
+    if (open && homeSquadId) {
+      setError(pickedOpenSquad ? "Pick a squad other than the one that is open." : null);
+      if (!pickedOpenSquad) setLoading(true);
     }
-    setError(null);
+  }
+
+  useEffect(() => {
+    if (!open || !homeSquadId || pickedOpenSquad) return;
     const controller = new AbortController();
     void (async () => {
-      setLoading(true);
       try {
         const response = await fetch(`/api/people/borrow?homeSquadId=${encodeURIComponent(homeSquadId)}`, {
           cache: "no-store",
@@ -97,7 +122,7 @@ export function BorrowPersonModal({ open, activeSquadId, onClose, onBorrowed }: 
       }
     })();
     return () => controller.abort();
-  }, [open, homeSquadId, activeSquadId, headers]);
+  }, [open, homeSquadId, pickedOpenSquad, headers]);
 
   const people = useMemo(
     () =>

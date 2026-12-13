@@ -55,13 +55,13 @@ describe("stashNativeTitle", () => {
     const element = {
       attrs: { title: "Pull from Jira" } as Record<string, string>,
       getAttribute(name: string) {
-        return (this as any).attrs[name] ?? null;
+        return (this as { attrs: Record<string, string> }).attrs[name] ?? null;
       },
       setAttribute(name: string, value: string) {
-        (this as any).attrs[name] = value;
+        (this as { attrs: Record<string, string> }).attrs[name] = value;
       },
       removeAttribute(name: string) {
-        delete (this as any).attrs[name];
+        delete (this as { attrs: Record<string, string> }).attrs[name];
       },
     } as unknown as HTMLElement;
 
@@ -77,13 +77,13 @@ describe("stashNativeTitle", () => {
     const element = {
       attrs: { "data-hover-hint": "Shipped inside the dates." } as Record<string, string>,
       getAttribute(name: string) {
-        return (this as any).attrs[name] ?? null;
+        return (this as { attrs: Record<string, string> }).attrs[name] ?? null;
       },
       setAttribute(name: string, value: string) {
-        (this as any).attrs[name] = value;
+        (this as { attrs: Record<string, string> }).attrs[name] = value;
       },
       removeAttribute(name: string) {
-        delete (this as any).attrs[name];
+        delete (this as { attrs: Record<string, string> }).attrs[name];
       },
     } as unknown as HTMLElement;
 

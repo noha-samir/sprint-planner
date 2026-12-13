@@ -98,13 +98,19 @@ export function DeliveryReportView() {
 
   useEffect(() => {
     reportSquadRef.current = activeSquadId;
+  }, [activeSquadId]);
+
+  // Another squad's report starts empty (reset during render, not in an effect).
+  const [shownSquadId, setShownSquadId] = useState(activeSquadId);
+  if (shownSquadId !== activeSquadId) {
+    setShownSquadId(activeSquadId);
     setReport(null);
     setError(null);
     setDetailProgress(null);
     setLoadingList(false);
     setBusySince(null);
     setReplacePreset(null);
-  }, [activeSquadId]);
+  }
 
   useEffect(() => {
     if (!receiving) return;
@@ -733,7 +739,7 @@ const ReportInfo = ({ onClose }: { onClose: () => void }) => (
           A ticket stays when the squad worked it or released it inside the dates. One ticket can be
           more than one of those. Created during the dates is not enough on its own. Done is completed. A Bug, Production Bug, Task,
           Technical Task, or Spike ends at Done, so that Done day is its release. A subtask is not listed when its parent
-          is in this squad. When the parent is another squad, our subtask stays and its release date is the parent's.
+          is in this squad. When the parent is another squad, our subtask stays and its release date is the parent&apos;s.
           Production is released for every other type. The flags use the status history, not only the status the ticket has today.
         </p>
         <div>

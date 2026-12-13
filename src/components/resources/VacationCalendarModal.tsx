@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import {
   addMonths,
   eachDayOfInterval,
@@ -53,9 +53,12 @@ export function VacationCalendarModal({
 }: Props) {
   const [month, setMonth] = useState(() => startOfMonth(new Date()));
 
-  useEffect(() => {
+  // Back to this month when the squad changes (during render, not in an effect).
+  const [monthSquadId, setMonthSquadId] = useState(squadId);
+  if (monthSquadId !== squadId) {
+    setMonthSquadId(squadId);
     setMonth(startOfMonth(new Date()));
-  }, [squadId]);
+  }
 
   const report = useMemo(() => {
     const yearStart = startOfYear(month);

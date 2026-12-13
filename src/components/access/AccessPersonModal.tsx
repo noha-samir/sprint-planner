@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { PERSON_TITLES, titleHasNoHomeSquad, type PersonTitle } from "@/lib/access/personTitle";
 import type { Resource } from "@/lib/scheduler/types";
 import type { BoardVersionChanges } from "@/lib/planner/boardVersionRule";
@@ -52,15 +52,19 @@ export function AccessPersonModal({ open, editing, initial, squads, credentialSq
   const [status, setStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (!open) return;
-    setDraft(initial);
-    setOriginalEmail(initial.email.trim().toLowerCase());
-    setCandidates([]);
-    setAccountId("");
-    setStatus(null);
-    setError(null);
-  }, [open, initial]);
+  // Reset the form each time the modal opens or gets another person (during render, not in an effect).
+  const [shownFor, setShownFor] = useState<{ open: boolean; initial: AccessPersonDraft } | null>(null);
+  if (shownFor?.open !== open || shownFor.initial !== initial) {
+    setShownFor({ open, initial });
+    if (open) {
+      setDraft(initial);
+      setOriginalEmail(initial.email.trim().toLowerCase());
+      setCandidates([]);
+      setAccountId("");
+      setStatus(null);
+      setError(null);
+    }
+  }
 
   if (!open) return null;
 

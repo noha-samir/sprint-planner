@@ -101,7 +101,8 @@ export default function UserManagementPage({ embedded = false }: { embedded?: bo
   const [newSquadOpen, setNewSquadOpen] = useState(false);
   const [editSquad, setEditSquad] = useState<Squad | null>(null);
   const [sprintDefaultsSquad, setSprintDefaultsSquad] = useState<{ id: string; name: string } | null>(null);
-  const defaultedOpenSquad = useRef(false);
+  /** The user filter starts on the open squad once; after that it is the user's choice. */
+  const [defaultedOpenSquad, setDefaultedOpenSquad] = useState(false);
 
   const notifySquadRegistryUpdated = () => {
     window.dispatchEvent(new CustomEvent("squad-registry-updated"));
@@ -144,7 +145,9 @@ export default function UserManagementPage({ embedded = false }: { embedded?: bo
   };
 
   const loadRef = useRef(load);
-  loadRef.current = load;
+  useEffect(() => {
+    loadRef.current = load;
+  });
 
   useEffect(() => {
     const onAccessUpdated = () => {
@@ -195,12 +198,10 @@ export default function UserManagementPage({ embedded = false }: { embedded?: bo
     return map;
   }, [registry.squadAccounts]);
 
-  useEffect(() => {
-    if (defaultedOpenSquad.current || !activeSquadId) return;
-    if (!registry.squads.some((squad) => squad.id === activeSquadId)) return;
-    defaultedOpenSquad.current = true;
+  if (!defaultedOpenSquad && activeSquadId && registry.squads.some((squad) => squad.id === activeSquadId)) {
+    setDefaultedOpenSquad(true);
     setUserSquadFilter(activeSquadId);
-  }, [activeSquadId, registry.squads]);
+  }
 
   const sortUsers = (users: AccessUserRow[]) => [...users].sort(compareUsersByTitle);
 

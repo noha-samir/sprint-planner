@@ -736,7 +736,7 @@ Proposed endpoint layout (E-5):
 | A-4 | Medium | Big files: `TaskTable.tsx` (6,000 lines), `deliveryReport.ts` (2,000), `usePlannerStore.ts` (1,500), `bulkTaskPaste.ts` (1,400), `squadStorage.ts` (1,000) | Split by feature |
 | A-5 | Medium | ✅ Development hours per day are a shared setting (`SprintSettings.devHoursPerDay`, default 6, Squad → Sprint). Preparation hours are the rest of the day, so the split always adds up to the hours per day | Done |
 | A-6 | Low | Code comments: add a short doc comment to every exported function and a header to every file that lacks one | During each batch |
-| A-7 | Low | ESLint errors in untouched files | Fix during splits |
+| A-7 | Low | (part 1 ✅) 33 → 13 ESLint errors: modal form resets now happen during render instead of in effects, plus escaped quotes, typed test doubles and a helper renamed so it no longer looks like a hook. The 13 left are all in `TaskTable.tsx` | Fix the rest with the `TaskTable.tsx` split (P-6) |
 
 ### Docs and tests
 

@@ -90,7 +90,7 @@ export function buildTaskDetailsSummaryChips(task: Task): TaskDetailsSummaryChip
  * Parent-Dev style: standalone issue, or FE hours only with no BE/Mob roles.
  * Uses Dev / Testing labels instead of FE / QC.
  */
-const useDevTestingLabels = (task: Task, mobileHours: number): boolean => {
+const usesDevTestingLabels = (task: Task, mobileHours: number): boolean => {
   if (isStandaloneIssueType(task.issueType)) return true;
   const hasBe = task.beHours > 0 || (task.beDevs?.length ?? 0) > 0;
   const hasMob =
@@ -116,7 +116,7 @@ export function buildTaskDetailsSummaryRows(task: Task): TaskDetailsSummaryRow[]
   const mobilePeople =
     (task.androidDevs?.length ?? 0) + (task.iosDevs?.length ?? 0);
   const hasMobileApp = task.mobileApp === "star" || task.mobileApp === "hubs";
-  const parentStyle = useDevTestingLabels(task, mobileHours);
+  const parentStyle = usesDevTestingLabels(task, mobileHours);
 
   const feLabel = parentStyle ? "Dev" : "FE";
   const qcLabel = parentStyle ? "Testing" : "QC";

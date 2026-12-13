@@ -215,7 +215,7 @@ export function HelpDocs() {
             Completed, Released, and In progress are separate flags, so one ticket can count in more than one and still
             counts once in Total. Done is completed. A Bug, Production Bug, Task, Technical Task, or Spike ends at Done, so that day is its release. A subtask is not
             listed when its parent is in this squad. When the parent is another squad, our subtask stays and its
-            release date is the parent's. Production, Released, and Closed count as on production. A Bug, Production Bug, Task, Technical Task, or Spike also counts Done. Click a summary card to show that list. Click <strong>Get report</strong>.
+            release date is the parent&apos;s. Production, Released, and Closed count as on production. A Bug, Production Bug, Task, Technical Task, or Spike also counts Done. Click a summary card to show that list. Click <strong>Get report</strong>.
             The page stays locked until the list and flags are ready, with elapsed time and an estimate of the time
             left. A custom range can be at most 1 year. Hover a number to see what it counts. Product backlog that
             never entered a sprint is left out. Automation and design tickets are left out, and so are the issue types saved under People & Jira.
@@ -224,7 +224,7 @@ export function HelpDocs() {
             Worked means a status change, logged time, or a sprint inside the dates. A move to Production or Closed by itself
             is not work. Completed means a move to Done or Completed inside the dates. Released means a move to
             Production, Released, or Closed inside the dates. A Bug, Production Bug, Task, Technical Task, or Spike that is still Done uses its Done
-            day as the release date. A subtask kept because its parent is another squad uses that parent's release
+            day as the release date. A subtask kept because its parent is another squad uses that parent&apos;s release
             day. Waiting for release means Done, Ready for Production, or STAGING at the end of the dates, except a
             Done Bug, Production Bug, Task, Technical Task, or Spike.
           </li>
