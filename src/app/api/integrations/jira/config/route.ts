@@ -6,7 +6,7 @@ import { requireSuperAdminAccess } from "@/lib/integrations/jira/apiAuth";
 import { readSquadJiraConfig, writeSquadJiraConfig } from "@/lib/integrations/jira/configStore";
 import { defaultParentStoryFieldIds, type SquadJiraConfig } from "@/lib/integrations/jira/types";
 import { parseSquadJiraConfigWriteBody } from "@/lib/validation/apiBodies";
-import { withRoute } from "@/lib/http/apiError";
+import { withRoute, validationError } from "@/lib/http/apiError";
 
 async function handleGET(request: Request) {
   const authResult = await requireSuperAdminAccess(request);
@@ -29,10 +29,7 @@ async function handlePUT(request: Request) {
     body = parseSquadJiraConfigWriteBody(await readJsonBody(request));
   } catch (error) {
     if (error instanceof ZodError) {
-      return NextResponse.json(
-        { error: "Invalid Jira config payload.", details: error.flatten() },
-        { status: 400 },
-      );
+      return validationError(error, "Invalid Jira config payload.");
     }
     return unreadableBodyResponse(error);
   }

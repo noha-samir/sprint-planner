@@ -3,10 +3,9 @@ import { NextResponse } from "next/server";
 import { ZodError } from "zod";
 import { requireWriteAccess } from "@/lib/integrations/jira/apiAuth";
 import { requireJiraApiCredentials } from "@/lib/authz/sessionJiraCredentials";
-import { JiraApiError } from "@/lib/integrations/jira/client";
 import { findRemoteJiraChanges } from "@/lib/integrations/jira/remoteChanges";
 import { parseJiraRemoteChangesBody } from "@/lib/validation/apiBodies";
-import { withRoute } from "@/lib/http/apiError";
+import { withRoute, validationError, toErrorResponse } from "@/lib/http/apiError";
 
 /**
  * Before push: report stories whose Jira parent or subtasks changed after our last pull/push.
@@ -24,10 +23,7 @@ async function handlePOST(request: Request) {
     body = parseJiraRemoteChangesBody(await readJsonBody(request));
   } catch (error) {
     if (error instanceof ZodError) {
-      return NextResponse.json(
-        { error: "Invalid remote-change check payload.", details: error.flatten() },
-        { status: 400 },
-      );
+      return validationError(error, "Invalid remote-change check payload.");
     }
     return unreadableBodyResponse(error);
   }
@@ -40,10 +36,7 @@ async function handlePOST(request: Request) {
     }
     return NextResponse.json({ changed });
   } catch (error) {
-    if (error instanceof JiraApiError) {
-      return NextResponse.json({ error: error.message }, { status: error.status });
-    }
-    return NextResponse.json({ error: "Could not check Jira for newer changes" }, { status: 500 });
+    return toErrorResponse(error, "Could not check Jira for newer changes", "api.integrations.jira.tasks.check-remote-changes.post");
   }
 }
 

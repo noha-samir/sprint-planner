@@ -1,5 +1,4 @@
 import { readJsonBody, unreadableBodyResponse } from "@/lib/http/readJsonBody";
-import { publicErrorMessage } from "@/lib/http/publicErrorResponse";
 import { NextResponse } from "next/server";
 import { ZodError, z } from "zod";
 import { auth } from "@/auth";
@@ -27,7 +26,7 @@ import {
 import { jiraRosterByEmail } from "@/lib/access/syncAccessJiraName";
 import { personIsTracked } from "@/lib/planner/personPlacement";
 import { assertPlannerAccessMatchesJira, PlannerAccessCheckError } from "@/lib/access/verifyPlannerAccess";
-import { withRoute } from "@/lib/http/apiError";
+import { withRoute, validationError, toErrorResponse, apiError } from "@/lib/http/apiError";
 
 const plannerAccessSchema = z.object({
   email: z.string().trim().toLowerCase().email().max(320),
@@ -72,8 +71,7 @@ async function handleGET() {
       }),
     });
   } catch (error) {
-    const message = publicErrorMessage(error, "Failed to load access registry");
-    return NextResponse.json({ error: message }, { status: 503 });
+    return toErrorResponse(error, "Failed to load access registry", "api.user-management.get");
   }
 }
 
@@ -99,8 +97,7 @@ async function handlePATCH(request: Request) {
     if (missing) {
       return NextResponse.json({ error: "That user is not in Access." }, { status: 404 });
     }
-    const message = publicErrorMessage(error, "Could not update Sprint Planner access.");
-    return NextResponse.json({ error: message }, { status: 503 });
+    return toErrorResponse(error, "Could not update Sprint Planner access.", "api.user-management.patch");
   }
 }
 
@@ -113,8 +110,7 @@ async function handlePUT(request: Request) {
   try {
     previous = await readAccessRegistry();
   } catch (error) {
-    const message = publicErrorMessage(error, "Failed to load access registry");
-    return NextResponse.json({ error: message }, { status: 503 });
+    return toErrorResponse(error, "Failed to load access registry", "api.user-management.put");
   }
 
   let parsed: ReturnType<typeof parseUserManagementWriteBody>;
@@ -122,10 +118,7 @@ async function handlePUT(request: Request) {
     parsed = parseUserManagementWriteBody(await readJsonBody(request));
   } catch (error) {
     if (error instanceof ZodError) {
-      return NextResponse.json(
-        { error: "Invalid access registry payload.", details: error.flatten() },
-        { status: 400 },
-      );
+      return validationError(error, "Invalid access registry payload.");
     }
     return unreadableBodyResponse(error);
   }
@@ -167,15 +160,14 @@ async function handlePUT(request: Request) {
     if (error instanceof PlannerAccessCheckError) {
       return NextResponse.json({ error: error.message }, { status: error.status });
     }
-    const detail = publicErrorMessage(error, "Jira check failed");
-    return NextResponse.json({ error: detail }, { status: 503 });
+    return toErrorResponse(error, "Jira check failed", "api.user-management.put.jira-check");
   }
 
   try {
     await writeAccessRegistry(body);
   } catch (error) {
-    const detail = publicErrorMessage(error, "Save failed");
-    return NextResponse.json({ error: `Could not save access. ${detail}` }, { status: 503 });
+    if (error instanceof PublicError) return apiError(error.status, `Could not save access. ${error.message}`);
+    return toErrorResponse(error, "Could not save access.", "api.user-management.put");
   }
   const next = await readAccessRegistry();
 

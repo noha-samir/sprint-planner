@@ -13,8 +13,7 @@ import type { Config, Resource, Task } from "@/lib/scheduler/types";
 import type { SprintHistoryEntry, SprintHistoryListItem } from "@/lib/history/types";
 import { prisma } from "@/lib/db/prisma";
 import { isSameArchive } from "@/lib/history/sameSnapshot";
-import { publicErrorResponse } from "@/lib/http/publicErrorResponse";
-import { withRoute } from "@/lib/http/apiError";
+import { withRoute, validationError, toErrorResponse } from "@/lib/http/apiError";
 
 const asJson = (value: unknown): Prisma.InputJsonValue => value as Prisma.InputJsonValue;
 
@@ -133,10 +132,7 @@ async function handlePOST(request: Request) {
   } catch (error) {
     const { ZodError } = await import("zod");
     if (error instanceof ZodError) {
-      return NextResponse.json(
-        { error: "Invalid history payload.", details: error.flatten() },
-        { status: 400 },
-      );
+      return validationError(error, "Invalid history payload.");
     }
     return unreadableBodyResponse(error);
   }
@@ -154,7 +150,7 @@ async function handlePOST(request: Request) {
   try {
     return await archiveSprint(squadId, tasks, resources, config);
   } catch (error) {
-    return publicErrorResponse(error, "Could not archive the sprint.", { event: "history_archive_failed", context: { squadId } });
+    return toErrorResponse(error, "Could not archive the sprint.", "api.history.post", { squadId });
   }
 }
 

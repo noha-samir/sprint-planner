@@ -1,5 +1,5 @@
+import { toErrorResponse } from "@/lib/http/apiError";
 import { NextResponse } from "next/server";
-import { publicErrorResponse } from "@/lib/http/publicErrorResponse";
 import { readSquadJiraConfig } from "@/lib/integrations/jira/configStore";
 import { JiraApiError } from "@/lib/integrations/jira/jiraErrors";
 import { resolveSquadEmAccountId } from "@/lib/integrations/jira/squadEmAccount";
@@ -57,5 +57,5 @@ export const pullFailureResponse = (error: unknown): NextResponse => {
       { status: 503 },
     );
   }
-  return publicErrorResponse(error, "Failed to pull task from Jira", { event: "jira_pull_failed" });
+  return toErrorResponse(error, "Failed to pull task from Jira", "api.integrations.jira.tasks.pull");
 };

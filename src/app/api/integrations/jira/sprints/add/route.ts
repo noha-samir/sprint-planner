@@ -7,7 +7,7 @@ import { projectKeyFromIssueKey } from "@/lib/integrations/jira/issueKey";
 import { partitionJiraSprintAdd, type OpenJiraSprint } from "@/lib/integrations/jira/jiraSprint";
 import { listOpenJiraSprints, moveJiraIssueToSprint } from "@/lib/integrations/jira/jiraSprintRemote";
 import { requireJiraApiCredentials } from "@/lib/authz/sessionJiraCredentials";
-import { withRoute } from "@/lib/http/apiError";
+import { withRoute, validationError, toErrorResponse } from "@/lib/http/apiError";
 
 const addSprintSchema = z.object({
   tasks: z
@@ -35,7 +35,7 @@ async function handlePOST(request: Request) {
     body = addSprintSchema.parse(await readJsonBody(request));
   } catch (error) {
     if (error instanceof ZodError) {
-      return NextResponse.json({ error: "Invalid Jira sprint payload.", details: error.flatten() }, { status: 400 });
+      return validationError(error, "Invalid Jira sprint payload.");
     }
     return unreadableBodyResponse(error);
   }
@@ -60,9 +60,7 @@ async function handlePOST(request: Request) {
   try {
     credentials = await requireJiraApiCredentials(authResult.squadId, authResult.access.email);
   } catch (error) {
-    const message = error instanceof JiraApiError ? error.message : "Jira is not available for this squad.";
-    const status = error instanceof JiraApiError ? error.status : 503;
-    return NextResponse.json({ error: message }, { status });
+    return toErrorResponse(error, "Jira is not available for this squad.", "api.integrations.jira.sprints.add.post");
   }
 
   const byProject = new Map<string, typeof eligible>();

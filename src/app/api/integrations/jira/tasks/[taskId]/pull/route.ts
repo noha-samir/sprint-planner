@@ -6,7 +6,7 @@ import { requireWriteAccess } from "@/lib/integrations/jira/apiAuth";
 import { loadPullContext, pullFailureResponse } from "@/lib/integrations/jira/pullContext";
 import { syncTaskFromJira } from "@/lib/integrations/jira/pullFromJira";
 import { parseJiraSingleTaskBody } from "@/lib/validation/apiBodies";
-import { withRoute } from "@/lib/http/apiError";
+import { withRoute, validationError } from "@/lib/http/apiError";
 
 async function handlePOST(request: Request, context: { params: Promise<{ taskId: string }> }) {
   try {
@@ -21,10 +21,7 @@ async function handlePOST(request: Request, context: { params: Promise<{ taskId:
       body = parseJiraSingleTaskBody(await readJsonBody(request));
     } catch (error) {
       if (error instanceof ZodError) {
-        return NextResponse.json(
-          { error: "Invalid pull payload.", details: error.flatten() },
-          { status: 400 },
-        );
+        return validationError(error, "Invalid pull payload.");
       }
       return unreadableBodyResponse(error);
     }

@@ -1,5 +1,4 @@
 import { readJsonBody, unreadableBodyResponse } from "@/lib/http/readJsonBody";
-import { publicErrorMessage } from "@/lib/http/publicErrorResponse";
 import { NextResponse } from "next/server";
 import { isSignInAllowedEmail } from "@/constants/signIn";
 import { getAllowedEmailDomain } from "@/lib/config/appConfig";
@@ -10,7 +9,7 @@ import { sanitizeSquadKey } from "@/lib/authz/permissions";
 import { resolveEntitlements } from "@/lib/authz/resolveEntitlements";
 import { signInSquadsForMemberships } from "@/lib/authz/sessionScope";
 import { clientIpFromRequest, consumeSharedRateLimit } from "@/lib/security/rateLimit";
-import { withRoute } from "@/lib/http/apiError";
+import { withRoute, toErrorResponse } from "@/lib/http/apiError";
 
 async function handlePOST(request: Request) {
   const ip = clientIpFromRequest(request);
@@ -62,8 +61,7 @@ async function handlePOST(request: Request) {
     registry = await readAccessRegistry();
     ent = await resolveEntitlements(email);
   } catch (error) {
-    const message = publicErrorMessage(error, "Access registry unavailable");
-    return NextResponse.json({ error: message }, { status: 503 });
+    return toErrorResponse(error, "Access registry unavailable", "api.auth.pre-sign-in.post");
   }
 
   const nameById = Object.fromEntries(registry.squads.map((s) => [sanitizeSquadKey(s.id), s.name]));

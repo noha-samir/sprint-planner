@@ -4,10 +4,9 @@ import { ZodError } from "zod";
 import type { Task } from "@/lib/scheduler/types";
 import { requireWriteAccess } from "@/lib/integrations/jira/apiAuth";
 import { readSquadJiraConfig } from "@/lib/integrations/jira/configStore";
-import { JiraApiError } from "@/lib/integrations/jira/client";
 import { syncTaskToJira } from "@/lib/integrations/jira/pushSubtasks";
 import { parseJiraSingleTaskBody } from "@/lib/validation/apiBodies";
-import { withRoute } from "@/lib/http/apiError";
+import { withRoute, validationError, toErrorResponse } from "@/lib/http/apiError";
 
 async function handlePOST(request: Request, context: { params: Promise<{ taskId: string }> }) {
   const authResult = await requireWriteAccess(request);
@@ -21,10 +20,7 @@ async function handlePOST(request: Request, context: { params: Promise<{ taskId:
     body = parseJiraSingleTaskBody(await readJsonBody(request));
   } catch (error) {
     if (error instanceof ZodError) {
-      return NextResponse.json(
-        { error: "Invalid push payload.", details: error.flatten() },
-        { status: 400 },
-      );
+      return validationError(error, "Invalid push payload.");
     }
     return unreadableBodyResponse(error);
   }
@@ -40,10 +36,7 @@ async function handlePOST(request: Request, context: { params: Promise<{ taskId:
     const result = await syncTaskToJira(task, squadConfig);
     return NextResponse.json(result);
   } catch (error) {
-    if (error instanceof JiraApiError) {
-      return NextResponse.json({ error: error.message }, { status: error.status });
-    }
-    return NextResponse.json({ error: "Failed to push subtasks to Jira" }, { status: 500 });
+    return toErrorResponse(error, "Failed to push subtasks to Jira", "api.integrations.jira.tasks.taskId.push.post");
   }
 }
 

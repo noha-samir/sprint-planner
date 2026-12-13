@@ -1,5 +1,4 @@
 import { readJsonBody } from "@/lib/http/readJsonBody";
-import { publicErrorResponse } from "@/lib/http/publicErrorResponse";
 import { NextResponse } from "next/server";
 import { ZodError, z } from "zod";
 import { canWriteFromSession, type SessionAccess } from "@/lib/access/server";
@@ -14,10 +13,10 @@ import {
   updatePersonVacation,
 } from "@/lib/planner/personRoster";
 import { canEditPersonVacation } from "@/lib/planner/vacationAccess";
-import { withRoute } from "@/lib/http/apiError";
+import { withRoute, toErrorResponse } from "@/lib/http/apiError";
 
 const membershipError = (error: unknown, fallback: string) =>
-  publicErrorResponse(error, fallback, { event: "people_route_failed" });
+  toErrorResponse(error, fallback, "api.people");
 
 /** Home people, borrows, vacations, and unresolved duplicate accounts for the open squad. */
 async function handleGET(request: Request) {

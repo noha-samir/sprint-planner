@@ -1,7 +1,7 @@
 import { readJsonBody } from "@/lib/http/readJsonBody";
 import { NextResponse } from "next/server";
 import { requireWriteAccess } from "@/lib/integrations/jira/apiAuth";
-import { toErrorResponse } from "@/lib/http/apiError";
+import { toErrorResponse, validationError } from "@/lib/http/apiError";
 import { requireJiraApiCredentials } from "@/lib/authz/sessionJiraCredentials";
 import { parseJiraIssueKey } from "@/lib/integrations/jira/issueKey";
 import { deleteIssueComment, updateIssueComment } from "@/lib/integrations/jira/comments";
@@ -36,10 +36,7 @@ async function handlePUT(request: Request, context: CommentContext) {
   }
   const parsed = jiraCommentWriteSchema.safeParse(await readJsonBody(request).catch(() => null));
   if (!parsed.success) {
-    return NextResponse.json(
-      { error: "Comment text is required (max 5000 characters).", details: parsed.error.flatten() },
-      { status: 400 },
-    );
+    return validationError(parsed.error, "Comment text is required (max 5000 characters).");
   }
 
   try {

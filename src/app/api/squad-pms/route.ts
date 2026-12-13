@@ -1,4 +1,3 @@
-import { publicErrorMessage } from "@/lib/http/publicErrorResponse";
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 import {
@@ -8,8 +7,7 @@ import {
   resolveRequestedSquadId,
 } from "@/lib/access/server";
 import { resolveSquadPmRosterNames } from "@/lib/integrations/jira/squadPmNames";
-import { logger } from "@/lib/logging/logger";
-import { withRoute } from "@/lib/http/apiError";
+import { withRoute, toErrorResponse } from "@/lib/http/apiError";
 
 const getSquadIdFromRequest = (request: Request): string | null => {
   const url = new URL(request.url);
@@ -30,8 +28,7 @@ async function handleGET(request: Request) {
   try {
     squadId = await resolveRequestedSquadId(access, getSquadIdFromRequest(request));
   } catch (error) {
-    const message = publicErrorMessage(error, "Failed to resolve squad");
-    return NextResponse.json({ error: message }, { status: 503 });
+    return toErrorResponse(error, "Failed to resolve squad", "api.squad-pms.get");
   }
 
   if (!squadId || !canReadFromSession(access, squadId)) {
@@ -42,14 +39,7 @@ async function handleGET(request: Request) {
     const result = await resolveSquadPmRosterNames(squadId);
     return NextResponse.json(result);
   } catch (error) {
-    logger.error("squad_pms_get_failed", {
-      squadId,
-      reason: error instanceof Error ? error.message : "unknown",
-    });
-    return NextResponse.json(
-      { error: publicErrorMessage(error, "Failed to resolve squad PMs") },
-      { status: 503 },
-    );
+    return toErrorResponse(error, "Failed to resolve squad PMs", "api.squad-pms.get");
   }
 }
 

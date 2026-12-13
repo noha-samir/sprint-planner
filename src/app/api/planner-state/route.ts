@@ -1,5 +1,4 @@
 import { LARGE_JSON_BODY_LIMIT, readJsonBody, unreadableBodyResponse } from "@/lib/http/readJsonBody";
-import { publicErrorMessage, publicErrorResponse } from "@/lib/http/publicErrorResponse";
 import { NextResponse } from "next/server";
 import { ZodError } from "zod";
 import { auth } from "@/auth";
@@ -18,7 +17,7 @@ import {
 } from "@/lib/authz/squadStorage";
 import { logger } from "@/lib/logging/logger";
 import { parsePlannerStateWriteBody } from "@/lib/validation/apiBodies";
-import { withRoute } from "@/lib/http/apiError";
+import { withRoute, validationError, toErrorResponse } from "@/lib/http/apiError";
 
 const getSquadIdFromRequest = (request: Request): string | null => {
   const url = new URL(request.url);
@@ -47,8 +46,7 @@ async function handleGET(request: Request) {
     logger.error("planner_state_get_failed", {
       reason: error instanceof Error ? error.message : "unknown",
     });
-    const message = publicErrorMessage(error, "Failed to load planner state");
-    return NextResponse.json({ error: message }, { status: 503 });
+    return toErrorResponse(error, "Failed to load planner state", "api.planner-state.get");
   }
 }
 
@@ -61,8 +59,7 @@ async function handlePOST(request: Request) {
   try {
     requestedSquadId = await resolveRequestedSquadId(access, getSquadIdFromRequest(request));
   } catch (error) {
-    const message = publicErrorMessage(error, "Failed to resolve squad");
-    return NextResponse.json({ error: message }, { status: 503 });
+    return toErrorResponse(error, "Failed to resolve squad", "api.planner-state.post");
   }
 
   if (!requestedSquadId) {
@@ -77,10 +74,7 @@ async function handlePOST(request: Request) {
     parsed = parsePlannerStateWriteBody(await readJsonBody(request, LARGE_JSON_BODY_LIMIT));
   } catch (error) {
     if (error instanceof ZodError) {
-      return NextResponse.json(
-        { error: "Invalid planner state payload.", details: error.flatten() },
-        { status: 400 },
-      );
+      return validationError(error, "Invalid planner state payload.");
     }
     return unreadableBodyResponse(error);
   }
@@ -122,10 +116,7 @@ async function handlePOST(request: Request) {
         { status: 409 },
       );
     }
-    return publicErrorResponse(error, "Failed to save planner state", {
-      event: "planner_state_save_failed",
-      context: { squadId: requestedSquadId },
-    });
+    return toErrorResponse(error, "Failed to save planner state", "api.planner-state.post", { squadId: requestedSquadId });
   }
 }
 

@@ -521,7 +521,7 @@ Every API error has the same JSON shape ([src/lib/http/apiError.ts](src/lib/http
 | Status | `code` | When | Extra fields |
 | --- | --- | --- | --- |
 | 400 | `BAD_REQUEST` | Invalid request or invalid JSON | |
-| 400 | `VALIDATION` | Body failed its schema | `fields`: names of the fields that failed (some routes still send `details`) |
+| 400 | `VALIDATION` | Body failed its schema | `fields`: names of the fields that failed (never the schema or the values) |
 | 401 | `UNAUTHENTICATED` | No session, or session revoked | |
 | 403 | `FORBIDDEN` | Signed in but not allowed (role, squad, sprint guard) | |
 | 404 | `NOT_FOUND` | Not found | |
@@ -536,14 +536,14 @@ Every API error has the same JSON shape ([src/lib/http/apiError.ts](src/lib/http
 How it works:
 
 - Every route handler is wrapped in `withRoute(event, fallback, handler)`. A thrown error never reaches the browser as a crash page: it becomes a JSON error. Error responses a handler builds by hand get their `code` added.
-- `toErrorResponse(error, fallback, event)` is the one error map:
+- `toErrorResponse(error, fallback, event, context?)` is the one error map. Route catch blocks only handle their own special cases (for example 409 `STALE_WRITE`) and pass everything else to it:
   - `PublicError` → its own message and status;
   - `ZodError` → 400 `VALIDATION`;
   - `SyntaxError` → 400;
   - Prisma "not found" → 404, database busy → 503;
-  - anything else → logged and answered with the fallback.
+  - anything else → logged (with `context`) and answered with the fallback and 500. Only a database that is unreachable or busy gives 503.
 - `PublicError(message, status)` is for messages safe to show. Domain errors (`AccessPersonError`, `JiraApiError`, `SetPersonHomeError`, ...) extend it.
-- Helpers built on the same map: `apiError(status, message, extra)`, `forbidden()`, `publicErrorResponse()`, `unreadableBodyResponse()`.
+- Helpers built on the same map: `apiError(status, message, extra)`, `validationError(zodError, message)`, `forbidden()`, `unreadableBodyResponse()`.
 
 ---
 
@@ -658,7 +658,7 @@ Status: ✅ done · 🔜 next · ⏳ later. Nothing below changes behaviour with
 | S-8 | Medium | One secret both signs sessions and encrypts Jira tokens | Set `JIRA_TOKEN_ENCRYPTION_KEY`; plan key rotation |
 | S-9 | Medium | `next-auth` is a beta; `exceljs` pulls deprecated packages | `npm audit`, Dependabot, track the stable release |
 | S-10 | Low | No Origin check on unsafe API methods (CSRF depth) | Origin/Host check in `proxy.ts` |
-| S-11 | Low | Validation errors return Zod details | Field list only, no schema dump |
+| S-11 | Low | ✅ Validation errors list only the failed field names (`validationError`); no route sends Zod `details` any more | Done |
 | S-12 | Low | Delivery Excel export body not validated; filename from input | Zod schema; sanitise the filename |
 | S-13 | Low | Push uses the first configured Jira site, not the squad's | Pass the squad to the credentials lookup |
 | S-14 | Low | Logs include emails and raw error messages | Redaction rules in the logger |
@@ -696,8 +696,8 @@ Status: ✅ done · 🔜 next · ⏳ later. Nothing below changes behaviour with
 | ID | Priority | Issue | Fix |
 | --- | --- | --- | --- |
 | E-1 | **High** | ✅ Every route is wrapped in `withRoute()`: no route can return a non-JSON 500 any more | Done |
-| E-2 | **High** | ✅ Pull no longer returns raw internal error text | `pullFailureResponse` uses `publicErrorResponse` |
-| E-3 | Medium | ✅ (part 1) One error map and a fixed `code` on every error response (section 12); the duplicate Jira error helper is gone. Part 2: remove the per-route catch blocks that still pick their own status (some use 503 for generic failures) and the `details` dumps (S-11) | Part 2 during the endpoint move (E-5) |
+| E-2 | **High** | ✅ Pull no longer returns raw internal error text | `pullFailureResponse` uses `toErrorResponse` |
+| E-3 | Medium | ✅ One error map (`toErrorResponse`) and a fixed `code` on every error response (section 12). Route catch blocks no longer pick their own status: generic failures are 500, only database outages are 503. Domain errors thrown with a status are now `PublicError`, so their message is shown instead of a generic one. `publicErrorResponse` removed | Done |
 | E-4 | Medium | Several catches swallow errors silently (`squadPmNames`, `provisionSquadJira`, `appConfig`, ...) | Log, or return a typed result |
 | E-5 | Medium | Inconsistent paths: verbs in URLs (`/add`, `/clear`, `/refresh`, `/pull`, `/push`), ids sometimes in the query, two resources under `/api/people`, squad delete under `user-management`, POSTs that only read | New layout below, with the old paths kept as aliases during the move |
 | E-6 | Low | The same squad-id reader exists 4 times; the super-admin check is written inline in about 8 places | One helper each |

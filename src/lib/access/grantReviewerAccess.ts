@@ -1,3 +1,4 @@
+import { PublicError } from "@/lib/http/publicError";
 import { upsertJiraAccount } from "@/lib/authz/jiraAccountsStore";
 import { prisma } from "@/lib/db/prisma";
 import { requireJiraApiCredentials } from "@/lib/authz/sessionJiraCredentials";
@@ -38,7 +39,7 @@ const prepareAccessEmail = async (
 ): Promise<{ email: string; previousEmail: string }> => {
   const provided = providedEmail?.trim().toLowerCase() ?? "";
   if (provided && (!provided.includes("@") || isPendingAccessEmail(provided))) {
-    throw Object.assign(new Error("Enter a real email for this person."), { status: 400 });
+    throw new PublicError("Enter a real email for this person.", 400);
   }
   const linked = await prisma.jiraAccount.findFirst({
     where: { accountId },
@@ -54,9 +55,7 @@ const prepareAccessEmail = async (
     jiraEmail = "";
   }
   if (jiraEmail && provided && jiraEmail !== provided) {
-    throw Object.assign(new Error(`Jira email for this account is ${jiraEmail}, not ${provided}.`), {
-      status: 400,
-    });
+    throw new PublicError(`Jira email for this account is ${jiraEmail}, not ${provided}.`, 400);
   }
   const linkedEmail = linked?.email.trim().toLowerCase() ?? "";
   let email =
@@ -99,7 +98,7 @@ export const ensureBorrowedAccessProfile = async (
   const safeSquad = squadId.trim();
   const account = accountId.trim();
   if (!safeSquad || !account) {
-    throw Object.assign(new Error("Missing squad or Jira account."), { status: 400 });
+    throw new PublicError("Missing squad or Jira account.", 400);
   }
   const { email, previousEmail } = await prepareAccessEmail(safeSquad, account, name, true, providedEmail);
   const home = await homeSquadForAccount(account);
@@ -157,7 +156,7 @@ export const grantReviewerAccess = async (
   const safeSquad = squadId.trim();
   const account = accountId.trim();
   if (!safeSquad || !account) {
-    throw Object.assign(new Error("Missing squad or Jira account."), { status: 400 });
+    throw new PublicError("Missing squad or Jira account.", 400);
   }
 
   const { email } = await prepareAccessEmail(safeSquad, account, account, true, providedEmail);

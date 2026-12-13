@@ -1,5 +1,4 @@
 import { readJsonBody } from "@/lib/http/readJsonBody";
-import { publicErrorMessage } from "@/lib/http/publicErrorResponse";
 import { NextResponse } from "next/server";
 import { ZodError, z } from "zod";
 import { resourceTypeFromPersonTitle, personTitleOrNull } from "@/lib/access/personTitle";
@@ -13,7 +12,7 @@ import {
   NO_HOME_BORROW_SOURCE,
 } from "@/lib/planner/noHomeBorrow";
 import { PersonMembershipError } from "@/lib/planner/personRoster";
-import { withRoute } from "@/lib/http/apiError";
+import { withRoute, toErrorResponse } from "@/lib/http/apiError";
 import { trackBoardVersions } from "@/lib/planner/boardVersion";
 
 const borrowSchema = z.object({
@@ -101,8 +100,7 @@ async function handleGET(request: Request) {
         });
     return NextResponse.json({ squads: squadRows, people });
   } catch (error) {
-    const message = publicErrorMessage(error, "Could not load people to borrow.");
-    return NextResponse.json({ error: message }, { status: 503 });
+    return toErrorResponse(error, "Could not load people to borrow.", "api.people.borrow.get");
   }
 }
 
@@ -159,9 +157,7 @@ async function handlePOST(request: Request) {
     if (error instanceof PersonMembershipError) {
       return NextResponse.json({ error: error.message }, { status: error.status });
     }
-    const status = typeof (error as { status?: number }).status === "number" ? (error as { status: number }).status : 503;
-    const message = publicErrorMessage(error, "Could not borrow this person.");
-    return NextResponse.json({ error: message }, { status });
+    return toErrorResponse(error, "Could not borrow this person.", "api.people.borrow.post");
   }
 }
 

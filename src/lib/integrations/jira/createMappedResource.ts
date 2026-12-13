@@ -60,13 +60,13 @@ export const createMappedResource = async (
     throw new PublicError("Missing squad, account, or display name");
   }
   if (accessEmail && !accessEmail.includes("@")) {
-    throw Object.assign(new Error("Enter a real email for this person."), { status: 400 });
+    throw new PublicError("Enter a real email for this person.", 400);
   }
 
   const current = await readSquadJiraConfig(safe);
   for (const [name, mappedId] of Object.entries(current.assigneeMap)) {
     if (mappedId.trim() === accountId) {
-      throw Object.assign(new Error(`Jira account already mapped to "${name}"`), { status: 409 });
+      throw new PublicError(`Jira account already mapped to "${name}"`, 409);
     }
   }
 
@@ -76,11 +76,11 @@ export const createMappedResource = async (
   });
   const accountTaken = existing.find((row) => row.jiraAccountId === accountId);
   if (accountTaken) {
-    throw Object.assign(new Error(`Person already on this squad as "${accountTaken.name}"`), { status: 409 });
+    throw new PublicError(`Person already on this squad as "${accountTaken.name}"`, 409);
   }
   const nameTaken = existing.find((row) => normalizeName(row.name) === normalizeName(displayName));
   if (nameTaken) {
-    throw Object.assign(new Error(`Resource "${nameTaken.name}" already exists`), { status: 409 });
+    throw new PublicError(`Resource "${nameTaken.name}" already exists`, 409);
   }
 
   const membership = await recordMembershipOnAdd(safe, accountId, displayName, intent);

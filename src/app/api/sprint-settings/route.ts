@@ -2,10 +2,9 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { auth } from "@/auth";
 import { forbidden, getSessionAccess } from "@/lib/access/server";
-import { publicErrorResponse } from "@/lib/http/publicErrorResponse";
 import { readJsonBody, unreadableBodyResponse } from "@/lib/http/readJsonBody";
 import { readSharedSprintSettings, writeSharedSprintSettings } from "@/lib/planner/sprintSettingsStore";
-import { withRoute } from "@/lib/http/apiError";
+import { withRoute, toErrorResponse } from "@/lib/http/apiError";
 
 const settingsSchema = z.object({
   hoursPerDay: z.number().int(),
@@ -24,10 +23,7 @@ async function handleGET() {
   try {
     return NextResponse.json(await readSharedSprintSettings());
   } catch (error) {
-    return publicErrorResponse(error, "Could not load the sprint settings.", {
-      event: "sprint_settings_get_failed",
-      status: 503,
-    });
+    return toErrorResponse(error, "Could not load the sprint settings.", "api.sprint-settings.get");
   }
 }
 
@@ -52,9 +48,7 @@ async function handlePUT(request: Request) {
     const result = await writeSharedSprintSettings(settings, apply);
     return NextResponse.json(result);
   } catch (error) {
-    return publicErrorResponse(error, "Could not save the sprint settings.", {
-      event: "sprint_settings_save_failed",
-    });
+    return toErrorResponse(error, "Could not save the sprint settings.", "api.sprint-settings.put");
   }
 }
 

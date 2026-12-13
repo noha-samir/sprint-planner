@@ -69,6 +69,16 @@ export const apiError = (
 ): NextResponse =>
   NextResponse.json({ error: message, code: codeForStatus(status), ...extra }, { status, headers: init?.headers });
 
+/**
+ * 400 VALIDATION response listing only the names of the fields that failed (never the schema or values).
+ * @param error - The Zod error.
+ * @param message - Text safe to show the user.
+ */
+export const validationError = (error: ZodError, message = "Some fields are missing or invalid."): NextResponse => {
+  const fields = [...new Set(error.issues.map((issue) => issue.path.join(".")).filter(Boolean))];
+  return apiError(400, message, { code: "VALIDATION", fields });
+};
+
 /** Prisma error codes that mean the database was unreachable or busy (worth retrying). */
 const DATABASE_BUSY_CODES = new Set(["P1001", "P1002", "P1008", "P1017", "P2024"]);
 
@@ -85,14 +95,19 @@ const prismaCode = (error: unknown): string =>
  * @param error - The caught value.
  * @param fallback - Message shown when the error is not safe to show.
  * @param event - Log event name.
+ * @param context - Extra log fields (for example the squad id). Never shown to the user.
  */
-export const toErrorResponse = (error: unknown, fallback: string, event: string): NextResponse => {
+export const toErrorResponse = (
+  error: unknown,
+  fallback: string,
+  event: string,
+  context?: Record<string, unknown>,
+): NextResponse => {
   if (error instanceof PublicError) {
     return apiError(error.status, error.message);
   }
   if (error instanceof ZodError) {
-    const fields = [...new Set(error.issues.map((issue) => issue.path.join(".")).filter(Boolean))];
-    return apiError(400, "Some fields are missing or invalid.", { code: "VALIDATION", fields });
+    return validationError(error);
   }
   if (error instanceof SyntaxError) {
     return apiError(400, "Invalid JSON body.");
@@ -102,10 +117,10 @@ export const toErrorResponse = (error: unknown, fallback: string, event: string)
     return apiError(404, "Not found.");
   }
   if (DATABASE_BUSY_CODES.has(code)) {
-    logger.error(event, { reason: "database_unavailable", code });
+    logger.error(event, { ...context, reason: "database_unavailable", code });
     return apiError(503, "The database is busy. Try again in a moment.");
   }
-  logger.error(event, { reason: error instanceof Error ? error.message : "unknown" });
+  logger.error(event, { ...context, reason: error instanceof Error ? error.message : "unknown" });
   return apiError(500, fallback);
 };
 

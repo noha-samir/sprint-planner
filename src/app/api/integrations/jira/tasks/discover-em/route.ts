@@ -5,7 +5,6 @@ import { z } from "zod";
 import { requireWriteAccess } from "@/lib/integrations/jira/apiAuth";
 import { requireJiraApiCredentials } from "@/lib/authz/sessionJiraCredentials";
 import { readSquadJiraConfig } from "@/lib/integrations/jira/configStore";
-import { JiraApiError } from "@/lib/integrations/jira/client";
 import {
   discoverEmStoriesFromJira,
   discoverStandaloneTasksFromJira,
@@ -17,7 +16,7 @@ import { resolveIsEmStory } from "@/lib/integrations/jira/emStoryFlag";
 import { resolveIsPmStory } from "@/lib/planner/pmStoryFlag";
 import { resolveSquadEmAccountId } from "@/lib/integrations/jira/squadEmAccount";
 import { resolveSquadPmAccountIds } from "@/lib/integrations/jira/squadPmNames";
-import { withRoute } from "@/lib/http/apiError";
+import { withRoute, validationError, toErrorResponse } from "@/lib/http/apiError";
 
 const discoverEmStoriesSchema = z.object({
   existingIssueKeys: z.array(z.string().max(80)).max(500).optional(),
@@ -39,10 +38,7 @@ async function handlePOST(request: Request) {
     body = discoverEmStoriesSchema.parse(await readJsonBody(request).catch(() => ({})));
   } catch (error) {
     if (error instanceof ZodError) {
-      return NextResponse.json(
-        { error: "Invalid discover payload.", details: error.flatten() },
-        { status: 400 },
-      );
+      return validationError(error, "Invalid discover payload.");
     }
     return unreadableBodyResponse(error);
   }
@@ -93,10 +89,7 @@ async function handlePOST(request: Request) {
       warning: storiesResult.warning,
     });
   } catch (error) {
-    if (error instanceof JiraApiError) {
-      return NextResponse.json({ error: error.message }, { status: error.status });
-    }
-    return NextResponse.json({ error: "Failed to search Jira for squad stories" }, { status: 500 });
+    return toErrorResponse(error, "Failed to search Jira for squad stories", "api.integrations.jira.tasks.discover-em.post");
   }
 }
 

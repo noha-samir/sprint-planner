@@ -1,3 +1,4 @@
+import { PublicError } from "@/lib/http/publicError";
 import { upsertJiraAccount } from "@/lib/authz/jiraAccountsStore";
 import { requireJiraApiCredentials } from "@/lib/authz/sessionJiraCredentials";
 import { prisma } from "@/lib/db/prisma";
@@ -24,7 +25,7 @@ export type PersonAccountSync = {
 
 const sameName = (left: string, right: string) => left.trim().toLowerCase() === right.trim().toLowerCase();
 
-const fail = (message: string, status: number) => Object.assign(new Error(message), { status });
+const fail = (message: string, status: number) => new PublicError(message, status);
 
 /**
  * Emails that can receive a sync flag for this account: stored Jira emails, plus the Access email when the click started there.

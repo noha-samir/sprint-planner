@@ -1,5 +1,4 @@
 import { readJsonBody } from "@/lib/http/readJsonBody";
-import { publicErrorMessage } from "@/lib/http/publicErrorResponse";
 import { NextResponse } from "next/server";
 import { ZodError, z } from "zod";
 import { auth } from "@/auth";
@@ -14,7 +13,7 @@ import { bumpSessionVersions } from "@/lib/authz/sessionRevocation";
 import { PublicError } from "@/lib/http/publicError";
 import { forbidden, getSessionAccess } from "@/lib/access/server";
 import { invalidateSquadPeopleCache } from "@/lib/planner/squadPeopleClient";
-import { withRoute } from "@/lib/http/apiError";
+import { withRoute, toErrorResponse } from "@/lib/http/apiError";
 import { trackBoardVersions } from "@/lib/planner/boardVersion";
 
 const personSchema = z.object({
@@ -63,9 +62,7 @@ async function handlePOST(request: Request) {
         { status: error.status },
       );
     }
-    const message = publicErrorMessage(error, "Could not save this person.");
-    const status = typeof (error as { status?: number }).status === "number" ? (error as { status: number }).status : 503;
-    return NextResponse.json({ error: message }, { status });
+    return toErrorResponse(error, "Could not save this person.", "api.user-management.person.post");
   }
 }
 
@@ -92,8 +89,7 @@ async function handleDELETE(request: Request) {
     if (missing) {
       return NextResponse.json({ error: "That user is not in Access." }, { status: 404 });
     }
-    const message = publicErrorMessage(error, "Could not remove this person.");
-    return NextResponse.json({ error: message }, { status: 503 });
+    return toErrorResponse(error, "Could not remove this person.", "api.user-management.person.delete");
   }
 }
 

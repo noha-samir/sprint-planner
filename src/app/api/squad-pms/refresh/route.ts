@@ -1,5 +1,4 @@
 import { readJsonBody, unreadableBodyResponse } from "@/lib/http/readJsonBody";
-import { publicErrorMessage } from "@/lib/http/publicErrorResponse";
 import { NextResponse } from "next/server";
 import { ZodError } from "zod";
 import { z } from "zod";
@@ -11,8 +10,7 @@ import {
   resolveRequestedSquadId,
 } from "@/lib/access/server";
 import { resolvePmStoryFlagsByIssueKeys } from "@/lib/integrations/jira/squadPmNames";
-import { logger } from "@/lib/logging/logger";
-import { withRoute } from "@/lib/http/apiError";
+import { withRoute, validationError, toErrorResponse } from "@/lib/http/apiError";
 
 const refreshBodySchema = z.object({
   issueKeys: z.array(z.string().trim().max(80)).max(500),
@@ -37,8 +35,7 @@ async function handlePOST(request: Request) {
   try {
     squadId = await resolveRequestedSquadId(access, getSquadIdFromRequest(request));
   } catch (error) {
-    const message = publicErrorMessage(error, "Failed to resolve squad");
-    return NextResponse.json({ error: message }, { status: 503 });
+    return toErrorResponse(error, "Failed to resolve squad", "api.squad-pms.refresh.post");
   }
 
   if (!squadId || !canReadFromSession(access, squadId)) {
@@ -50,10 +47,7 @@ async function handlePOST(request: Request) {
     body = refreshBodySchema.parse(await readJsonBody(request));
   } catch (error) {
     if (error instanceof ZodError) {
-      return NextResponse.json(
-        { error: "Invalid refresh payload.", details: error.flatten() },
-        { status: 400 },
-      );
+      return validationError(error, "Invalid refresh payload.");
     }
     return unreadableBodyResponse(error);
   }
@@ -62,14 +56,7 @@ async function handlePOST(request: Request) {
     const flags = await resolvePmStoryFlagsByIssueKeys(squadId, body.issueKeys);
     return NextResponse.json({ flags });
   } catch (error) {
-    logger.error("squad_pms_refresh_failed", {
-      squadId,
-      reason: error instanceof Error ? error.message : "unknown",
-    });
-    return NextResponse.json(
-      { error: publicErrorMessage(error, "Failed to refresh PM story flags") },
-      { status: 503 },
-    );
+    return toErrorResponse(error, "Failed to refresh PM story flags", "api.squad-pms.refresh.post");
   }
 }
 
