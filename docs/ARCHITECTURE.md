@@ -1,119 +1,149 @@
 # Architecture
 
-Technical reference for Sprint Planner. For product workflows see [USER_GUIDE.md](USER_GUIDE.md). For a short overview see the [README](../README.md).
+How Sprint Planner works inside. For setup, the API list, the database tables and the improvement plan, see the [README](../README.md).
 
-## High-level layers
+---
+
+## 1. Layers
 
 ```mermaid
 flowchart TB
-  subgraph client [Browser]
-    pages[App_Router_pages]
-    shell[AppShell]
-    store[Zustand_planner_store]
-    sync[PlannerServerSync]
-  end
-  subgraph server [Next_server]
-    proxy[proxy_auth_gate]
-    api[Route_Handlers]
-    auth[NextAuth]
-    lib[lib_access_authz_scheduler_jira]
-    prisma[Prisma_client]
-  end
-  neon[(Neon_PostgreSQL)]
-  pages --> shell
-  shell --> store
-  sync --> store
-  sync --> api
-  proxy --> pages
-  proxy --> api
-  api --> auth
-  api --> lib
-  lib --> prisma
-  prisma --> neon
+  ui[Pages and components<br/>src/app, src/components]
+  store[Client stores<br/>src/store]
+  engine[Schedule engine<br/>src/lib/scheduler]
+  sync[Autosave and load<br/>src/components/sync]
+  proxy[proxy.ts]
+  routes[Route handlers<br/>src/app/api]
+  access[Access checks<br/>src/lib/access, src/lib/authz]
+  domain[Domain modules<br/>src/lib/planner, src/lib/history]
+  jira[Jira client<br/>src/lib/integrations/jira]
+  db[(Postgres via Prisma)]
+
+  ui --> store --> engine
+  store <--> sync
+  sync --> proxy --> routes
+  routes --> access
+  routes --> domain --> db
+  routes --> jira
+  access --> db
 ```
 
-## Auth & access
-
-1. User posts email + Jira API token to credentials provider ([src/auth.ts](../src/auth.ts)).
-2. Server verifies against Jira, resolves entitlements ([src/lib/authz/resolveEntitlements.ts](../src/lib/authz/resolveEntitlements.ts)) from local registry and optional identity service.
-3. JWT carries `role`, `squadId`, `allowedSquads`, `squadRoles`, `globalAdmin`.
-4. UI capabilities from [src/lib/access/control.ts](../src/lib/access/control.ts): `canWrite`, `canManageSprintLifecycle`, `canManageUsers`, `canEditOpsTabs`, `canAccessOpsTabs`, `canViewUserManagement`.
-5. APIs use [src/lib/access/server.ts](../src/lib/access/server.ts) (`getSessionAccess`, `canReadFromSession`, `canWriteFromSession`, `resolveRequestedSquadId`).
-
-Registry tables: `Squad`, `User`, `SquadAccount` (writes: super admin only). GET is allowed for EM/editor/reviewer view and **scopes** the payload to the viewer’s squads (`src/lib/access/userManagementScope.ts`).
-
-## Planner sync
-
-1. After sign-in, `PlannerServerSync` loads `GET /api/planner-state` (header `x-squad-id`).
-2. Writers debounce-save with `POST /api/planner-state`.
-3. Readers poll periodically.
-4. Persistence: [src/lib/authz/squadStorage.ts](../src/lib/authz/squadStorage.ts) ↔ Prisma models (`Task`, `Resource`, `SprintConfig`, `PlannerMeta`, …).
-
-## Scheduler
-
-- Engine: [src/lib/scheduler/engine.ts](../src/lib/scheduler/engine.ts)
-- Calendar / holidays: [src/lib/scheduler/calendar.ts](../src/lib/scheduler/calendar.ts)
-- Remaining effort / replan: [src/lib/scheduler/remainingEffort.ts](../src/lib/scheduler/remainingEffort.ts)
-- Mark Progress meta: [src/lib/planner/plannerMeta.ts](../src/lib/planner/plannerMeta.ts), [src/lib/planner/scheduleSnapshot.ts](../src/lib/planner/scheduleSnapshot.ts)
-
-Phase order: FE/BE/Mobile (parallel) → Integration → QC → Buffer → UAT → Production.
-
-## Jira integration
-
-- Config + assignee map in DB (`SquadJiraConfig`, `JiraAssigneeMap`)
-- Personal API token encrypted in `JiraAccount`
-- Push/pull under `src/app/api/integrations/jira/*` and `src/lib/integrations/jira/*`
-- Child listing uses paginated `POST /search/jql` so every `[FE]/[BE]/[Android]/[IOS]` subtask is kept
-- Missing EM/squad parents: `POST /api/integrations/jira/tasks/discover-em` — current `openSprints()` plus leftover open statuses from `closedSprints()` (`engineeringManagerFieldId` on `SquadJiraConfig`)
-- Super admin configures fields on People & Jira; writers with squad write can sync eligible tasks
-
-## API surface (summary)
-
-| Group | Role of handlers |
+| Layer | Rule |
 | --- | --- |
-| `/api/auth/*` | NextAuth + pre-sign-in |
-| `/api/planner-state` | Load/save board |
-| `/api/squads` | Squad list for switcher |
-| `/api/user-management` | Registry GET (view) / PUT·DELETE (super admin) |
-| `/api/history` | Sprint archives |
-| `/api/integrations/jira/*` | Config, search, create-resource, push/pull, discover-em, bulk |
+| Components | Show data and call store actions. No `fetch` to the database or to Jira directly; they go through API routes |
+| Store (`usePlannerStore`) | The board in memory. Every change goes through an action, which recalculates the schedule when needed |
+| Schedule engine | Pure functions, no I/O. Same input, same output. Runs in the browser |
+| Route handlers | Check the session and role, validate input, call domain modules, map errors |
+| Domain modules | Business rules and database access. Files that import `server-only` must never be imported by client code |
+| Jira client | The only code that calls Jira |
 
-Squad scoping: session + `x-squad-id` / query `squadId`, sanitized via `sanitizeSquadKey`.
+---
 
-## Error handling
+## 2. Client side
 
-| Case | Behavior |
+### Stores (`src/store/`)
+
+| Store | Holds |
 | --- | --- |
-| No session | Proxy redirects HTML to `/sign-in`; APIs return `401` |
-| Forbidden | `403` JSON `{ error: "Forbidden" }` |
-| Auth flood | `429` on auth POST |
-| Registry / DB errors | `503` or `500` with message |
-| Session revoked | JWT `error: SessionRevoked` → treat as logged out |
+| `usePlannerStore` | Tasks, people, sprint config, planner meta, computed schedule and utilization. Persisted to localStorage |
+| `useJiraSyncStore` | Push/pull state per story, banners |
+| `usePlannerSaveStore` | Save status shown in the header |
 
-Logging: [src/lib/logging/logger.ts](../src/lib/logging/logger.ts).
+`derive()` runs the full schedule and utilization after every change that affects dates; cosmetic changes (comments, tags) skip it.
 
-## Database (Prisma)
+### Load and save (`src/components/sync/PlannerServerSync.tsx`)
 
-Important models (see [prisma/schema.prisma](../prisma/schema.prisma)):
+- On squad change: `GET /api/planner-state`, then hydrate the store.
+- After an edit by someone who can write: wait about 900 ms, then `POST /api/planner-state` with the whole board and the version it was loaded at (`baseUpdatedAt`). Saves in one tab run one at a time.
+- Read-only users reload every 30 seconds.
+- On `409 STALE_WRITE`, the app reloads the server board.
 
-- **Person identity:** `User` is the person (`id`, `email`, `jiraAccountId`, `squadId` home, `title`, role). Access / My People / Resources are views of that same person.
-- **Capacity membership:** `Resource` is per-squad hours for a person (linked by `jiraAccountId` / `userId`). Display `name` is not identity.
-- **Home / borrow / leave:** `PersonHome`, `PersonBorrow`, `PersonVacation` keyed by `jiraAccountId` (same person key).
-- Access extras: `Squad`, `SquadAccount`, `AppConfig`
-- Planner: `Task` (+ assignees/tags/jira subtasks), `SprintConfig`, `PlannerMeta`, holidays
-- Jira: `SquadJiraConfig`, assignee map rows, `JiraAccount`
-- `SprintHistory` snapshots
+### Schedule engine (`src/lib/scheduler/`)
 
-Enums include `UserRole` (`super_admin` | `em` | `editor` | `reviewer`) and `ResourceType` (incl. `PM`, `OtherSquad`).
+| File | Job |
+| --- | --- |
+| `engine.ts` | `schedule()`: orders stories (replanned/testing first, then PO priority), places FE/BE/Mobile in parallel, then Integration → QC → Buffer → UAT → Production, per person, within capacity |
+| `calendar.ts` | Working days (Sunday–Thursday), planning day every other Sunday, holidays, workday hours, production cutoff (16:00) and release time (10:00) |
+| `statusReplan.ts` | Which phase a story restarts from, given its status |
+| `remainingEffort.ts` | Remaining hours after Mark Progress |
+| `capacityBreakdown.ts` | Total hours vs development hours (6 per day) |
+| `utilization.ts` | Hours taken vs capacity per person and squad |
+| `sharedSprintSettings.ts` | Shared settings type, defaults, validation, and applying them to a sprint config |
 
-Migrations live under `prisma/migrations/`. Apply with `npm run prisma:deploy`.
+---
 
-Person-link audit: `npx dotenv -e .env.local -e .env -- npx tsx scripts/link-person-identity.ts` (add `--apply` after reviewing the report).
+## 3. Server side
 
-## Testing
+### Request path
 
-```bash
-npm test
-```
+1. `src/proxy.ts` runs first. `/api/auth/*` is public and rate-limited. Everything else needs a valid, non-revoked session: API calls get 401, pages redirect to `/sign-in`.
+2. The route reads the session with `getSessionAccess()` (`src/lib/access/server.ts`) and the squad with `resolveRequestedSquadId()`. A non-admin can only reach the squad picked at sign-in.
+3. The role check: `canReadFromSession`, `canWriteFromSession`, `canManageSprintFromSession`, or super admin. Jira routes use `requireReadAccess` / `requireWriteAccess` / `requireSuperAdminAccess` (`src/lib/integrations/jira/apiAuth.ts`).
+4. The body is read with `readJsonBody()` (size limit) and validated with Zod.
+5. Errors go through `publicErrorResponse()`.
 
-Vitest covers scheduler, access, Jira helpers, planner meta. Prefer unit tests for capability and permission changes.
+### Saving the board (`src/lib/authz/squadStorage.ts`)
+
+`writeSquadPlannerState()` runs in one transaction:
+
+1. `SELECT ... FOR UPDATE` on the squad's `SprintConfig` row, then compare `updatedAt` with `baseUpdatedAt` (409 if newer).
+2. Sprint guard (`src/lib/planner/sprintLifecycleGuard.ts`): editors cannot change sprint dates, settings, Mark Progress or buffer hours; EMs cannot change shared settings.
+3. Keep fields that a stale tab may not know about (Jira assignee and sprint, people with a home or borrow).
+4. Replace the squad's rows: config, holidays, meta, tasks (with assignees, tags, Jira links and sub-tasks) and people.
+
+This is the main performance and integrity hotspot (README plan P-1, D-3, D-4).
+
+### Access (`src/lib/access/`, `src/lib/authz/`)
+
+| Piece | Job |
+| --- | --- |
+| `registry.ts` | Squads, people and roles in the database (cached 30 s per server instance) |
+| `control.ts` | `getCapabilities()`: what a role can do in the UI |
+| `server.ts` | Session access for API routes |
+| `sessionScope.ts` | Which squads a person can pick at sign-in, and the role on that squad |
+| `resolveEntitlements.ts` | Squads and roles from the registry |
+| `sessionRevocation.ts` | `SessionVersion` lookup and bump |
+| `sessionJiraCredentials.ts`, `jiraAccountsStore.ts` | The person's Jira token (decrypted on the server only) |
+
+### Shared sprint settings (`src/lib/planner/sprintSettingsStore.ts`)
+
+- `readSharedSprintSettings()` / `writeSharedSprintSettings(input, apply)`.
+- `apply = "now"` updates every squad's current `SprintConfig` and holidays in one transaction.
+- `apply = "next_sprint"` only saves; each squad picks the settings up on Start New Sprint.
+- `squadSprintCapacityHours(squadId)`: the squad's full sprint hours, used for new people and the capacity cap.
+
+---
+
+## 4. Jira integration (`src/lib/integrations/jira/`)
+
+| Area | Main files |
+| --- | --- |
+| HTTP client, retries, errors | `client.ts`, `jiraErrors.ts`, `credentials.ts`, `apiAuth.ts` |
+| Settings per squad | `configStore.ts`, `types.ts` |
+| Search and JQL | `jiraSearch.ts`, `jql.ts` |
+| Pull | `pullFromJira.ts`, `pullContext.ts`, `discoverSubtasks.ts` |
+| Push | `pushSubtasks.ts` |
+| Sprints | sprint helpers used by `sprints/add` and `sprints/clear` |
+| People | `syncPersonAccount.ts`, `resourceJiraIdentity.ts`, `createMappedResource.ts`, `userSearch.ts` |
+| Delivery report | `deliveryReport.ts`, `deliveryReportFetch.ts`, `deliveryReportExcel.ts` |
+
+Every call uses the signed-in person's own Jira token. Site URLs are limited to `https://<name>.atlassian.net`.
+
+---
+
+## 5. Error model
+
+- `PublicError` (`src/lib/http/publicError.ts`, safe to import on the client): a message plus an HTTP status, safe to show.
+- `publicErrorResponse()` / `publicErrorMessage()` (`src/lib/http/publicErrorResponse.ts`, server only): return a `PublicError` as is; log anything else and return a generic message.
+- Domain errors extend `PublicError`: `AccessPersonError`, `PersonMembershipError`, `SetPersonHomeError`, `PlannerAccessCheckError`, `JiraApiError`.
+- Response shape today: `{ error: string, ...extra }`. The planned unified format is in the README (E-3).
+
+---
+
+## 6. Conventions
+
+- TypeScript everywhere; Zod for every request body.
+- Files that touch the database or secrets import `server-only`.
+- Tests sit next to the code (`*.test.ts`), run with Vitest and a dummy database URL.
+- Migrations are written offline and applied to staging before production.
+- No company-specific values in code. Use settings or the database.

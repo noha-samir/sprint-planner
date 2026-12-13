@@ -1,217 +1,737 @@
 # Sprint Planner
 
-Multi-squad sprint planning for FE / BE / Mobile / Integration / QC / Buffer work, with Estimated vs UAT vs Production dates and optional **Jira Cloud** sync.
+A web app for planning engineering sprints across several squads. It turns each story's estimated hours (Backend, Frontend, Mobile, Integration, QC, Buffer) and each person's capacity into a day-by-day schedule. For every story it shows an **Estimated**, a **UAT** and a **Production** date, and it keeps the plan in step with **Jira Cloud** (pull stories in, push sub-tasks and estimates out).
 
-**Also see:** [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · [docs/USER_GUIDE.md](docs/USER_GUIDE.md) · in-app **Help** at `/docs` after sign-in
+| Who | What they get |
+| --- | --- |
+| Engineering managers (EM) | A live plan of who is working on what, when each story will reach UAT and Production, how loaded each person is, and a Delivery report |
+| Engineers (editors) | Their squad's board: hours, assignees, status, comments |
+| Reviewers | A read-only view of the plan |
+| Super admin | Squads, people, access, shared sprint settings, Jira connection |
+
+More detail: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (how the code works) · [docs/USER_GUIDE.md](docs/USER_GUIDE.md) (how to use the app) · in-app **Help** at `/docs`.
 
 ---
 
-## Table of contents
+## Contents
 
-1. [Technical runbook](#1-technical-runbook)
-2. [Product & domain](#2-product--domain)
-3. [User action summary](#3-user-action-summary)
+1. [Tech stack](#1-tech-stack)
+2. [Run it locally](#2-run-it-locally)
+3. [Environment variables](#3-environment-variables)
+4. [Database](#4-database)
+5. [Hosting, branches and deploys](#5-hosting-branches-and-deploys)
+6. [Features and UI map](#6-features-and-ui-map)
+7. [Authentication and authorization](#7-authentication-and-authorization)
+8. [Architecture](#8-architecture)
+9. [Code structure](#9-code-structure)
+10. [Main flows](#10-main-flows)
+11. [API reference](#11-api-reference)
+12. [Errors](#12-errors)
+13. [Security](#13-security)
+14. [Jira integration](#14-jira-integration)
+15. [Testing and quality checks](#15-testing-and-quality-checks)
+16. [Source map: where to find things](#16-source-map-where-to-find-things)
+17. [Improvement plan](#17-improvement-plan)
 
 ---
 
-## 1. Technical runbook
+## 1. Tech stack
 
-### How to run
+| Layer | Technology |
+| --- | --- |
+| Language | TypeScript 5 |
+| Framework | Next.js 16 (App Router, run with `--webpack`) |
+| UI | React 19, Tailwind CSS 4 |
+| Client state | Zustand 5 (with `persist` to localStorage) |
+| Auth | NextAuth (Auth.js) v5 beta, JWT sessions, Credentials provider |
+| Validation | Zod 4 |
+| Database | PostgreSQL on Neon, through Prisma 6 |
+| Dates | date-fns 4 |
+| Excel export | exceljs |
+| Tests | Vitest 4 |
+| Lint | ESLint 9 (`eslint-config-next`) |
+| Git hooks | Husky: the pre-commit hook runs `npm run build` |
+| Hosting | Vercel (Frankfurt region) |
+
+---
+
+## 2. Run it locally
+
+You need Node.js 20+ and a PostgreSQL database. A Neon branch is the easiest; use the **staging** branch, never production.
 
 ```bash
-npm install
-cp .env.example .env.local   # fill DATABASE_URL, AUTH_SECRET, AUTH_SUPER_ADMIN_EMAIL, domain gates
-npm run prisma:deploy
-npm run dev                  # http://localhost:3000
+npm install                     # also runs prisma generate
+cp .env.example .env.local      # then fill in the values (section 3)
+npm run prisma:deploy           # apply migrations to the database in .env.local
+npm run dev                     # http://localhost:3000
 ```
 
-| Script | Purpose |
+First boot on an empty database: set `ALLOW_REGISTRY_BOOTSTRAP=1` and put your email in `AUTH_SUPER_ADMIN_EMAIL`. Sign in with that email and your Jira API key, then create squads and people under **Squad → Access Control**.
+
+| Script | What it does |
 | --- | --- |
-| `npm run dev` | Next.js dev server |
-| `npm run build` / `npm start` | Production build + serve |
-| `npm run prisma:deploy` | Apply migrations |
-| `npm run db:seed` | Optional one-time import from `data/*.json` (needs `ALLOW_DB_SEED=1` or `--confirm-seed`) |
-| `npm test` / `npm run lint` / `npm run typecheck` | Quality checks |
-| git commit | Husky pre-commit runs `npm run build` so Vercel type errors fail locally |
+| `npm run dev` | Dev server |
+| `npm run build` / `npm start` | Production build (`prisma generate` + `next build`) and serve |
+| `npm test` | Vitest, all tests |
+| `npm run lint` | ESLint |
+| `npm run typecheck` | `tsc --noEmit` |
+| `npm run prisma:deploy` | Apply pending migrations (uses `.env.local`) |
+| `npm run prisma:migrate` | Create a migration in development. Never point this at production |
+| `npm run db:seed` | One-time import from `data/*.json` (needs `--confirm-seed` / `ALLOW_DB_SEED=1`) |
+| `npm run db:realign-homes`, `npm run db:link-person-identity` | One-off data repair scripts in `scripts/` |
 
-Required env (see [`.env.example`](.env.example)): `DATABASE_URL`, `DIRECT_URL`, `AUTH_SECRET`, `AUTH_SUPER_ADMIN_EMAIL`, email domain gates. Jira **product** settings (site URL, fields, assignee map) live in the DB under **People & Jira → Jira fields** (super admin), not in `.env`.
+Tests do not need a real database. Run them with a dummy URL:
 
-### Stack & languages
-
-| Layer | Tech |
-| --- | --- |
-| UI | React 19, Next.js App Router, Tailwind CSS 4 |
-| Language | TypeScript |
-| Client state | Zustand |
-| Auth | NextAuth v5 (Jira email + API token) |
-| API | Next.js Route Handlers (`src/app/api/*`) |
-| DB | PostgreSQL (Neon) via Prisma |
-| Tests | Vitest |
-
-### Request flow
-
-```mermaid
-flowchart TB
-  ui[Pages_and_components] --> store[Zustand_plus_NextAuth]
-  store --> api[Route_Handlers_api]
-  api --> lib[Lib_modules]
-  lib --> prisma[Prisma]
-  prisma --> neon[(Neon_PostgreSQL)]
+```bash
+DATABASE_URL=postgresql://x:x@127.0.0.1:1/x DIRECT_URL=postgresql://x:x@127.0.0.1:1/x npm test
 ```
-
-### Folder map
-
-```text
-src/app/                 # pages + API routes (/docs Help, dashboard, resources, …)
-src/components/          # UI (layout, tasks, docs, timeline, resources, config, sync)
-src/store/               # Zustand planner + Jira sync + save status
-src/lib/
-  access/                # roles, capabilities, registry
-  authz/                 # entitlements, permissions, squad storage, Jira tokens
-  scheduler/             # schedule engine + calendar
-  planner/               # snapshots, Mark Progress meta, paste helpers
-  integrations/jira/     # push/pull, fields, assignee map
-  history/               # sprint archives
-src/auth.ts              # NextAuth
-prisma/                  # schema + migrations + seed
-docs/                    # ARCHITECTURE.md, USER_GUIDE.md
-```
-
-### Error handling
-
-- Unauthenticated pages/APIs → redirect to `/sign-in` or `401` ([src/proxy.ts](src/proxy.ts))
-- Forbidden → `403` via `forbidden()` in access helpers
-- Auth POST rate limit → `429` with `Retry-After`
-- Session revoke when registry access is removed → `SessionRevoked`
-- Client save errors surface in the planner save chip
-
-### Database
-
-- **Neon Postgres** holds squads, users, planner tasks/resources/config, Jira config + assignee map, history, encrypted Jira API tokens
-- **Session JWT** holds role, allowed squads, squad roles (not planner board data)
-- Migrations: `prisma/migrations/`; deploy with `npm run prisma:deploy`
 
 ---
 
-## 2. Product & domain
+## 3. Environment variables
 
-### What it is for
+Values are never committed. `.env*` is git-ignored, except `.env.example`.
 
-Plan a squad’s sprint board: story hours and assignees by phase, parallel FE/BE (and mobile), then Integration → QC → Buffer, with release dates and optional Jira parent/subtask sync.
+| Name | Required | Purpose |
+| --- | --- | --- |
+| `DATABASE_URL` | Yes | Pooled Postgres connection, used by the app |
+| `DIRECT_URL` | Yes | Direct (unpooled) connection, used by migrations and registry writes |
+| `AUTH_SECRET` | Yes | Signs and encrypts session JWTs. The production build fails without it |
+| `AUTH_ALLOWED_EMAIL_DOMAIN` | Yes in production (unless set in the app settings) | Only emails on this domain can sign in |
+| `NEXT_PUBLIC_AUTH_ALLOWED_EMAIL_DOMAIN` | Recommended | The same domain, shown on the sign-in page |
+| `AUTH_SUPER_ADMIN_EMAIL` | First boot | Break-glass super admin email(s), comma-separated |
+| `ALLOW_REGISTRY_BOOTSTRAP` | First boot | `1` lets the app create the first registry on an empty database |
+| `DEFAULT_SQUAD_ID` | Optional | Squad used when none is selected |
+| `JIRA_TOKEN_ENCRYPTION_KEY` | Recommended | Separate key for encrypting stored Jira tokens. Falls back to `AUTH_SECRET` |
+| `AUTH_URL` | Optional | Public app URL in production |
+| `ALLOW_DB_SEED` | Scripts only | Allows `prisma/seed.ts` to run |
 
-### Scheduling logic (short)
+Jira settings (site URL, project key, custom field ids, assignee map) live in the **database**, edited by the super admin under **Squad → Jira fields**. They are not env variables.
 
-1. Working calendar (hours/day, start hour, holidays, biweekly planning Sundays)
-2. Parallel FE / BE / Mobile → Integration → QC → Buffer
-3. **Estimated** UAT freezes on first valid calc; **UAT/Production** track after **Mark Progress Now**
-4. Production = next business day after UAT
+---
+
+## 4. Database
+
+PostgreSQL on **Neon**, with one project and two branches:
+
+| Neon branch | Used by |
+| --- | --- |
+| `production` (default) | The live app (Vercel Production) |
+| `staging` | Local development and Vercel Preview for the `staging` git branch |
+
+Prisma schema: [prisma/schema.prisma](prisma/schema.prisma). Migrations: [prisma/migrations/](prisma/migrations/) (29 so far, oldest `20260801130000_init`).
+
+### Tables
+
+| Table | Key | What it stores |
+| --- | --- | --- |
+| `AppConfig` | `id = 1` | App-wide settings (allowed email domain) |
+| `SprintSettings` | `id = 1` | Shared sprint settings: hours per day, workday start, sprint length, default release order |
+| `PublicHoliday` | `date` | Company-wide public holidays (one calendar for all squads) |
+| `Squad` | `id` | A squad: name, EM email, PM emails, hidden flag |
+| `User` | `id` | A person's profile: email, role, home squad, Jira account id and name, title, access on/off, soft delete |
+| `SquadAccount` | `id` | A person's role on a squad (one row per person per squad) |
+| `SessionVersion` | `email` | Bumped to sign a person out everywhere |
+| `JiraAccount` | `email` | Jira account id and the **encrypted** Jira API token |
+| `SprintConfig` | `squadId` | A squad's current sprint: start/end dates, planning day, hours per day, release strategy. Its `updatedAt` is the board version used for conflict checks |
+| `SquadHoliday` | `squadId + date` | Holidays applied to a squad's current sprint |
+| `PlannerMeta` | `squadId` | Board state: progress snapshots, rules version |
+| `TaskEstimatedBaseline` | `squadId + taskId` | Frozen "Estimated" release dates |
+| `TaskNeedRemark` | `squadId + taskId` | Stories flagged "Need remark" |
+| `DashboardTaskOrder` | `squadId + taskId` | Story order on the dashboard |
+| `Task` | `id` | A story: status, hours per discipline, remaining hours, priority, release group, Jira sprint info |
+| `TaskAssignee` | `id` | Who works on a story, per role (FE, BE, Android, iOS, QC, PM) |
+| `TaskTag` | `id` | Tags on a story |
+| `TaskJiraLink` | `taskId` | The story's Jira issue key and last synced values |
+| `TaskJiraSubtask` | `id` | Jira sub-tasks created for the story (one per person and role) |
+| `Resource` | `id` | A person on a squad's board, with capacity hours |
+| `SquadJiraConfig` | `squadId` | A squad's Jira site, project and field ids |
+| `JiraAssigneeMap` | `id` | Board name → Jira account id |
+| `PersonHome` | `jiraAccountId` | A person's home squad |
+| `PersonBorrow` | `id` | A person borrowed by another squad |
+| `PersonVacation` | `id` | A person's vacation dates |
+| `SprintHistory` | `id` | Archived sprints (full JSON snapshot of tasks, people and settings). Never pruned |
+
+### Diagram
+
+```mermaid
+erDiagram
+    Squad ||--o{ User : "home squad"
+    Squad ||--o{ SquadAccount : "roles"
+    Squad ||--o| SprintConfig : "current sprint"
+    Squad ||--o| PlannerMeta : "board state"
+    Squad ||--o{ SquadHoliday : "holidays"
+    Squad ||--o{ Task : "stories"
+    Squad ||--o{ Resource : "people on board"
+    Squad ||--o| SquadJiraConfig : "Jira settings"
+    Squad ||--o{ SprintHistory : "archives"
+    Squad ||--o{ PersonHome : "home of"
+    Squad ||--o{ PersonBorrow : "borrows"
+    User ||--o{ Resource : "is"
+    PlannerMeta ||--o{ TaskEstimatedBaseline : ""
+    PlannerMeta ||--o{ TaskNeedRemark : ""
+    PlannerMeta ||--o{ DashboardTaskOrder : ""
+    Task ||--o{ TaskAssignee : "assigned"
+    Task ||--o{ TaskTag : "tagged"
+    Task ||--o| TaskJiraLink : "linked issue"
+    TaskJiraLink ||--o{ TaskJiraSubtask : "sub-tasks"
+    Resource ||--o{ TaskAssignee : "works on"
+    Resource ||--o{ JiraAssigneeMap : "mapped"
+    SquadJiraConfig ||--o{ JiraAssigneeMap : "assignee map"
+    PersonHome ||--o{ PersonBorrow : "lent to"
+    PersonHome ||--o{ PersonVacation : "vacations"
+
+    Squad {
+        string id PK
+        string name
+        string emEmail
+        boolean hidden
+    }
+    User {
+        string id PK
+        string email UK
+        string jiraAccountId UK
+        string role
+        string squadId FK
+        datetime deletedAt
+    }
+    SprintConfig {
+        string squadId PK
+        string sprintStartDate
+        int hoursPerDay
+        datetime updatedAt
+    }
+    Task {
+        string id PK
+        string squadId FK
+        string status
+        float feHours
+        float beHours
+    }
+    Resource {
+        string id PK
+        string squadId FK
+        string name
+        string type
+        float capacityHours
+        string jiraAccountId
+    }
+    TaskJiraLink {
+        string taskId PK
+        string parentIssueKey
+        json syncedFields
+    }
+    PersonHome {
+        string jiraAccountId PK
+        string squadId FK
+    }
+    SprintHistory {
+        string id PK
+        string squadId FK
+        datetime archivedAt
+        json tasksSnapshot
+    }
+```
+
+### Rules
+
+- Never run migrations or destructive commands against the **production** branch by hand. Production migrations run only through the Vercel build (`prisma migrate deploy`).
+- Migrations are written offline (`prisma migrate diff ... --script`), tested on **staging** first, and must not modify or delete existing data without approval.
+- History is kept forever; people are soft-deleted (`User.deletedAt`).
+
+---
+
+## 5. Hosting, branches and deploys
+
+| Piece | Where |
+| --- | --- |
+| App | Vercel, region `fra1`. Build: `prisma migrate deploy && prisma generate && next build --webpack` ([vercel.json](vercel.json)) |
+| Database | Neon, region `aws-eu-central-1` |
+| Code | GitHub |
 
 ```mermaid
 flowchart LR
-  feBe[FE_BE_Mobile] --> int[Integration]
-  int --> qc[QC]
-  qc --> buf[Buffer]
-  buf --> uat[UAT]
-  uat --> prod[Production]
+  dev[Local machine<br/>uses Neon staging] -->|push| staging[git: staging]
+  staging -->|Vercel Preview<br/>Neon staging| preview[Preview URL]
+  staging -->|merge after checks| master[git: master]
+  master -->|Vercel Production<br/>Neon production| prod[Live app]
 ```
 
-### Roles & permissions
+- **Never push straight to `master`.** Work on `staging` (or a feature branch), check it on the Preview URL, then merge to `master`.
+- Every deploy runs `prisma migrate deploy` against the database of that environment. Check that Preview points at the **staging** Neon branch before pushing a migration.
+- Push to Jira from staging writes **real** Jira tickets: Jira has no staging copy.
 
-| Role | Dashboard / Timeline / History edit | Sprint lifecycle\* | People & Jira / Sprint Settings / User Management |
+---
+
+## 6. Features and UI map
+
+| Page | Route | What you can do | Who |
 | --- | --- | --- | --- |
-| **Super Admin** | Yes (all squads) | Yes | See + edit |
-| **EM** | Yes (own squad) | Yes | See only |
-| **Editor** | Yes (own squad) | No | See only |
-| **Reviewer** | No | No | See only |
+| Sign in | `/sign-in` | Email + Jira API key, then pick a squad | Everyone |
+| Dashboard | `/` | The story board (see below), sprint window summary, **Start New Sprint** | All view · edit: EM, editor, super admin · new sprint: EM, super admin |
+| Timeline | `/timeline` | Gantt view of each story's phases: FE/BE/Mobile → Integration → QC → Buffer → UAT → Production | All |
+| History | `/history` | Archived sprints, recalculated; **Restore** one to the live board (the live board is archived first) | All view · restore: EM, super admin |
+| Delivery | `/delivery` | Jira-based delivery report for a date range, filters, **Export to Excel** | EM, super admin |
+| Squad → My People | `/squad?tab=people` | People by title, their capacity and load; **Borrow** a person from another squad | All view · borrow: EM, super admin |
+| Squad → Vacations | `/squad?tab=vacation` | Vacation calendar per person | EM and super admin edit anyone; editors edit their own |
+| Squad → Sprint | `/squad?tab=sprint` | This squad's sprint dates and release order; **shared** sprint settings (hours per day, start time, length, public holidays) | Squad sprint: EM · shared settings: super admin (others view) |
+| Squad → Jira fields | `/squad?tab=jira` | Jira site, project, field ids, issue types left out of Delivery | Super admin |
+| Squad → Access Control | `/squad?tab=access` | Squads, people, titles, roles, access on/off | Super admin |
+| Help | `/docs` | In-app guide | All |
 
-\*Lifecycle = set buffer hours, Mark Progress Now, New Sprint. Adding or removing a Jira sprint is a separate story action.
+Old routes `/config`, `/resources` and `/jira-settings` redirect to the matching Squad tab. `/user-management` still opens Access Control directly.
 
-Editors have no squad switcher; they stay on their assigned squad.
+**The story board (Dashboard)**
 
-### Tabs
+- Add a story, or paste many at once (bulk add).
+- Hours per discipline (BE, FE, Android, iOS, Integration, QC, Buffer); assignees per discipline; hours are split between assignees.
+- Mobile options: app flag, "iOS needed", mobile start date. Integration needs: DevOps, CDC, DB sync, other squad, third party.
+- Status, priority (PO order), release group, tags, to-dos, comments with @mentions (stored in Jira).
+- Filters: status, issue type, kind, owner (EM / Team / PM), Jira sprint, search; sort.
+- Bulk actions: status, assignees, add to / remove from the Jira sprint, copy.
+- **Mark Progress** (EM): freezes the "Estimated" dates and progress snapshot.
+- **Push / Pull** with Jira, conflict check before push, and a "Jira has changes" banner.
+- Per-story timeline, zero-hour ticket list, Jira sub-task status chips.
 
-| Tab | Route | Purpose |
+**Scheduling rules** ([src/lib/scheduler/](src/lib/scheduler/))
+
+- FE, BE and Mobile run in parallel, then Integration → QC → Buffer → UAT → Production.
+- Working days: Sunday–Thursday. Every other Sunday is a planning day (all meetings, no development).
+- Capacity: hours per day × working days. 6 hours a day count as development time; the rest is breaks and meetings.
+- Production is the next business day, with a 16:00 cutoff and a 10:00 release.
+- Release order per squad: *earliest stories first* or *latest release only*.
+
+---
+
+## 7. Authentication and authorization
+
+### Sign in
+
+1. The person enters a company email and their **Jira API key**.
+2. `POST /api/auth/pre-sign-in` (rate-limited) checks the email domain, checks the key against Jira (`/myself`; the email Jira returns must match), and returns the squads this person may open.
+3. The person picks a squad, and NextAuth creates a **JWT session** (7-day sliding, httpOnly secure cookie).
+4. The Jira token is stored **encrypted** (AES-256-GCM) in `JiraAccount`, never in the JWT or the browser. Sign-out deletes it.
+
+### Roles
+
+| Role | Scope | Can |
 | --- | --- | --- |
-| Dashboard | `/` | Stories, hours, assignees, status, dates, Jira sync |
-| Timeline | `/timeline` | Phase Gantt-style view |
-| History | `/history` | Archived sprint snapshots |
-| Delivery | `/delivery` | Jira delivery history for the active squad (worklogs, release status, optional Excel) |
-| People & Jira | `/resources` | Roster + Jira connection fields |
-| Sprint Settings | `/config` | Sprint window, holidays, hours |
-| User Management | `/user-management` | Squads & users (squad-scoped for non-admins) |
-| Help | `/docs` | In-app documentation |
-| (legacy) Jira settings | `/jira-settings` | Redirects to People & Jira |
+| `super_admin` | All squads (has a squad switcher) | Everything: access control, shared settings, Jira fields, any squad's board and sprint |
+| `em` | The squad picked at sign-in | Edit the board, run the sprint (dates, new sprint, restore, Mark Progress, buffer), borrow people, edit vacations, Delivery report |
+| `editor` | Their squad | Edit the board (not sprint dates, Mark Progress or buffer); edit their own vacation |
+| `reviewer` | Their squad | Read only |
 
-### Jira pull & push
+- A session is locked to **one squad and one role**. Requests for another squad are refused unless you are a super admin.
+- The server checks every request again. Hidden buttons are only a convenience.
+- Saving the board runs a **sprint guard** on the server: an editor cannot change sprint dates, Mark Progress or buffer hours, and an EM cannot change shared settings.
+- Access changes bump `SessionVersion`, which signs the person out. Roles are also re-read every 5 minutes.
 
-- **Pull** lists every `[FE]` / `[BE]` / `[Android]` / `[IOS]` child under the parent (`POST /search/jql`). Multiple people on one role keep all assignees; hours are **summed**. A failed child fetch is a warning, not a failed story.
-- **Push** writes **one Jira subtask per BE, FE, and Mobile assignee** (Android, and iOS when Needs iOS is on), including 0 hours, and splits hours across people on the same role. The parent **Development estimate** is those hours added together. The **Testing estimate** is the QC hours.
-- **Pull from Jira** (no row select required) also imports this squad's tickets that are not on the board (`POST /api/integrations/jira/tasks/discover-em`): every ticket in the **current open sprint**, leftover **open** work from closed sprints (not Done, Production, or In Design), and tickets with **no sprint** whose Jira assignee is the squad EM. Uses Squad field + option under **People & Jira → Jira fields**. The no-sprint match uses the User Management EM email. New rows get tag **`Jira sync`**. A row you add yourself syncs only after you paste its Jira link.
-- The pull/push result banner stays short and **scrolls inside** so the task table stays reachable.
+Code: [src/auth.ts](src/auth.ts), [src/proxy.ts](src/proxy.ts), [src/lib/access/](src/lib/access/), [src/lib/authz/](src/lib/authz/).
 
-### Appearance
+---
 
-Choose **Light** or **Dark** on **Sprint Settings**. The choice is stored on this device. Dark chrome is charcoal gray; status chips keep their usual (muted) colors. If you have not chosen yet, the laptop light/dark setting is used.
+## 8. Architecture
 
-### Sync workflow
+```mermaid
+flowchart TB
+  subgraph Browser
+    pages[Pages and components]
+    store[Zustand store<br/>schedule engine runs here]
+    sync[PlannerServerSync<br/>autosave and load]
+  end
+  subgraph Vercel
+    proxy[proxy.ts<br/>session gate and rate limit]
+    routes[Route handlers<br/>src/app/api]
+    lib[Domain modules<br/>src/lib]
+  end
+  db[(Neon Postgres)]
+  jira[Jira Cloud REST API]
+
+  pages <--> store
+  store <--> sync
+  sync -->|fetch JSON| proxy --> routes --> lib
+  lib --> db
+  lib --> jira
+```
+
+- The **schedule is calculated in the browser** ([src/lib/scheduler/engine.ts](src/lib/scheduler/engine.ts)) from tasks, people and sprint settings. The server stores the inputs.
+- The board **autosaves** about 1 second after an edit (`POST /api/planner-state`). Read-only users reload every 30 seconds.
+- Conflicts: every save sends the board version it started from. If someone else saved first, the server answers **409** and the app reloads.
+- Jira is only called from the server, with the signed-in person's own token.
+
+Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+---
+
+## 9. Code structure
+
+```text
+prisma/
+  schema.prisma            Database schema
+  migrations/              SQL migrations (applied in order)
+  seed.ts                  One-time import from data/*.json
+scripts/                   One-off data repair scripts
+docs/                      ARCHITECTURE.md, USER_GUIDE.md
+src/
+  auth.ts                  NextAuth setup: sign-in, JWT, session refresh, sign-out
+  proxy.ts                 Runs before every request: session gate, auth rate limit, redirects
+  app/                     Pages (App Router) and API routes
+    page.tsx               Dashboard
+    timeline/ history/ delivery/ squad/ docs/ sign-in/ user-management/
+    config/ resources/ jira-settings/     Redirects to /squad tabs
+    api/                   Route handlers (section 11)
+  components/
+    tasks/                 Story board (TaskTable) and its dialogs
+    resources/             My People, borrow, vacations, Jira fields, person details
+    config/                Sprint settings form, holidays, calendar, appearance
+    access/                Access Control: people, squads
+    delivery/              Delivery report view
+    sync/                  Autosave/load, Jira push/pull banners and dialogs
+    timeline/              Gantt timeline
+    layout/                App shell, navigation, squad switch
+    common/ docs/ providers/
+  store/                   Zustand stores: planner board, Jira sync, save status
+  lib/
+    scheduler/             Schedule engine, calendar, capacity, utilization, shared settings
+    planner/               Board helpers: bulk paste, carry-over, people and homes, vacations, sprint guard, settings store
+    integrations/jira/     Everything that talks to Jira: push, pull, search, comments, sprints, delivery report
+    access/                Roles, capabilities, access registry, person profiles
+    authz/                 Session scope, entitlements, board storage (DB <-> board), Jira credentials
+    http/                  PublicError, error responses, JSON body reader with size limits
+    validation/            Zod schemas for request bodies
+    history/ config/ db/ crypto/ logging/ security/ ui/ async/
+  constants/ types/ test/
+```
+
+---
+
+## 10. Main flows
+
+### Sign in
 
 ```mermaid
 sequenceDiagram
-  participant User
-  participant UI
-  participant API
-  participant DB
-  User->>UI: Sign in with Jira token
-  UI->>API: GET planner-state
-  API->>DB: Load squad board
-  DB-->>UI: Hydrate Zustand
-  User->>UI: Edit tasks
-  UI->>API: POST planner-state debounce
-  API->>DB: Persist
+  actor U as User
+  participant S as Sign-in page
+  participant P as /api/auth/pre-sign-in
+  participant J as Jira
+  participant A as NextAuth
+  U->>S: email + Jira API key
+  S->>P: POST
+  P->>J: GET /myself (Basic auth)
+  J-->>P: account id, email
+  P-->>S: squads this person can open
+  U->>S: pick squad
+  S->>A: signIn(credentials, squad)
+  A->>J: check key again
+  A-->>U: JWT cookie (role, squad)
 ```
 
+### Edit and save the board
+
+```mermaid
+sequenceDiagram
+  participant UI as Board
+  participant St as Store
+  participant API as /api/planner-state
+  participant DB as Postgres
+  UI->>St: edit (hours, status, ...)
+  St->>St: recalculate schedule
+  St->>API: POST board + base version (after ~1 s)
+  API->>DB: lock SprintConfig row, compare version
+  alt someone saved first
+    API-->>St: 409 STALE_WRITE
+    St->>API: GET latest board
+  else
+    API->>DB: sprint guard, replace board rows
+    API-->>St: new version
+  end
+```
+
+### Push a story to Jira
+
+1. The board checks Jira for changes first (`tasks/check-remote-changes`). If Jira changed, the person can pull first, push anyway or cancel.
+2. `POST /api/integrations/jira/tasks/{taskId}/push` creates or updates one Jira sub-task per person and role, with the estimate hours, and moves its status.
+3. The story's synced values are saved, so the board knows when it needs another push.
+
+### Start a new sprint (EM)
+
+1. Pick the start date and, if needed, a custom end date. Set the remaining hours for unfinished stories.
+2. The current board is archived to History.
+3. The new sprint takes the **shared** settings (hours per day, start time, length, public holidays inside the sprint).
+4. Unfinished stories carry over, and **everyone** gets the sprint's full capacity.
+
+### Change shared sprint settings (super admin)
+
+On Save the app asks: **Now** (update every squad's current sprint) or **From each squad's next sprint**.
+
 ---
 
-## 3. User action summary
+## 11. API reference
 
-### Everyone
-1. Open the app → **Sign in** with work email + Jira API token  
-2. Confirm squad (multi-squad users pick one at sign-in)  
-3. Use **Help** (`/docs`) for roles and tab overview  
+All routes are under `src/app/api/`. All except `/api/auth/*` need a session. The squad comes from the `x-squad-id` header (or `?squadId`) and must be allowed for the session.
 
-### Reviewer
-- Browse Dashboard, Timeline, History, People, Settings, User Management — **view only**
+| Route | Methods | Access | Purpose |
+| --- | --- | --- | --- |
+| `/api/auth/[...nextauth]` | GET, POST | Public | NextAuth |
+| `/api/auth/pre-sign-in` | POST | Public, rate-limited | Check Jira key, list squads |
+| `/api/auth/clear-jira-token` | POST | Session | Delete the stored Jira token |
+| `/api/app-config` | GET · PUT | Session · super admin | Allowed email domain |
+| `/api/planner-state` | GET · POST | Read · write (+ sprint guard) | Load / save the board |
+| `/api/history` | GET · POST | Read · EM, super admin | List or read archives · archive a sprint |
+| `/api/sprint-settings` | GET · PUT | Session · super admin | Shared sprint settings (`apply: now / next_sprint`) |
+| `/api/squads` | GET | Session | Squads you can see |
+| `/api/squad-pms` | GET | Read | Product manager names |
+| `/api/squad-pms/refresh` | POST | Read | PM flags for issue keys |
+| `/api/people` | GET · POST/PATCH/DELETE · PUT | Read · write (vacations) · super admin (duplicate homes) | Roster, vacations, duplicate homes |
+| `/api/people/borrow` | GET, POST | EM, super admin | People you can borrow · borrow one |
+| `/api/user-management` | GET · PATCH/PUT/DELETE | All roles · super admin | Access registry |
+| `/api/user-management/person` | POST, DELETE | Super admin | Create/update or delete a person |
+| `/api/integrations/jira/config` | GET, PUT | Super admin | Squad Jira settings |
+| `/api/integrations/jira/status` | GET | Session | Is Jira connected |
+| `/api/integrations/jira/delivery` | GET, POST | EM, super admin | Delivery report · Excel export |
+| `/api/integrations/jira/issues/preview` | GET | Read | Issue hover preview |
+| `/api/integrations/jira/issues/{key}/comments` | GET · POST | Read · write | Comments |
+| `/api/integrations/jira/issues/{key}/comments/{id}` | PUT, DELETE | Write | Edit/delete a comment |
+| `/api/integrations/jira/mention-users` | GET | Write | @mention suggestions |
+| `/api/integrations/jira/sprints/add` | POST | Write | Move issues into the open Jira sprint |
+| `/api/integrations/jira/sprints/clear` | POST | Write | Move issues to the backlog |
+| `/api/integrations/jira/tasks/check-remote-changes` | POST | Write | Which stories changed in Jira |
+| `/api/integrations/jira/tasks/discover-em` | POST | Write | Find EM/PM stories in Jira |
+| `/api/integrations/jira/tasks/{taskId}/pull` | POST | Write | Pull one story |
+| `/api/integrations/jira/tasks/{taskId}/push` | POST | Write | Push one story |
 
-### Editor
-- Plan stories on **your squad** (hours, assignees, status, tags, todos, Jira push/pull if eligible)  
-- **Can** add a story to the open Jira sprint, or remove it from that sprint  
-- **Cannot**: New Sprint, Mark Progress, buffer hours  
-- **Can view** People / Settings / User Management  
-
-### EM
-- Full planning on your squad **including** Mark Progress, buffer, New Sprint, and Jira sprint add/remove  
-- View People / Settings / User Management (no edit)  
-
-### Super Admin
-- Everything above on **all** squads  
-- Edit People (add from Jira), Sprint Settings, User Management, Jira fields (including Engineering Manager field for EM-story import)  
-- User Management: filter the users list by squad  
-
-### User Management (who sees whom)
-- **Squad leads / EM / Editor / Reviewer:** the Users list is limited to people on **their squad(s)**  
-- **Super Admin:** full registry; optional squad filter on Users
-
-### Typical planning loop
-1. Set sprint window (super admin) and roster (super admin)  
-2. Add a story or bulk-insert several; assign people and hours  
-3. When the plan is ready to lock dates → **Mark Progress Now** (EM / super admin)  
-4. Push/pull Jira as needed (pull can import missing EM/squad stories and tags them **Jira sync**)  
-5. Archive via History when the sprint closes  
+Request bodies are validated with Zod ([src/lib/validation/apiBodies.ts](src/lib/validation/apiBodies.ts)) and size-limited: 256 KB by default, 4 MB for board, history and delivery.
 
 ---
 
-## Extra references
+## 12. Errors
 
-- Deep technical notes: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)  
-- Product workflows: [docs/USER_GUIDE.md](docs/USER_GUIDE.md)  
-- Optional handoff notes: [docs/chatgpt-handoff-prompt.md](docs/chatgpt-handoff-prompt.md)  
+Every error response is JSON: `{ "error": "<safe message>" }`, sometimes with extra fields.
+
+| Status | When | Extra fields |
+| --- | --- | --- |
+| 400 | Invalid input or invalid JSON | `details` (some routes) |
+| 401 | No session, or session revoked | |
+| 403 | Signed in but not allowed (role, squad, sprint guard) | |
+| 404 | Not found | |
+| 409 | Board changed since you loaded it | `code: "STALE_WRITE"`, `serverUpdatedAt` |
+| 413 | Request body too large | |
+| 429 | Too many sign-in attempts | `Retry-After` header |
+| 500 / 502 / 503 | Server, Jira or database failure | |
+
+How errors are produced ([src/lib/http/](src/lib/http/)):
+
+- `PublicError(message, status)`: a message that is safe to show. Domain errors (`AccessPersonError`, `JiraApiError`, `SetPersonHomeError`, ...) extend it.
+- `publicErrorResponse(error, fallback)`: returns a `PublicError` as is. Any other error is logged on the server and the user gets the generic fallback, so internal details never reach the browser.
+- `readJsonBody` / `unreadableBodyResponse`: 413 for too large, 400 for invalid JSON.
+
+Not consistent yet. See the [improvement plan](#17-improvement-plan) (E-1 to E-4).
+
+---
+
+## 13. Security
+
+### In place
+
+| Area | What is done | Where |
+| --- | --- | --- |
+| Sign-in | Email domain gate, Jira key checked against Jira, Jira email must match | `src/auth.ts`, `src/lib/authz/jiraSignIn.ts` |
+| Sessions | JWT, httpOnly, Secure, SameSite=lax, `__Secure-`/`__Host-` cookies, 7-day sliding; required `AUTH_SECRET` in production | `src/auth.ts` |
+| Revocation | `SessionVersion` bump signs a person out; roles re-read every 5 minutes; sign-out clears the Jira token | `src/auth.ts`, `src/lib/authz/sessionRevocation.ts` |
+| Access control | Session locked to one squad and role; every route re-checks; squad id from the request must be in the allowed list (no IDOR) | `src/lib/access/server.ts`, `src/lib/integrations/jira/apiAuth.ts` |
+| Sprint guard | Server refuses sprint changes an editor or EM is not allowed to make | `src/lib/planner/sprintLifecycleGuard.ts` |
+| Input | Zod schemas, body size limits, squad id pattern, Jira issue key pattern, JQL escaping | `src/lib/validation/`, `src/lib/http/readJsonBody.ts`, `src/lib/integrations/jira/jql.ts` |
+| SQL | Prisma only; the one raw query is parameterized | `src/lib/authz/squadStorage.ts` |
+| SSRF | Jira URL must be `https://<name>.atlassian.net` | `src/lib/integrations/jira/credentials.ts` |
+| Secrets | Jira tokens encrypted with AES-256-GCM; `.env*` git-ignored; no secrets in code | `src/lib/crypto/secretBox.ts` |
+| Errors | Safe messages only; internal errors logged on the server | `src/lib/http/` |
+| Headers | HSTS, X-Frame-Options DENY, nosniff, Referrer-Policy, Permissions-Policy, CSP, no `X-Powered-By` | `next.config.ts` |
+| Redirects | `callbackUrl` checked (no open redirect) | `src/lib/ui/safeCallbackUrl.ts` |
+| Rate limit | Sign-in endpoints | `src/proxy.ts`, `src/lib/security/rateLimit.ts` |
+| XSS | No `dangerouslySetInnerHTML`, `eval` or `innerHTML` | |
+
+### Not handled yet
+
+Listed with priorities in the [improvement plan](#17-improvement-plan) (S-1 to S-14).
+
+---
+
+## 14. Jira integration
+
+All Jira calls live in [src/lib/integrations/jira/](src/lib/integrations/jira/) and use the signed-in person's own token. The Jira site and fields are set per squad in the database.
+
+| Feature | Jira API used |
+| --- | --- |
+| Sign-in check | `/rest/api/3/myself` |
+| Pull stories, discover EM/PM stories, Delivery report | Search (JQL), issue, changelog |
+| Push | Create/update sub-tasks, estimates, transitions |
+| Sprints | Jira Agile: open sprint, move issues |
+| Comments, @mentions | Issue comments, user search |
+
+**Is it swappable?** Not yet. Jira is tied into:
+
+- people's identity (the Jira account id is the person key);
+- sign-in (Jira API key);
+- database columns (`jira*`);
+- core types;
+- 46 files outside the Jira folder.
+
+The steps to make it swappable are item A-1 in the improvement plan.
+
+---
+
+## 15. Testing and quality checks
+
+| Check | Command | Status |
+| --- | --- | --- |
+| Unit tests | `npm test` | 113 files, 787 tests passing |
+| Types | `npm run typecheck` | Clean |
+| Build | `npm run build` (also run by the pre-commit hook) | Passing |
+| Lint | `npm run lint` | Errors remain in files not yet cleaned (mostly `TaskTable.tsx`) |
+
+Tests sit next to the code (`*.test.ts`). There are no route, proxy or end-to-end tests yet.
+
+---
+
+## 16. Source map: where to find things
+
+| I want to change... | Look in |
+| --- | --- |
+| How dates are calculated | `src/lib/scheduler/engine.ts`, `calendar.ts`, `statusReplan.ts` |
+| Capacity and utilization | `src/lib/scheduler/capacityBreakdown.ts`, `utilization.ts`, `src/lib/planner/sprintCapacity.ts` |
+| Shared sprint settings | `src/lib/scheduler/sharedSprintSettings.ts`, `src/lib/planner/sprintSettingsStore.ts`, `src/app/api/sprint-settings/` |
+| What gets saved and how | `src/lib/authz/squadStorage.ts`, `src/components/sync/PlannerServerSync.tsx`, `src/store/usePlannerStore.ts` |
+| Who can do what | `src/lib/access/control.ts`, `src/lib/access/server.ts`, `src/lib/planner/sprintLifecycleGuard.ts` |
+| Sign-in and sessions | `src/auth.ts`, `src/proxy.ts`, `src/lib/authz/` |
+| Push / Pull | `src/lib/integrations/jira/pushSubtasks.ts`, `pullFromJira.ts`, `src/components/sync/` |
+| Delivery report | `src/lib/integrations/jira/deliveryReport*.ts`, `src/components/delivery/` |
+| People, homes, borrowing | `src/lib/planner/personRoster.ts`, `setPersonHomeSquad.ts`, `src/lib/access/createAccessPerson.ts` |
+| Start New Sprint, carry-over | `src/store/usePlannerStore.ts` (`startNewSprint`), `src/lib/planner/` |
+| Request validation | `src/lib/validation/apiBodies.ts` |
+| Errors | `src/lib/http/` |
+
+---
+
+## 17. Improvement plan
+
+Priorities: **Critical** (security, data integrity, things that break), **High** (real bugs, performance, architecture), **Medium** (maintainability), **Low** (cleanup).
+Status: ✅ done · 🔜 next · ⏳ later. Nothing below changes behaviour without approval.
+
+### Already done (Dec 2026)
+
+- ✅ Sessions locked to the squad chosen at sign-in; unused routes, components and the identity service removed.
+- ✅ Dead code removed; sprint history kept forever; Jira URL restricted to `*.atlassian.net`.
+- ✅ Server-side sprint guard; safe error messages (`PublicError`); request size limits; JQL escaping.
+- ✅ Shared sprint settings (super admin) with apply now / from next sprint.
+- ✅ New Sprint resets everyone to full capacity; capacity capped at the sprint's real total.
+- ✅ Local development and Preview on a separate staging database.
+
+### Security
+
+| ID | Priority | Issue | Fix |
+| --- | --- | --- | --- |
+| S-1 | **Critical** | Turning off access, changing a role, or deleting a person does not sign them out (`user-management` PATCH, `user-management/person` POST/DELETE) | Bump `SessionVersion` on every access change |
+| S-2 | **High** | The last super admin can be disabled or deleted, leaving no admin | Server check on all those paths |
+| S-3 | **High** | The rate limiter is in memory, so each Vercel instance has its own count | Shared store (e.g. Upstash / Vercel KV) |
+| S-4 | **High** | `GET /api/user-management` and `GET /api/people` write to the database, and any role can trigger it | Move the writes to explicit admin actions |
+| S-5 | Medium | CSP allows `unsafe-inline`/`unsafe-eval` and any `https:` host | Nonce-based CSP; limit `connect-src` |
+| S-6 | Medium | Session check fails open when the database is down | Fail closed |
+| S-7 | Medium | Jira tokens stay stored until sign-out | Expiry and cleanup job |
+| S-8 | Medium | One secret both signs sessions and encrypts Jira tokens | Set `JIRA_TOKEN_ENCRYPTION_KEY`; plan key rotation |
+| S-9 | Medium | `next-auth` is a beta; `exceljs` pulls deprecated packages | `npm audit`, Dependabot, track the stable release |
+| S-10 | Low | No Origin check on unsafe API methods (CSRF depth) | Origin/Host check in `proxy.ts` |
+| S-11 | Low | Validation errors return Zod details | Field list only, no schema dump |
+| S-12 | Low | Delivery Excel export body not validated; filename from input | Zod schema; sanitise the filename |
+| S-13 | Low | Push uses the first configured Jira site, not the squad's | Pass the squad to the credentials lookup |
+| S-14 | Low | Logs include emails and raw error messages | Redaction rules in the logger |
+
+### Data integrity
+
+| ID | Priority | Issue | Fix |
+| --- | --- | --- | --- |
+| D-1 | **Critical** | Deleting a squad hard-deletes its sprint history, tasks and people (cascade) | Soft delete squads (`deletedAt`), "Deleted squads" view |
+| D-2 | **Critical** | Releasing a person's membership deletes their vacations (cascade) | Soft delete people everywhere, "Deleted people" view |
+| D-3 | **High** | Every board save unlinks the Jira assignee map (`JiraAssigneeMap.resourceId` set to null) | Relink after save, or stop delete-and-recreate (P-1) |
+| D-4 | **High** | Server-side people changes don't bump the board version, so a stale tab can overwrite them | Bump the version on those writes |
+| D-5 | **High** | Start New Sprint archives first and saves later; a failed save leaves a stray archive, and a retry duplicates it | One server action in one transaction |
+| D-6 | Medium | First save of a new squad has nothing to lock (race) | Create the `SprintConfig` row up front |
+| D-7 | Medium | Board order depends on `createdAt`, which is the same for every row in a save | Explicit `position` column |
+| D-8 | Medium | Two admins saving Access at once: last write wins | Version check on the registry |
+| D-9 | Medium | Several multi-step writes are outside a transaction (`personRoster`, `createAccessPerson`, `grantReviewerAccess`, ...) | Wrap in transactions |
+| D-10 | Low | Some ids have no foreign key (`DashboardTaskOrder.taskId`, ...) | Add FKs after cleaning orphans |
+
+### Performance
+
+| ID | Priority | Issue | Fix | Expected gain |
+| --- | --- | --- | --- | --- |
+| P-1 | **High** | Every autosave deletes and recreates the whole board (~20 queries) | Save only changed rows | Much faster saves, fewer conflicts |
+| P-2 | **High** | Missing indexes: `JiraAccount.accountId`, `JiraAssigneeMap.jiraAccountId`, `TaskAssignee.resourceId`, `JiraAssigneeMap.resourceId` | Add indexes | No table scans on save and person lookups |
+| P-3 | **High** | PM refresh re-calls Jira for all stories on any link change, then patches tasks one by one | Debounce; one batched patch | Fewer Jira calls and re-renders |
+| P-4 | Medium | Read-only polling sends the full board every 30 s, even in a hidden tab | ETag / 304; pause when hidden | Less traffic |
+| P-5 | Medium | N+1 queries: `updateMany` per user in the save, upsert per squad in the registry, one Jira call per issue when moving to a sprint | Batch | Fewer round trips |
+| P-6 | Medium | `TaskTable.tsx` is 6,000 lines; no code splitting | Split; `next/dynamic` for dialogs and Delivery | Smaller first load |
+| P-7 | Medium | localStorage write of the whole board on every change | Throttle; drop the schedule snapshot from storage | Smoother typing |
+| P-8 | Low | Redundant indexes (`Task.squadId`, `TaskTag.taskId`, ...) | Drop | Cheaper writes |
+
+### Endpoints and errors
+
+| ID | Priority | Issue | Fix |
+| --- | --- | --- | --- |
+| E-1 | **High** | Some routes throw without try/catch and return a non-JSON 500 (squads, app-config, history, Jira config/status, parts of push, discover-em, pre-sign-in, user-management) | One `withRoute()` wrapper: auth, body parse, Zod, `PublicError` mapping, logging |
+| E-2 | **High** | One route returns raw internal error text (`pullContext.ts`) | Use `publicErrorResponse` |
+| E-3 | Medium | Five different error builders; the same errors map to 500 in some routes and 503 in others; 401 vs 403 mixed; bad JSON sometimes becomes a 400 validation message or 500 | One error map: `{ error: { code, message, details? } }` with fixed codes (`UNAUTHENTICATED`, `FORBIDDEN`, `VALIDATION`, `NOT_FOUND`, `CONFLICT`, `STALE_WRITE`, `PAYLOAD_TOO_LARGE`, `RATE_LIMITED`, `UPSTREAM_JIRA`, `INTERNAL`) |
+| E-4 | Medium | Several catches swallow errors silently (`squadPmNames`, `provisionSquadJira`, `appConfig`, ...) | Log, or return a typed result |
+| E-5 | Medium | Inconsistent paths: verbs in URLs (`/add`, `/clear`, `/refresh`, `/pull`, `/push`), ids sometimes in the query, two resources under `/api/people`, squad delete under `user-management`, POSTs that only read | New layout below, with the old paths kept as aliases during the move |
+| E-6 | Low | The same squad-id reader exists 4 times; the super-admin check is written inline in about 8 places | One helper each |
+
+Proposed endpoint layout (E-5):
+
+```text
+/api/auth/...                                 unchanged
+/api/squads                 GET, POST         list, create
+/api/squads/{id}            PATCH, DELETE     update, soft delete
+/api/squads/{id}/board      GET, PUT          planner state
+/api/squads/{id}/history    GET, POST         archives
+/api/squads/{id}/history/{archiveId}  GET, POST(restore)
+/api/squads/{id}/people     GET               roster
+/api/squads/{id}/borrows    GET, POST
+/api/people/{id}/vacations  GET, POST, PATCH, DELETE
+/api/access                 GET, PUT          access registry
+/api/access/people/{id}     PUT, DELETE
+/api/settings/app           GET, PUT
+/api/settings/sprint        GET, PUT
+/api/tracker/...            Jira routes behind one interface (A-1)
+```
+
+### Architecture and code quality
+
+| ID | Priority | Issue | Fix |
+| --- | --- | --- | --- |
+| A-1 | Medium | Jira is not swappable (see section 14) | 1) neutral person id; 2) sign-in not tied to Jira; 3) a `Tracker` interface with Jira as the first implementation; 4) neutral `external*` columns; 5) neutral UI wording |
+| A-2 | Medium | Hard-coded company values: default squad id, the two mobile app names, Friday/Saturday weekend, 16:00 cutoff, statuses | Settings edited by the super admin; squads as data, ids from the squad name |
+| A-3 | Medium | Seven places create users, homes or Jira accounts; four `jiraFetch` copies | One person service, one Jira client |
+| A-4 | Medium | Big files: `TaskTable.tsx` (6,000 lines), `deliveryReport.ts` (2,000), `usePlannerStore.ts` (1,500), `bulkTaskPaste.ts` (1,400), `squadStorage.ts` (1,000) | Split by feature |
+| A-5 | Medium | `DEV_HOURS_PER_DAY = 6` is fixed and doesn't follow the shared hours per day | Make it a shared setting |
+| A-6 | Low | Code comments: add a short doc comment to every exported function and a header to every file that lacks one | During each batch |
+| A-7 | Low | ESLint errors in untouched files | Fix during splits |
+
+### Docs and tests
+
+| ID | Priority | Issue | Fix |
+| --- | --- | --- | --- |
+| T-1 | High | No tests for routes, `proxy.ts`, `auth.ts` or board storage | Add route tests with a mocked Prisma |
+| T-2 | Medium | Tests use the company email domain and real squad names | Neutral sample data |
+| T-3 | Medium | In-app Help (`HelpDocs.tsx`) still mentions worklogs, the 6-sprint history limit, old tab names | Rewrite to match this README |
+| T-4 | Low | 29 migrations | Squash into one baseline (needs a careful, separate plan) |
+| T-5 | Low | ✅ Old `docs/chatgpt-handoff-prompt.md` deleted | Done |
+
+### Suggested order
+
+1. **Batch 1 (Critical):** S-1, S-2, D-1, D-2, E-2
+2. **Batch 2 (High, safe):** P-2, E-1 + E-3 (wrapper and error map), S-4, D-3, D-5
+3. **Batch 3 (High):** S-3, P-1, P-3, D-4, T-1
+4. **Batch 4 (Medium):** A-2 settings, E-5 endpoint layout, P-4 to P-7, S-5 to S-9, A-3
+5. **Batch 5:** A-1 tracker interface, A-4 splits, docs and comments, Low items
+
+Each batch: explain → change → tests, typecheck, build → staging → merge to `master`.
