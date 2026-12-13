@@ -130,7 +130,8 @@ describe("writeSquadPlannerState", () => {
       orderRewrites: 0,
     });
     // Links are refreshed by name in three set-based statements.
-    expect(tx.$executeRaw).toHaveBeenCalledTimes(3);
+    // The per-squad save lock, then the three relinks by name.
+    expect(tx.$executeRaw).toHaveBeenCalledTimes(4);
   });
 
   it("updates only the task whose fields changed, without touching its child rows", async () => {

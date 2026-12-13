@@ -676,7 +676,7 @@ Status: ✅ done · 🔜 next · ⏳ later. Nothing below changes behaviour with
 | D-3 | **High** | ✅ The board save relinks the Jira assignee map and Access users in one statement each (this also removed a per-person query loop) | Done |
 | D-4 | **High** | ✅ Server-side people changes (borrow, add person, home moves, Jira renames) now bump the board version, so a stale tab gets 409 instead of overwriting them. The tab that made the change keeps working without a false conflict | `src/lib/planner/boardVersion.ts` |
 | D-5 | **High** | ✅ (part 1) Archiving the same board twice (a retried Start New Sprint, or a second Restore) returns the existing archive instead of a duplicate. Part 2, moving Start New Sprint to one server transaction, needs the schedule engine on the server and stays open | `src/lib/history/sameSnapshot.ts` |
-| D-6 | Medium | First save of a new squad has nothing to lock (race) | Create the `SprintConfig` row up front |
+| D-6 | Medium | ✅ Board saves take a per-squad lock first (`pg_advisory_xact_lock`), so two first saves of a new squad no longer race: the second waits and gets 409 | `writeSquadPlannerState` |
 | D-7 | Medium | ✅ Tasks and people keep their board order through an explicit `position` column | Migration `20261213210000_board_positions` |
 | D-8 | Medium | Two admins saving Access at once: last write wins | Version check on the registry |
 | D-9 | Medium | Several multi-step writes are outside a transaction (`personRoster`, `createAccessPerson`, `grantReviewerAccess`, ...) | Wrap in transactions |
@@ -689,11 +689,11 @@ Status: ✅ done · 🔜 next · ⏳ later. Nothing below changes behaviour with
 | P-1 | **High** | ✅ The board save writes only rows that changed (no change = no row writes); large changes (over 25 rows) are rewritten in bulk. Removing `pgbouncer=true` from the pooled URL also made inserts about 17x faster | `src/lib/authz/boardRows.ts`, `src/lib/db/pooledDatabaseUrl.ts` | Much faster saves, fewer conflicts |
 | P-2 | **High** | ✅ Added indexes: `JiraAccount.accountId`, `JiraAssigneeMap.jiraAccountId`, `TaskAssignee.resourceId`, `JiraAssigneeMap.resourceId` | Migration `20261213200000_add_lookup_indexes` | No table scans on save and person lookups |
 | P-3 | **High** | ✅ PM flags refresh 800 ms after link edits settle, ask Jira only about new links, and apply in one store update | `TaskTable.tsx` | Fewer Jira calls and re-renders |
-| P-4 | Medium | Read-only polling sends the full board every 30 s, even in a hidden tab | ETag / 304; pause when hidden | Less traffic |
+| P-4 | Medium | ✅ Read-only polling sends the board version (`If-None-Match`); an unchanged board answers 304 without reading the board. Hidden tabs do not poll and refresh when shown; a full reload still happens every 5 minutes | `PlannerServerSync.tsx`, `GET /api/planner-state` | Less traffic |
 | P-5 | Medium | (part 1 ✅) The per-user `updateMany` loop in the save is now one statement. Still open: upsert per squad in the registry, one Jira call per issue when moving to a sprint | Batch | Fewer round trips |
 | P-6 | Medium | `TaskTable.tsx` is 6,000 lines; no code splitting | Split; `next/dynamic` for dialogs and Delivery | Smaller first load |
 | P-7 | Medium | localStorage write of the whole board on every change | Throttle; drop the schedule snapshot from storage | Smoother typing |
-| P-8 | Low | Redundant indexes (`Task.squadId`, `TaskTag.taskId`, ...) | Drop | Cheaper writes |
+| P-8 | Low | ✅ Dropped five indexes that were prefixes of a unique index (`Task.squadId`, `TaskTag.taskId`, `TaskAssignee(taskId, role)`, `SquadHoliday.squadId`, `TaskEstimatedBaseline.squadId`) | Migration `20261213230000_drop_redundant_indexes` | Cheaper writes |
 
 ### Endpoints and errors
 

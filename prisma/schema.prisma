@@ -218,7 +218,6 @@ model SquadHoliday {
   createdAt DateTime @default(now())
 
   @@unique([squadId, date])
-  @@index([squadId])
 }
 
 model PlannerMeta {
@@ -249,7 +248,6 @@ model TaskEstimatedBaseline {
   updatedAt   DateTime    @updatedAt
 
   @@unique([squadId, taskId])
-  @@index([squadId])
 }
 
 model TaskNeedRemark {
@@ -333,7 +331,6 @@ model Task {
   jiraLink  TaskJiraLink?
 
   @@unique([squadId, id])
-  @@index([squadId])
   @@index([squadId, status])
   @@index([squadId, poPriority])
   @@index([squadId, releaseGroup])
@@ -381,7 +378,6 @@ model TaskAssignee {
   createdAt    DateTime     @default(now())
 
   @@unique([taskId, role, resourceName])
-  @@index([taskId, role])
   /// ON DELETE SET NULL from Resource scans this column on every board save.
   @@index([resourceId])
 }
@@ -394,7 +390,6 @@ model TaskTag {
   createdAt DateTime @default(now())
 
   @@unique([taskId, tag])
-  @@index([taskId])
 }
 
 model TaskJiraLink {

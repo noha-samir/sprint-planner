@@ -398,6 +398,9 @@ export async function writeSquadPlannerState(
 
   await prisma.$transaction(
     async (tx) => {
+    // Serialize saves per squad even before the squad has a SprintConfig row (first save of a new
+    // squad): the second save waits here, then sees the first one's version and gets 409.
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`planner-save:${safe}`}))`;
     // Lock sprint config row (or determine empty board) before overwrite.
     const locked = await tx.$queryRaw<Array<{ updatedAt: Date }>>`
       SELECT "updatedAt" FROM "SprintConfig" WHERE "squadId" = ${safe} FOR UPDATE
@@ -811,3 +814,20 @@ export async function writeSquadPlannerState(
 
   return { updatedAt: writtenUpdatedAt, keptResources };
 }
+
+/**
+ * The board version without reading the board: the later of SprintConfig and PlannerMeta `updatedAt`
+ * (the same value `readSquadPlannerState` returns as `updatedAt`). Used for cheap 304 answers.
+ * @param squadId - Squad id.
+ * @returns ISO time, or null when the squad has no board yet.
+ */
+export const readSquadBoardVersion = async (squadId: string): Promise<string | null> => {
+  const safe = sanitizeSquadKey(squadId);
+  if (!safe) return null;
+  const [config, meta] = await Promise.all([
+    prisma.sprintConfig.findUnique({ where: { squadId: safe }, select: { updatedAt: true } }),
+    prisma.plannerMeta.findUnique({ where: { squadId: safe }, select: { updatedAt: true } }),
+  ]);
+  const times = [config?.updatedAt, meta?.updatedAt].filter(Boolean) as Date[];
+  return times.length > 0 ? new Date(Math.max(...times.map((d) => d.getTime()))).toISOString() : null;
+};

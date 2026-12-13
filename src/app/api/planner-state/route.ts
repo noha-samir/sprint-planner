@@ -11,6 +11,7 @@ import {
   resolveRequestedSquadId,
 } from "@/lib/access/server";
 import {
+  readSquadBoardVersion,
   readSquadPlannerState,
   StalePlannerWriteError,
   writeSquadPlannerState,
@@ -40,8 +41,17 @@ async function handleGET(request: Request) {
     if (!requestedSquadId || !canReadFromSession(access, requestedSquadId)) {
       return forbidden();
     }
+    // Cheap poll: answer 304 when the client already has this board version.
+    const etagFor = (version: string | null) => `W/"${requestedSquadId}:${version ?? "empty"}"`;
+    const ifNoneMatch = request.headers.get("if-none-match");
+    if (ifNoneMatch) {
+      const version = await readSquadBoardVersion(requestedSquadId);
+      if (ifNoneMatch === etagFor(version)) {
+        return new NextResponse(null, { status: 304, headers: { ETag: etagFor(version), "Cache-Control": "no-store" } });
+      }
+    }
     const data = await readSquadPlannerState(requestedSquadId);
-    return NextResponse.json(data);
+    return NextResponse.json(data, { headers: { ETag: etagFor(typeof data.updatedAt === "string" ? data.updatedAt : null), "Cache-Control": "no-store" } });
   } catch (error) {
     logger.error("planner_state_get_failed", {
       reason: error instanceof Error ? error.message : "unknown",

@@ -10,6 +10,11 @@ import { useJiraSyncStore } from "@/store/useJiraSyncStore";
 import { usePlannerSaveStore } from "@/store/usePlannerSaveStore";
 import { usePlannerStore } from "@/store/usePlannerStore";
 
+/** How often read-only tabs check the server board. */
+const READ_ONLY_POLL_MS = 30_000;
+/** Read-only tabs take the full board at least this often, even when the version looks unchanged. */
+const FULL_REFRESH_MS = 5 * 60_000;
+
 const taskIds = (tasks: unknown): Set<string> => {
   if (!Array.isArray(tasks)) return new Set();
   const ids = new Set<string>();
@@ -293,14 +298,23 @@ export function PlannerServerSync() {
     if (canWrite) return;
     if (status !== "authenticated") return;
     const controller = new AbortController();
+    // Last board version received; sent back so an unchanged board costs a 304 instead of the full board.
+    let etag: string | null = null;
+    let lastFullAt = 0;
     const tick = async () => {
+      // Hidden tabs do not poll; they refresh as soon as they are shown again.
+      if (document.visibilityState === "hidden") return;
       try {
+        // Safety net: take the full board at least every few minutes even if the version looks unchanged.
+        const conditional = etag && Date.now() - lastFullAt < FULL_REFRESH_MS;
         const response = await fetch("/api/planner-state", {
           cache: "no-store",
-          headers: squadHeaders,
+          headers: conditional ? { ...squadHeaders, "If-None-Match": etag! } : squadHeaders,
           signal: controller.signal,
         });
-        if (!response.ok || controller.signal.aborted) return;
+        if (response.status === 304 || !response.ok || controller.signal.aborted) return;
+        etag = response.headers.get("ETag");
+        lastFullAt = Date.now();
         const data = await response.json();
         if (controller.signal.aborted) return;
         if (data.config == null && Array.isArray(data.tasks) && Array.isArray(data.resources)) {
@@ -316,11 +330,16 @@ export function PlannerServerSync() {
         /* ignore */
       }
     };
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void tick();
+    };
     void tick();
-    const id = setInterval(tick, 30_000);
+    const id = setInterval(tick, READ_ONLY_POLL_MS);
+    document.addEventListener("visibilitychange", onVisible);
     return () => {
       controller.abort();
       clearInterval(id);
+      document.removeEventListener("visibilitychange", onVisible);
     };
   }, [canWrite, status, activeSquadId, squadHeaders]);
 
