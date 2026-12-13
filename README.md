@@ -732,7 +732,7 @@ Proposed endpoint layout (E-5):
 | --- | --- | --- | --- |
 | A-1 | Medium | Jira is not swappable (see section 14) | 1) neutral person id; 2) sign-in not tied to Jira; 3) a `Tracker` interface with Jira as the first implementation; 4) neutral `external*` columns; 5) neutral UI wording |
 | A-2 | Medium | (part 1 ✅) No squad id is built into the code: the default comes from `DEFAULT_SQUAD_ID` or the first visible squad, and an empty squad id falls back to the caller's own squad instead of a fixed one. Still open (needs an owner decision on the design): the two mobile app names (stored on tasks and used in Jira sub-task titles), Friday/Saturday weekend, 16:00 cutoff, statuses, squad ids from names | Settings edited by the super admin |
-| A-3 | Medium | Seven places create users, homes or Jira accounts; four `jiraFetch` copies | One person service, one Jira client |
+| A-3 | Medium | (Jira client ✅) Every Jira request, sign-in included, goes through `jiraFetch` / `jiraAgileFetch` in `client.ts` (one auth header, retry on 429/502/503). Still open: seven places create users, homes or Jira accounts | One person service |
 | A-4 | Medium | Big files: `TaskTable.tsx` (6,000 lines), `deliveryReport.ts` (2,000), `usePlannerStore.ts` (1,500), `bulkTaskPaste.ts` (1,400), `squadStorage.ts` (1,000) | Split by feature |
 | A-5 | Medium | ✅ Development hours per day are a shared setting (`SprintSettings.devHoursPerDay`, default 6, Squad → Sprint). Preparation hours are the rest of the day, so the split always adds up to the hours per day | Done |
 | A-6 | Low | Code comments: add a short doc comment to every exported function and a header to every file that lacks one | During each batch |

@@ -1,7 +1,6 @@
 import type { JiraApiCredentials } from "./credentials";
-import { JiraApiError } from "./client";
+import { JiraApiError, jiraFetch } from "./client";
 import { publicJiraErrorMessage } from "./jiraErrors";
-import { buildJiraBasicAuthHeader, jiraRestApiBase } from "./credentials";
 import { quoteJql, searchJqlIssues, type SearchJqlIssue } from "./jiraSearch";
 import type { JiraSubtaskRole, TaskJiraMeta } from "./types";
 import { effectiveIosHours } from "@/lib/scheduler/mobilePlatform";
@@ -30,22 +29,6 @@ export interface JiraSubtaskRef {
 const SEARCH_PAGE_SIZE = 100;
 const KEY_LOOKUP_CHUNK = 40;
 
-const jiraFetch = async (
-  credentials: JiraApiCredentials,
-  path: string,
-  init?: RequestInit,
-): Promise<Response> =>
-  fetch(`${jiraRestApiBase(credentials.siteUrl)}${path}`, {
-    method: init?.method ?? "GET",
-    headers: {
-      Authorization: buildJiraBasicAuthHeader(credentials),
-      Accept: "application/json",
-      ...(init?.body ? { "Content-Type": "application/json" } : {}),
-      ...(init?.headers ?? {}),
-    },
-    body: init?.body,
-    cache: "no-store",
-  });
 
 const refsFromSearchIssues = (issues: SearchJqlIssue[]): JiraSubtaskRef[] => {
   const refs: JiraSubtaskRef[] = [];

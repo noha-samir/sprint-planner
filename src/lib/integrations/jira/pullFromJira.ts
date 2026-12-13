@@ -10,7 +10,8 @@ import {
 } from "./client";
 import { publicJiraErrorMessage } from "./jiraErrors";
 import { requireJiraApiCredentials } from "@/lib/authz/sessionJiraCredentials";
-import { buildJiraBasicAuthHeader, jiraRestApiBase, type JiraApiCredentials } from "./credentials";
+import type { JiraApiCredentials } from "./credentials";
+import { jiraFetch } from "./client";
 import { listParentSubtasks, matchAllRoleSubtasksFromSummaries } from "./discoverSubtasks";
 import { resolveParentStatusFromChildren } from "./parentStatusFromChildren";
 import { readJiraIssueSprint } from "./jiraSprintRemote";
@@ -59,14 +60,6 @@ type JiraIssueFields = {
   [customField: string]: unknown;
 };
 
-const jiraFetch = async (credentials: JiraApiCredentials, path: string): Promise<Response> =>
-  fetch(`${jiraRestApiBase(credentials.siteUrl)}${path}`, {
-    headers: {
-      Authorization: buildJiraBasicAuthHeader(credentials),
-      Accept: "application/json",
-    },
-    cache: "no-store",
-  });
 
 const reverseAssigneeMap = (assigneeMap: Record<string, string>): Map<string, string> => {
   const reversed = new Map<string, string>();

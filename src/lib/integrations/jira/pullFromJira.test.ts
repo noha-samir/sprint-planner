@@ -19,7 +19,9 @@ vi.mock("@/lib/authz/sessionJiraCredentials", () => ({
   }),
 }));
 
-vi.mock("./client", () => ({
+vi.mock("./client", async (importOriginal) => ({
+  // The real fetch helper, so the stubbed global fetch below still answers.
+  jiraFetch: (await importOriginal<typeof import("./client")>()).jiraFetch,
   JiraApiError: class JiraApiError extends Error {
     status: number;
     constructor(message: string, status: number) {

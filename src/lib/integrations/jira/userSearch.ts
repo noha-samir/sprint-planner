@@ -1,8 +1,7 @@
 import { logHandledError } from "@/lib/logging/logger";
 import type { JiraApiCredentials } from "./credentials";
-import { JiraApiError } from "./client";
+import { JiraApiError, jiraFetch } from "./client";
 import { publicJiraErrorMessage } from "./jiraErrors";
-import { buildJiraBasicAuthHeader, jiraRestApiBase } from "./credentials";
 
 export interface JiraUserRef {
   accountId: string;
@@ -20,16 +19,7 @@ export const fetchJiraUserByAccountId = async (
   const id = accountId.trim();
   if (!id) return null;
 
-  const response = await fetch(
-    `${jiraRestApiBase(credentials.siteUrl)}/user?accountId=${encodeURIComponent(id)}`,
-    {
-      headers: {
-        Authorization: buildJiraBasicAuthHeader(credentials),
-        Accept: "application/json",
-      },
-      cache: "no-store",
-    },
-  );
+  const response = await jiraFetch(credentials, `/user?accountId=${encodeURIComponent(id)}`);
 
   if (!response.ok) {
     await response.text().catch(() => "");
@@ -62,16 +52,7 @@ const fetchJiraAccountEmail = async (
   accountId: string,
 ): Promise<string | null> => {
   try {
-    const response = await fetch(
-      `${jiraRestApiBase(credentials.siteUrl)}/user/email?accountId=${encodeURIComponent(accountId)}`,
-      {
-        headers: {
-          Authorization: buildJiraBasicAuthHeader(credentials),
-          Accept: "application/json",
-        },
-        cache: "no-store",
-      },
-    );
+    const response = await jiraFetch(credentials, `/user/email?accountId=${encodeURIComponent(accountId)}`);
     if (!response.ok) return null;
     const body = (await response.json()) as { email?: string };
     return body.email?.trim().toLowerCase() || null;
@@ -93,15 +74,9 @@ export const searchJiraUsers = async (
     return [];
   }
 
-  const response = await fetch(
-    `${jiraRestApiBase(credentials.siteUrl)}/user/search?query=${encodeURIComponent(trimmed)}&maxResults=50`,
-    {
-      headers: {
-        Authorization: buildJiraBasicAuthHeader(credentials),
-        Accept: "application/json",
-      },
-      cache: "no-store",
-    },
+  const response = await jiraFetch(
+    credentials,
+    `/user/search?query=${encodeURIComponent(trimmed)}&maxResults=50`,
   );
 
   if (!response.ok) {

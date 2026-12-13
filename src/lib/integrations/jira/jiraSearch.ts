@@ -1,5 +1,5 @@
 import type { JiraApiCredentials } from "./credentials";
-import { buildJiraBasicAuthHeader, jiraRestApiBase } from "./credentials";
+import { jiraFetch } from "./client";
 
 export type SearchJqlIssue = {
   key?: string;
@@ -24,22 +24,6 @@ import { quoteJql } from "./jql";
 
 export { quoteJql };
 
-const jiraFetch = async (
-  credentials: JiraApiCredentials,
-  path: string,
-  init?: RequestInit,
-): Promise<Response> =>
-  fetch(`${jiraRestApiBase(credentials.siteUrl)}${path}`, {
-    method: init?.method ?? "GET",
-    headers: {
-      Authorization: buildJiraBasicAuthHeader(credentials),
-      Accept: "application/json",
-      ...(init?.body ? { "Content-Type": "application/json" } : {}),
-      ...(init?.headers ?? {}),
-    },
-    body: init?.body,
-    cache: "no-store",
-  });
 
 /**
  * Paginated POST /search/jql. Returns null when the first page fails.

@@ -1,8 +1,5 @@
-import {
-  buildJiraBasicAuthHeader,
-  jiraRestApiBase,
-  normalizeJiraSiteUrl,
-} from "@/lib/integrations/jira/credentials";
+import { normalizeJiraSiteUrl } from "@/lib/integrations/jira/credentials";
+import { jiraFetch } from "@/lib/integrations/jira/client";
 import { resolveJiraSiteUrl } from "@/lib/integrations/jira/configStore";
 
 export type JiraMyselfProfile = {
@@ -26,14 +23,7 @@ export const verifyJiraEmailAndApiKey = async (
     return null;
   }
 
-  const response = await fetch(`${jiraRestApiBase(siteUrl)}/myself`, {
-    method: "GET",
-    headers: {
-      Authorization: buildJiraBasicAuthHeader({ siteUrl, email: normalizedEmail, apiToken: token }),
-      Accept: "application/json",
-    },
-    cache: "no-store",
-  });
+  const response = await jiraFetch({ siteUrl, email: normalizedEmail, apiToken: token }, "/myself");
   if (!response.ok) {
     return null;
   }
