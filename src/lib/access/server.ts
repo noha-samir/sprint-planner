@@ -29,7 +29,7 @@ export const getSquadIdFromRequest = (request: Request): string | null =>
  * @param access - Session access (or anything with role and globalAdmin).
  */
 export const isSuperAdminAccess = (access: { role: string; globalAdmin?: boolean } | null | undefined): boolean =>
-  Boolean(access && (isSuperAdminAccess(access)));
+  Boolean(access && (access.globalAdmin || access.role === "super_admin"));
 
 /** Standard 403 response for a signed-in caller who may not do this. */
 export const forbidden = () => apiError(403, "Forbidden");
