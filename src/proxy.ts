@@ -1,14 +1,14 @@
 import { auth } from "@/auth";
-import { clientIpFromRequest, consumeRateLimit } from "@/lib/security/rateLimit";
+import { clientIpFromRequest, consumeSharedRateLimit } from "@/lib/security/rateLimit";
 import { safeCallbackUrl } from "@/lib/ui/safeCallbackUrl";
 
-export default auth((req) => {
+export default auth(async (req) => {
   const path = req.nextUrl.pathname;
 
   if (path.startsWith("/api/auth")) {
     if (req.method === "POST") {
       const ip = clientIpFromRequest(req);
-      const limited = consumeRateLimit(`auth-post:${ip}`, 30, 60_000);
+      const limited = await consumeSharedRateLimit(`auth-post:${ip}`, 30, 60_000);
       if (!limited.ok) {
         return Response.json(
           { error: "Too many authentication attempts. Try again later.", code: "RATE_LIMITED" },

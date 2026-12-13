@@ -14,6 +14,7 @@ import {
 } from "@/lib/planner/noHomeBorrow";
 import { PersonMembershipError } from "@/lib/planner/personRoster";
 import { withRoute } from "@/lib/http/apiError";
+import { trackBoardVersions } from "@/lib/planner/boardVersion";
 
 const borrowSchema = z.object({
   accountId: z.string().trim().min(1).max(128),
@@ -138,17 +139,18 @@ async function handlePOST(request: Request) {
       return NextResponse.json({ error: "That person was removed from Access." }, { status: 400 });
     }
     const title = personTitleOrNull(accessUser?.title) ?? "Backend";
-    const result = await createMappedResource(squadId, {
+    const { result, boardVersions } = await trackBoardVersions(() => createMappedResource(squadId, {
       type: resourceTypeFromPersonTitle(title) === "OtherSquad" ? "OtherSquad" : resourceTypeFromPersonTitle(title),
       accountId: body.accountId,
       displayName: body.displayName.trim() || home.resourceName,
       capacityHours: 0,
       intent: "borrow",
       email: body.email ?? null,
-    });
+    }));
     return NextResponse.json({
       ...result,
       homeSquadName: borrowedHomeSquadLabel(home.squad?.name),
+      boardVersions,
     });
   } catch (error) {
     if (error instanceof ZodError) {

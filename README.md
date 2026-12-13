@@ -139,18 +139,19 @@ Prisma schema: [prisma/schema.prisma](prisma/schema.prisma). Migrations: [prisma
 | `TaskEstimatedBaseline` | `squadId + taskId` | Frozen "Estimated" release dates |
 | `TaskNeedRemark` | `squadId + taskId` | Stories flagged "Need remark" |
 | `DashboardTaskOrder` | `squadId + taskId` | Story order on the dashboard |
-| `Task` | `id` | A story: status, hours per discipline, remaining hours, priority, release group, Jira sprint info |
+| `Task` | `id` | A story: status, hours per discipline, remaining hours, priority, release group, Jira sprint info, board `position` |
 | `TaskAssignee` | `id` | Who works on a story, per role (FE, BE, Android, iOS, QC, PM) |
 | `TaskTag` | `id` | Tags on a story |
 | `TaskJiraLink` | `taskId` | The story's Jira issue key and last synced values |
 | `TaskJiraSubtask` | `id` | Jira sub-tasks created for the story (one per person and role) |
-| `Resource` | `id` | A person on a squad's board, with capacity hours |
+| `Resource` | `id` | A person on a squad's board, with capacity hours and board `position` |
 | `SquadJiraConfig` | `squadId` | A squad's Jira site, project and field ids |
 | `JiraAssigneeMap` | `id` | Board name → Jira account id |
 | `PersonHome` | `jiraAccountId` | A person's home squad |
 | `PersonBorrow` | `id` | A person borrowed by another squad |
 | `PersonVacation` | `id` | A person's vacation dates |
 | `SprintHistory` | `id` | Archived sprints (full JSON snapshot of tasks, people and settings). Never pruned |
+| `RateLimitBucket` | `key` | Shared sign-in rate-limit counters. `key` is a SHA-256 hash; expired rows are cleaned up automatically |
 
 ### Diagram
 
@@ -207,6 +208,7 @@ erDiagram
         string status
         float feHours
         float beHours
+        int position
     }
     Resource {
         string id PK
@@ -215,6 +217,7 @@ erDiagram
         string type
         float capacityHours
         string jiraAccountId
+        int position
     }
     TaskJiraLink {
         string taskId PK
@@ -562,7 +565,7 @@ How it works:
 | Errors | Safe messages only; internal errors logged on the server | `src/lib/http/` |
 | Headers | HSTS, X-Frame-Options DENY, nosniff, Referrer-Policy, Permissions-Policy, CSP, no `X-Powered-By` | `next.config.ts` |
 | Redirects | `callbackUrl` checked (no open redirect) | `src/lib/ui/safeCallbackUrl.ts` |
-| Rate limit | Sign-in endpoints | `src/proxy.ts`, `src/lib/security/rateLimit.ts` |
+| Rate limit | Sign-in endpoints, counted in Postgres and shared by every instance (hashed keys; per-instance fallback if the database is down) | `src/proxy.ts`, `src/lib/security/rateLimit.ts` |
 | XSS | No `dangerouslySetInnerHTML`, `eval` or `innerHTML` | |
 
 ### Not handled yet
@@ -647,7 +650,7 @@ Status: ✅ done · 🔜 next · ⏳ later. Nothing below changes behaviour with
 | --- | --- | --- | --- |
 | S-1 | **Critical** | ✅ Turning off access, changing a role or squad, or removing a person now signs them out | `SessionVersion` bump in `user-management` PATCH and `user-management/person` POST/DELETE |
 | S-2 | **High** | ✅ The last active super admin can no longer be disabled, demoted or removed | `assertActiveSuperAdminRemains` in `src/lib/access/registry.ts` |
-| S-3 | **High** | The rate limiter is in memory, so each Vercel instance has its own count | Shared store (e.g. Upstash / Vercel KV) |
+| S-3 | **High** | ✅ Sign-in rate limits are counted in Postgres, so every Vercel instance shares one count. Keys are stored hashed (no IPs or emails); if the database is down it falls back to the per-instance counter | `consumeSharedRateLimit` in `src/lib/security/rateLimit.ts`, table `RateLimitBucket` |
 | S-4 | **High** | ✅ `GET /api/user-management` and `GET /api/people` no longer write. The old one-time backfills had nothing left to do on staging or production and were removed; the Access save still creates missing profiles | Done |
 | S-5 | Medium | CSP allows `unsafe-inline`/`unsafe-eval` and any `https:` host | Nonce-based CSP; limit `connect-src` |
 | S-6 | Medium | Session check fails open when the database is down | Fail closed |
@@ -667,10 +670,10 @@ Status: ✅ done · 🔜 next · ⏳ later. Nothing below changes behaviour with
 | D-1 | **Critical** | ✅ Squads and people can no longer be permanently deleted. Squads are hidden (Hide / Restore) and people removed (Remove / Restore); history and stories are kept. A registry save soft-deletes people missing from it instead of erasing them | Permanent-delete routes, buttons and helpers removed |
 | D-2 | **Critical** | ✅ Removing a person from their home squad keeps them (with no home squad), so their vacations and borrows survive | `releaseMembership` in `src/lib/planner/personRoster.ts` |
 | D-3 | **High** | ✅ The board save relinks the Jira assignee map and Access users in one statement each (this also removed a per-person query loop) | Done |
-| D-4 | **High** | Server-side people changes don't bump the board version, so a stale tab can overwrite them | Bump the version on those writes |
+| D-4 | **High** | ✅ Server-side people changes (borrow, add person, home moves, Jira renames) now bump the board version, so a stale tab gets 409 instead of overwriting them. The tab that made the change keeps working without a false conflict | `src/lib/planner/boardVersion.ts` |
 | D-5 | **High** | ✅ (part 1) Archiving the same board twice (a retried Start New Sprint, or a second Restore) returns the existing archive instead of a duplicate. Part 2, moving Start New Sprint to one server transaction, needs the schedule engine on the server and stays open | `src/lib/history/sameSnapshot.ts` |
 | D-6 | Medium | First save of a new squad has nothing to lock (race) | Create the `SprintConfig` row up front |
-| D-7 | Medium | Board order depends on `createdAt`, which is the same for every row in a save | Explicit `position` column |
+| D-7 | Medium | ✅ Tasks and people keep their board order through an explicit `position` column | Migration `20261213210000_board_positions` |
 | D-8 | Medium | Two admins saving Access at once: last write wins | Version check on the registry |
 | D-9 | Medium | Several multi-step writes are outside a transaction (`personRoster`, `createAccessPerson`, `grantReviewerAccess`, ...) | Wrap in transactions |
 | D-10 | Low | Some ids have no foreign key (`DashboardTaskOrder.taskId`, ...) | Add FKs after cleaning orphans |
@@ -679,11 +682,11 @@ Status: ✅ done · 🔜 next · ⏳ later. Nothing below changes behaviour with
 
 | ID | Priority | Issue | Fix | Expected gain |
 | --- | --- | --- | --- | --- |
-| P-1 | **High** | Every autosave deletes and recreates the whole board (~20 queries) | Save only changed rows | Much faster saves, fewer conflicts |
+| P-1 | **High** | ✅ The board save writes only rows that changed (no change = no row writes); large changes (over 25 rows) are rewritten in bulk. Removing `pgbouncer=true` from the pooled URL also made inserts about 17x faster | `src/lib/authz/boardRows.ts`, `src/lib/db/pooledDatabaseUrl.ts` | Much faster saves, fewer conflicts |
 | P-2 | **High** | ✅ Added indexes: `JiraAccount.accountId`, `JiraAssigneeMap.jiraAccountId`, `TaskAssignee.resourceId`, `JiraAssigneeMap.resourceId` | Migration `20261213200000_add_lookup_indexes` | No table scans on save and person lookups |
-| P-3 | **High** | PM refresh re-calls Jira for all stories on any link change, then patches tasks one by one | Debounce; one batched patch | Fewer Jira calls and re-renders |
+| P-3 | **High** | ✅ PM flags refresh 800 ms after link edits settle, ask Jira only about new links, and apply in one store update | `TaskTable.tsx` | Fewer Jira calls and re-renders |
 | P-4 | Medium | Read-only polling sends the full board every 30 s, even in a hidden tab | ETag / 304; pause when hidden | Less traffic |
-| P-5 | Medium | N+1 queries: `updateMany` per user in the save, upsert per squad in the registry, one Jira call per issue when moving to a sprint | Batch | Fewer round trips |
+| P-5 | Medium | (part 1 ✅) The per-user `updateMany` loop in the save is now one statement. Still open: upsert per squad in the registry, one Jira call per issue when moving to a sprint | Batch | Fewer round trips |
 | P-6 | Medium | `TaskTable.tsx` is 6,000 lines; no code splitting | Split; `next/dynamic` for dialogs and Delivery | Smaller first load |
 | P-7 | Medium | localStorage write of the whole board on every change | Throttle; drop the schedule snapshot from storage | Smoother typing |
 | P-8 | Low | Redundant indexes (`Task.squadId`, `TaskTag.taskId`, ...) | Drop | Cheaper writes |
@@ -734,7 +737,7 @@ Proposed endpoint layout (E-5):
 
 | ID | Priority | Issue | Fix |
 | --- | --- | --- | --- |
-| T-1 | High | No tests for routes, `proxy.ts`, `auth.ts` or board storage | Add route tests with a mocked Prisma |
+| T-1 | High | ✅ (board storage) Tests for the row diff and the board save (`boardRows.test.ts`, `squadStorage.write.test.ts`). Route tests follow with the endpoint move (E-5) | Add route tests with a mocked Prisma |
 | T-2 | Medium | Tests use the company email domain and real squad names | Neutral sample data |
 | T-3 | Medium | In-app Help (`HelpDocs.tsx`) still mentions worklogs, the 6-sprint history limit, old tab names | Rewrite to match this README |
 | T-4 | Low | 29 migrations | Squash into one baseline (needs a careful, separate plan) |
@@ -744,7 +747,7 @@ Proposed endpoint layout (E-5):
 
 1. ✅ **Batch 1 (Critical):** S-1, S-2, D-1, D-2, E-2
 2. ✅ **Batch 2 (High, safe):** P-2, E-1 + E-3 (wrapper and error map), S-4, D-3, D-5 (part 1)
-3. **Batch 3 (High):** S-3, P-1, P-3, D-4, T-1
+3. ✅ **Batch 3 (High):** S-3, P-1, P-3, D-4, T-1 (board storage), D-7, P-5 (part 1)
 4. **Batch 4 (Medium):** A-2 settings, E-5 endpoint layout, P-4 to P-7, S-5 to S-9, A-3
 5. **Batch 5:** A-1 tracker interface, A-4 splits, docs and comments, Low items
 

@@ -402,6 +402,8 @@ const DETAILS_ESTIMATE_GRID_TEMPLATE = DETAILS_ESTIMATE_COLUMNS.map((column) => 
 const DETAILS_ESTIMATE_TOTAL_PERCENT = DETAILS_ESTIMATE_COLUMNS.reduce((sum, column) => sum + column.widthPercent, 0);
 const JIRA_RETRY_DELAY_MS = 1500;
 const COMMENTS_PREFETCH_DELAY_MS = 200;
+/** Wait after the last story-link change before asking Jira for PM flags. */
+const PM_REFRESH_DEBOUNCE_MS = 800;
 
 /**
  * Send a request and retry it once after a short delay on a network error or 5xx
@@ -761,11 +763,19 @@ export function TaskTable() {
     [tasks],
   );
 
+  // Jira keys whose PM flag was already refreshed for the open squad (all keys refresh once per squad open).
+  const pmRefreshedRef = useRef<{ squadId: string | null; keys: Set<string> }>({ squadId: null, keys: new Set() });
+
   useEffect(() => {
     if (!activeSquadId || !issueKeyFingerprint) return;
     let cancelled = false;
     const refreshPmFlags = async () => {
-      const issueKeys = issueKeyFingerprint.split(",").filter(Boolean);
+      if (pmRefreshedRef.current.squadId !== activeSquadId) {
+        pmRefreshedRef.current = { squadId: activeSquadId, keys: new Set() };
+      }
+      const refreshed = pmRefreshedRef.current.keys;
+      // Only ask Jira about links that are new since the last refresh.
+      const issueKeys = issueKeyFingerprint.split(",").filter((key) => key && !refreshed.has(key));
       if (issueKeys.length === 0) return;
       try {
         const response = await fetch("/api/squad-pms/refresh", {
@@ -779,22 +789,26 @@ export function TaskTable() {
         if (!response.ok || cancelled) return;
         const body = (await response.json()) as { flags?: Record<string, boolean> };
         const flags = body.flags ?? {};
-        const { tasks: latest, updateTask: patchTask } = usePlannerStore.getState();
+        for (const key of issueKeys) refreshed.add(key);
+        const { tasks: latest, applyTaskPatches } = usePlannerStore.getState();
+        const patches: Array<{ id: string; patch: { isPmStory: boolean } }> = [];
         for (const task of latest) {
           const key = parseJiraIssueKey(task.storyLink);
           if (!key || !Object.prototype.hasOwnProperty.call(flags, key)) continue;
           const next = Boolean(flags[key]);
-          if (Boolean(task.isPmStory) !== next) {
-            patchTask(task.id, { isPmStory: next });
-          }
+          if (Boolean(task.isPmStory) !== next) patches.push({ id: task.id, patch: { isPmStory: next } });
         }
+        // One store update (one re-render, one autosave) instead of one per task.
+        if (patches.length > 0) applyTaskPatches(patches);
       } catch {
         // Keep existing flags when Jira refresh is unavailable.
       }
     };
-    void refreshPmFlags();
+    // Wait until link edits settle so typing a link does not call Jira on every keystroke.
+    const timer = setTimeout(() => void refreshPmFlags(), PM_REFRESH_DEBOUNCE_MS);
     return () => {
       cancelled = true;
+      clearTimeout(timer);
     };
   }, [activeSquadId, issueKeyFingerprint]);
 

@@ -2,6 +2,7 @@ import { PublicError } from "@/lib/http/publicError";
 import { prisma } from "@/lib/db/prisma";
 import { sanitizeSquadKey } from "@/lib/authz/permissions";
 import { linkPersonKeys } from "@/lib/planner/personIdentity";
+import { bumpBoardVersion } from "@/lib/planner/boardVersion";
 import { squadSprintCapacityHours } from "@/lib/planner/sprintSettingsStore";
 import type { ResourceType } from "@/lib/scheduler/types";
 
@@ -334,6 +335,12 @@ export const setPersonHomeSquad = async (input: SetPersonHomeInput): Promise<Set
       where: { email },
       data: { squadId, noHome: false },
     });
+  }
+
+  // Resource rows changed outside a board save: stale tabs must reload instead of overwriting.
+  if (isMove && fromSquad) await bumpBoardVersion(fromSquad);
+  if (ensureResource || (existing && fromSquad === squadId && oldName !== resourceName)) {
+    await bumpBoardVersion(squadId);
   }
 
   return { homeSquadId: squadId, resource };

@@ -4,6 +4,8 @@ import { useEffect, useMemo, useState } from "react";
 import { PERSON_TITLES, titleHasNoHomeSquad, type PersonTitle } from "@/lib/access/personTitle";
 import { NO_HOME_BORROW_SOURCE } from "@/lib/planner/noHomeBorrow";
 import type { Resource } from "@/lib/scheduler/types";
+import type { BoardVersionChanges } from "@/lib/planner/boardVersionRule";
+import { usePlannerStore } from "@/store/usePlannerStore";
 
 type SquadChoice = { id: string; name: string };
 type BorrowCandidate = { accountId: string; displayName: string; email: string; title: PersonTitle | null };
@@ -123,12 +125,14 @@ export function BorrowPersonModal({ open, activeSquadId, onClose, onBorrowed }: 
       const body = (await response.json().catch(() => null)) as {
         resource?: Resource;
         homeSquadName?: string;
+        boardVersions?: BoardVersionChanges;
         error?: string;
       } | null;
       if (!response.ok || !body?.resource) {
         setError(body?.error ?? "Could not borrow this person.");
         return;
       }
+      usePlannerStore.getState().adoptBoardVersions(body.boardVersions);
       onBorrowed(body.resource, body.homeSquadName ?? homeSquadName);
       onClose();
     } finally {

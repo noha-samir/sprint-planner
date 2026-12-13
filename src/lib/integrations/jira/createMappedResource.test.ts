@@ -16,6 +16,8 @@ const recordMembershipOnAdd = vi.fn(
 );
 const syncPersonFromAccount = vi.fn();
 
+vi.mock("@/lib/planner/boardVersion", () => ({ bumpBoardVersion: vi.fn(async () => null) }));
+
 vi.mock("@/lib/db/prisma", () => ({
     prisma: {
       resource: {

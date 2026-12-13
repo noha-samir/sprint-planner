@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db/prisma";
+import { bumpBoardVersion } from "@/lib/planner/boardVersion";
 import { readSquadJiraConfig, writeSquadJiraConfig } from "./configStore";
 import type { SquadJiraConfig } from "./types";
 
@@ -32,8 +33,8 @@ export const applyResourceJiraIdentities = async (
   }
 
   // Plan renames outside the interactive transaction — Neon drops long-held txs.
-  await prisma.resource.updateMany({
-    where: { squadId: safe },
+  const clearedNicknames = await prisma.resource.updateMany({
+    where: { squadId: safe, nickname: { not: null } },
     data: { nickname: null },
   });
 
@@ -108,6 +109,8 @@ export const applyResourceJiraIdentities = async (
     );
   }
 
+  if (clearedNicknames.count > 0 || planned.length > 0) await bumpBoardVersion(safe);
+
   const current = await readSquadJiraConfig(safe);
   const roster = await prisma.resource.findMany({
     where: { squadId: safe },
@@ -150,10 +153,11 @@ export const applyResourceJiraIdentities = async (
 export const clearSquadResourceNicknames = async (squadId: string): Promise<void> => {
   const safe = sanitizeSquadKey(squadId);
   if (!safe) return;
-  await prisma.resource.updateMany({
-    where: { squadId: safe },
+  const cleared = await prisma.resource.updateMany({
+    where: { squadId: safe, nickname: { not: null } },
     data: { nickname: null },
   });
+  if (cleared.count > 0) await bumpBoardVersion(safe);
 };
 
 /**

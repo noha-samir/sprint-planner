@@ -3,6 +3,8 @@
 import { useEffect, useState } from "react";
 import { PERSON_TITLES, titleHasNoHomeSquad, type PersonTitle } from "@/lib/access/personTitle";
 import type { Resource } from "@/lib/scheduler/types";
+import type { BoardVersionChanges } from "@/lib/planner/boardVersionRule";
+import { usePlannerStore } from "@/store/usePlannerStore";
 
 export type AccessPersonDraft = {
   email: string;
@@ -112,7 +114,11 @@ export function AccessPersonModal({ open, editing, initial, squads, credentialSq
         }),
       });
       const body = (await response.json().catch(() => null)) as
-        | (Partial<AccessPersonResult> & { error?: string; candidates?: JiraCandidate[] })
+        | (Partial<AccessPersonResult> & {
+            error?: string;
+            candidates?: JiraCandidate[];
+            boardVersions?: BoardVersionChanges;
+          })
         | null;
       if (response.status === 409 && (body?.candidates?.length ?? 0) > 0) {
         setCandidates(body?.candidates ?? []);
@@ -126,6 +132,7 @@ export function AccessPersonModal({ open, editing, initial, squads, credentialSq
         setError(body?.error ?? "Could not save this person.");
         return;
       }
+      usePlannerStore.getState().adoptBoardVersions(body?.boardVersions);
       setStatus("Saved.");
       onSaved({
         email: body?.email ?? draft.email.trim(),

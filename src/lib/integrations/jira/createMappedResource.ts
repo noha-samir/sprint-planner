@@ -2,6 +2,7 @@ import { PublicError } from "@/lib/http/publicError";
 import { ensureBorrowedAccessProfile, grantReviewerAccess } from "@/lib/access/grantReviewerAccess";
 import { personTitleOrNull } from "@/lib/access/personTitle";
 import { prisma } from "@/lib/db/prisma";
+import { bumpBoardVersion } from "@/lib/planner/boardVersion";
 import type { ResourceType } from "@/lib/scheduler/types";
 import { squadSprintCapacityHours } from "@/lib/planner/sprintSettingsStore";
 import { readSquadJiraConfig, writeSquadJiraConfig } from "./configStore";
@@ -147,6 +148,8 @@ export const createMappedResource = async (
   } catch {
     // The person stays on the roster. The lookup stores Needs sync when it can.
   }
+
+  await bumpBoardVersion(safe);
 
   return {
     resource: {

@@ -1,5 +1,6 @@
 "use client";
 
+import { nextKnownBoardVersion, type BoardVersionChanges } from "@/lib/planner/boardVersionRule";
 import { create } from "zustand";
 import {
   SPRINT_SETTINGS_DEFAULTS,
@@ -176,6 +177,11 @@ interface PlannerState {
    * (the stamp captured when the save started); omit it to clear unconditionally.
    */
   markPlannerSyncedToServer: (serverUpdatedAt?: string | null, savedMutationAt?: string | null) => void;
+  /**
+   * Keep the new board version after this tab changed people on the server (borrow, add person).
+   * Only moves forward when the tab had already seen the previous version, so other saves still 409.
+   */
+  adoptBoardVersions: (changes: BoardVersionChanges | null | undefined) => void;
   setHasHydrated: (value: boolean) => void;
   setActiveSquadId: (squadId: string | null) => void;
   setBoardSquadId: (squadId: string | null) => void;
@@ -745,6 +751,13 @@ export const usePlannerStore = create<PlannerState>()(
             ? { lastServerUpdatedAt: serverUpdatedAt?.trim() || null }
             : {}),
         })),
+      adoptBoardVersions: (changes) =>
+        set((state) => {
+          const squadId = state.boardSquadId ?? state.activeSquadId;
+          if (!changes || !squadId) return {};
+          const next = nextKnownBoardVersion(state.lastServerUpdatedAt, changes[squadId]);
+          return next === state.lastServerUpdatedAt ? {} : { lastServerUpdatedAt: next };
+        }),
       hydrateEmptySquad: () => {
         const today = todayDateKey();
         set({

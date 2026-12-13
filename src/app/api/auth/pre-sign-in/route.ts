@@ -9,15 +9,15 @@ import { verifyJiraEmailAndApiKey } from "@/lib/authz/jiraSignIn";
 import { sanitizeSquadKey } from "@/lib/authz/permissions";
 import { resolveEntitlements } from "@/lib/authz/resolveEntitlements";
 import { signInSquadsForMemberships } from "@/lib/authz/sessionScope";
-import { clientIpFromRequest, consumeRateLimit } from "@/lib/security/rateLimit";
+import { clientIpFromRequest, consumeSharedRateLimit } from "@/lib/security/rateLimit";
 import { withRoute } from "@/lib/http/apiError";
 
 async function handlePOST(request: Request) {
   const ip = clientIpFromRequest(request);
-  const limited = consumeRateLimit(`pre-sign-in:${ip}`, 20, 60_000);
+  const limited = await consumeSharedRateLimit(`pre-sign-in:${ip}`, 20, 60_000);
   if (!limited.ok) {
     return NextResponse.json(
-      { error: "Too many sign-in attempts. Try again later." },
+      { error: "Too many sign-in attempts. Try again later.", code: "RATE_LIMITED" },
       {
         status: 429,
         headers: { "Retry-After": String(limited.retryAfterSec) },
@@ -40,10 +40,10 @@ async function handlePOST(request: Request) {
     return NextResponse.json({ error: "Invalid credentials" }, { status: 401 });
   }
 
-  const perEmail = consumeRateLimit(`pre-sign-in-email:${email}`, 10, 60_000);
+  const perEmail = await consumeSharedRateLimit(`pre-sign-in-email:${email}`, 10, 60_000);
   if (!perEmail.ok) {
     return NextResponse.json(
-      { error: "Too many sign-in attempts. Try again later." },
+      { error: "Too many sign-in attempts. Try again later.", code: "RATE_LIMITED" },
       {
         status: 429,
         headers: { "Retry-After": String(perEmail.retryAfterSec) },

@@ -4,6 +4,8 @@ vi.mock("@/lib/planner/sprintSettingsStore", () => ({
   squadSprintCapacityHours: vi.fn(async () => 72),
 }));
 
+vi.mock("@/lib/planner/boardVersion", () => ({ bumpBoardVersion: vi.fn(async () => null) }));
+
 vi.mock("@/lib/db/prisma", () => ({
   prisma: {
     personHome: {
@@ -43,6 +45,7 @@ vi.mock("@/lib/db/prisma", () => ({
 }));
 
 import { prisma } from "@/lib/db/prisma";
+import { bumpBoardVersion } from "@/lib/planner/boardVersion";
 import {
   mirrorAccessUserHome,
   realignAccessUsersFromPersonHomes,
@@ -148,6 +151,10 @@ describe("setPersonHomeSquad", () => {
       where: { email: "ada@example.com" },
       data: { squadId: "ventures", noHome: false },
     });
+    // Both boards changed on the server, so stale tabs on either squad must reload.
+    expect(vi.mocked(bumpBoardVersion).mock.calls.map(([squad]) => squad)).toEqual(
+      expect.arrayContaining(["edge", "ventures"]),
+    );
   });
 });
 

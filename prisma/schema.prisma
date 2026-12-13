@@ -530,3 +530,13 @@ model SprintHistory {
 
   @@index([squadId, archivedAt])
 }
+
+/// Shared fixed-window rate-limit counters (one row per hashed key), so every server instance sees the same count.
+model RateLimitBucket {
+  /// SHA-256 of the limiter key (never the raw IP or email).
+  key     String   @id
+  count   Int
+  resetAt DateTime
+
+  @@index([resetAt])
+}

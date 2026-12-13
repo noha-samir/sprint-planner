@@ -89,9 +89,16 @@ flowchart TB
 1. `SELECT ... FOR UPDATE` on the squad's `SprintConfig` row, then compare `updatedAt` with `baseUpdatedAt` (409 if newer).
 2. Sprint guard (`src/lib/planner/sprintLifecycleGuard.ts`): editors cannot change sprint dates, settings, Mark Progress or buffer hours; EMs cannot change shared settings.
 3. Keep fields that a stale tab may not know about (Jira assignee and sprint, people with a home or borrow).
-4. Replace the squad's rows: config, holidays, meta, tasks (with assignees, tags, Jira links and sub-tasks) and people.
+4. Write only what changed (`src/lib/authz/boardRows.ts` builds and diffs the rows): config and meta are upserted; holidays, baselines, remarks and dashboard order are rewritten only when they differ; people and tasks are matched by name / id, so unchanged rows are not touched, changed rows are updated in place, and a story's assignees, tags and Jira link are replaced only when they changed. Over 25 changed rows, the set is rewritten in bulk. Each row stores its board `position`.
+5. Relink by name in one statement each: `TaskAssignee.resourceId`, `Resource.userId`, `JiraAssigneeMap.resourceId`.
 
-This is the main performance and integrity hotspot (README plan P-1, D-3, D-4).
+### Board version for server-side people edits (`src/lib/planner/boardVersion.ts`)
+
+Borrow, add person, home moves and Jira renames change `Resource` rows outside a board save. They call `bumpBoardVersion(squadId)`, so any tab still on the old version gets 409 instead of overwriting the change. The routes (`/api/people/borrow`, `/api/user-management/person`) wrap the work in `trackBoardVersions` and return `boardVersions`; the tab that made the change keeps the new version (`adoptBoardVersions` in the planner store) only when it had already seen the previous one.
+
+### Rate limiting (`src/lib/security/rateLimit.ts`)
+
+`consumeSharedRateLimit` counts sign-in attempts in the `RateLimitBucket` table with one atomic upsert per hit (fixed window, database clock, SHA-256 keys). If the database is unreachable it falls back to the in-memory, per-instance counter.
 
 ### Access (`src/lib/access/`, `src/lib/authz/`)
 

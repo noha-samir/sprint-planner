@@ -15,6 +15,7 @@ import { PublicError } from "@/lib/http/publicError";
 import { forbidden, getSessionAccess } from "@/lib/access/server";
 import { invalidateSquadPeopleCache } from "@/lib/planner/squadPeopleClient";
 import { withRoute } from "@/lib/http/apiError";
+import { trackBoardVersions } from "@/lib/planner/boardVersion";
 
 const personSchema = z.object({
   email: z.string().trim().toLowerCase().email().max(320),
@@ -45,13 +46,13 @@ async function handlePOST(request: Request) {
     const emails = [body.email, body.previousEmail ?? ""].filter(Boolean);
     await assertActiveSuperAdminRemains(emails, Boolean(body.superAdmin) && body.plannerAccess !== false);
     const before = await readAccessSnapshot(body.previousEmail ?? body.email);
-    const result = await createOrUpdateAccessPerson(body);
+    const { result, boardVersions } = await trackBoardVersions(() => createOrUpdateAccessPerson(body));
     invalidateSquadPeopleCache();
     const emailChanged = Boolean(body.previousEmail) && body.previousEmail !== body.email;
     if (emailChanged || before !== (await readAccessSnapshot(body.email))) {
       await bumpSessionVersions(emails);
     }
-    return NextResponse.json(result);
+    return NextResponse.json({ ...result, boardVersions });
   } catch (error) {
     if (error instanceof ZodError) {
       return NextResponse.json({ error: "Fill email, Jira name, title, and squad." }, { status: 400 });
