@@ -1,7 +1,7 @@
 "use client";
 
 /** Dashboard task table: the sprint's stories, their hours, people and Jira actions. */
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { format } from "date-fns";
 import { useSession } from "next-auth/react";
@@ -76,27 +76,18 @@ import {
   type Task,
   type TaskReplanStep,
 } from "@/lib/scheduler/types";
-import { ResourceInsightModal } from "@/components/resources/ResourceInsightModal";
 import { useSquadPeople } from "@/components/resources/useSquadPeople";
 import { filterAssignableResources } from "@/lib/planner/assignableResources";
 import { NumberStepper } from "@/components/common/NumberStepper";
 import { OrderInput } from "@/components/common/OrderInput";
-import { BulkAddTasksModal } from "@/components/tasks/BulkAddTasksModal";
-import { AddTaskModal } from "@/components/tasks/AddTaskModal";
-import { BulkAssigneesModal, type BulkAssigneesReason } from "@/components/tasks/BulkAssigneesModal";
-import { GroupStoriesModal } from "@/components/tasks/GroupStoriesModal";
-import { BulkStatusModal } from "@/components/tasks/BulkStatusModal";
-import { JiraSprintChoiceModal, type JiraSprintChoice } from "@/components/tasks/JiraSprintChoiceModal";
-import { StoryCommentsModal } from "@/components/tasks/StoryCommentsModal";
+import type { BulkAssigneesReason } from "@/components/tasks/BulkAssigneesModal";
+import type { JiraSprintChoice } from "@/components/tasks/JiraSprintChoiceModal";
 import { prefetchStoryComments } from "@/components/tasks/storyCommentsCache";
 import { normalizeReleaseGroup } from "@/lib/scheduler/releaseGroups";
 import { hasMissingAssignees } from "@/lib/planner/bulkAssignees";
 import { StoryLinkWithPreview } from "@/components/tasks/StoryLinkWithPreview";
-import { MobileStartDateModal } from "@/components/tasks/MobileStartDateModal";
 import { ReleaseGroupInput } from "@/components/tasks/ReleaseGroupInput";
 import { markProgressTaskIds } from "@/lib/planner/markProgressScope";
-import { MarkProgressDialog } from "@/components/tasks/MarkProgressDialog";
-import { ZeroHourTicketsDialog } from "@/components/tasks/ZeroHourTicketsDialog";
 import { JiraPullSuggestBanner } from "@/components/sync/JiraPullSuggestBanner";
 import { JiraSyncBanner } from "@/components/sync/JiraSyncBanner";
 import { JiraSyncLoadingScreen } from "@/components/sync/JiraSyncLoadingScreen";
@@ -105,7 +96,6 @@ import {
   type JiraPushConflictChoice,
   type JiraPushConflictStory,
 } from "@/components/sync/JiraPushConflictDialog";
-import { JiraPushConfirmDialog } from "@/components/sync/JiraPushConfirmDialog";
 import { StoryPhaseFlow } from "@/components/timeline/StoryPhaseFlow";
 import { activeSprintTasks } from "@/store/taskRules";
 import { taskStatuses, usePlannerStore } from "@/store/usePlannerStore";
@@ -122,6 +112,21 @@ import {
   statusFilterClass,
   statusRowClass,
 } from "@/lib/scheduler/taskStatus";
+import dynamic from "next/dynamic";
+
+/** Dialogs load on first open, so their code stays out of the dashboard's first download. */
+const ResourceInsightModal = dynamic(() => import("@/components/resources/ResourceInsightModal").then((mod) => mod.ResourceInsightModal));
+const BulkAddTasksModal = dynamic(() => import("@/components/tasks/BulkAddTasksModal").then((mod) => mod.BulkAddTasksModal));
+const AddTaskModal = dynamic(() => import("@/components/tasks/AddTaskModal").then((mod) => mod.AddTaskModal));
+const BulkAssigneesModal = dynamic(() => import("@/components/tasks/BulkAssigneesModal").then((mod) => mod.BulkAssigneesModal));
+const GroupStoriesModal = dynamic(() => import("@/components/tasks/GroupStoriesModal").then((mod) => mod.GroupStoriesModal));
+const BulkStatusModal = dynamic(() => import("@/components/tasks/BulkStatusModal").then((mod) => mod.BulkStatusModal));
+const JiraSprintChoiceModal = dynamic(() => import("@/components/tasks/JiraSprintChoiceModal").then((mod) => mod.JiraSprintChoiceModal));
+const StoryCommentsModal = dynamic(() => import("@/components/tasks/StoryCommentsModal").then((mod) => mod.StoryCommentsModal));
+const MobileStartDateModal = dynamic(() => import("@/components/tasks/MobileStartDateModal").then((mod) => mod.MobileStartDateModal));
+const MarkProgressDialog = dynamic(() => import("@/components/tasks/MarkProgressDialog").then((mod) => mod.MarkProgressDialog));
+const ZeroHourTicketsDialog = dynamic(() => import("@/components/tasks/ZeroHourTicketsDialog").then((mod) => mod.ZeroHourTicketsDialog));
+const JiraPushConfirmDialog = dynamic(() => import("@/components/sync/JiraPushConfirmDialog").then((mod) => mod.JiraPushConfirmDialog));
 
 const fmt = (date: Date | null) => (date ? format(date, "EEE dd MMM, hh:mm a") : "-");
 const fmtDateOnly = (date: Date) => format(date, "EEE dd MMM");
@@ -589,7 +594,11 @@ export function TaskTable() {
   const [pushConfirm, setPushConfirm] = useState<{ message: string; statusJump: string | null } | null>(null);
   const pushConfirmResolveRef = useRef<((confirmed: boolean) => void) | null>(null);
   const [pullSuggest, setPullSuggest] = useState<PullSuggestModel | null>(null);
-  const [plannerReadySquadId, setPlannerReadySquadId] = useState(getPlannerServerReadySquadId);
+  const plannerReadySquadId = useSyncExternalStore(
+    subscribePlannerServerReady,
+    getPlannerServerReadySquadId,
+    getPlannerServerReadySquadId,
+  );
   const pullSuggestRequestRef = useRef(0);
   const [isMarkingProgress, setIsMarkingProgress] = useState(false);
   const [markProgressOpen, setMarkProgressOpen] = useState(false);
@@ -609,7 +618,9 @@ export function TaskTable() {
   const [storyFieldsOpen, setStoryFieldsOpen] = useState<{ taskId: string; trigger: HTMLElement } | null>(null);
   const [storyFieldsDraft, setStoryFieldsDraft] = useState({ storyName: "", storyLink: "" });
   const storyFieldsDraftRef = useRef(storyFieldsDraft);
-  storyFieldsDraftRef.current = storyFieldsDraft;
+  useLayoutEffect(() => {
+    storyFieldsDraftRef.current = storyFieldsDraft;
+  });
   const [focusTaskId, setFocusTaskId] = useState<string | null>(null);
   const storyFieldsMenuRef = useRef<HTMLFormElement | null>(null);
   const [storyFieldsMenuPos, setStoryFieldsMenuPos] = useState({ top: 0, left: 0, width: 248 });
@@ -682,12 +693,18 @@ export function TaskTable() {
     return () => window.clearTimeout(timer);
   }, [actionFeedback]);
 
-  useEffect(() => {
+  // No squad open: no PM names (reset during render, not in an effect).
+  const [pmNamesSquadId, setPmNamesSquadId] = useState(activeSquadId);
+  if (pmNamesSquadId !== activeSquadId) {
+    setPmNamesSquadId(activeSquadId);
     if (!activeSquadId) {
       setSquadPmNames([]);
       setSquadPmReady(false);
-      return;
     }
+  }
+
+  useEffect(() => {
+    if (!activeSquadId) return;
     let cancelled = false;
     const loadSquadPms = async () => {
       try {
@@ -1130,8 +1147,11 @@ export function TaskTable() {
     [tasks],
   );
 
-  // Include unknown Jira statuses from tasks so they are not permanently hidden.
-  useEffect(() => {
+  // Include unknown Jira statuses from tasks so they are not permanently hidden
+  // (adjusted during render when the options change, not in an effect).
+  const [statusOptionsSeen, setStatusOptionsSeen] = useState<typeof statusFilterOptions | null>(null);
+  if (statusOptionsSeen !== statusFilterOptions) {
+    setStatusOptionsSeen(statusFilterOptions);
     setVisibleStatuses((current) => {
       if (current.length === 0) {
         return current;
@@ -1147,10 +1167,12 @@ export function TaskTable() {
       });
       return toAdd.length === 0 ? current : [...current, ...toAdd];
     });
-  }, [statusFilterOptions]);
+  }
 
-  // Keep newly seen issue types selected when the filter is not cleared.
-  useEffect(() => {
+  // Keep newly seen issue types selected when the filter is not cleared (adjusted during render).
+  const [typeOptionsSeen, setTypeOptionsSeen] = useState<typeof typeFilterOptions | null>(null);
+  if (typeOptionsSeen !== typeFilterOptions) {
+    setTypeOptionsSeen(typeFilterOptions);
     setTypeFilter((current) => {
       if (current.length === 0) {
         return current;
@@ -1159,7 +1181,7 @@ export function TaskTable() {
       const toAdd = typeFilterOptions.filter((type) => !currentKeys.has(type.trim().toLowerCase()));
       return toAdd.length === 0 ? current : [...current, ...toAdd];
     });
-  }, [typeFilterOptions]);
+  }
 
   const jiraSprintFilterSummary =
     jiraSprintFilter === "open" ? "Open" : jiraSprintFilter === "none" ? "None" : "All";
@@ -1221,55 +1243,8 @@ export function TaskTable() {
     return () => document.removeEventListener("mousedown", onPointerDown);
   }, [mobileOptionsOpen]);
 
-  useEffect(() => {
-    if (!mobileOptionsOpen?.trigger) {
-      return;
-    }
-    const updatePosition = () => {
-      const trigger = mobileOptionsOpen.trigger;
-      if (!trigger?.isConnected) {
-        setMobileOptionsOpen(null);
-        return;
-      }
-      positionMobileOptions(trigger);
-    };
-    updatePosition();
-    const frame = window.requestAnimationFrame(updatePosition);
-    window.addEventListener("resize", updatePosition);
-    window.addEventListener("scroll", updatePosition, true);
-    return () => {
-      window.cancelAnimationFrame(frame);
-      window.removeEventListener("resize", updatePosition);
-      window.removeEventListener("scroll", updatePosition, true);
-    };
-  }, [mobileOptionsOpen]);
-
-  useEffect(() => {
-    if (!assigneePickerOpen?.trigger) {
-      return;
-    }
-    const updatePosition = () => {
-      const trigger = assigneePickerOpen.trigger;
-      if (!trigger?.isConnected) {
-        setAssigneePickerOpen(null);
-        return;
-      }
-      positionAssigneePicker(trigger);
-    };
-    updatePosition();
-    const frame = window.requestAnimationFrame(updatePosition);
-    window.addEventListener("resize", updatePosition);
-    window.addEventListener("scroll", updatePosition, true);
-    return () => {
-      window.cancelAnimationFrame(frame);
-      window.removeEventListener("resize", updatePosition);
-      window.removeEventListener("scroll", updatePosition, true);
-    };
-  }, [assigneePickerOpen]);
-
-  useEffect(() => {
-    if (!isBulkStoryMenuOpen) setBulkStorySubmenu(null);
-  }, [isBulkStoryMenuOpen]);
+  // Closing the bulk story menu also closes its submenu (during render, not in an effect).
+  if (!isBulkStoryMenuOpen && bulkStorySubmenu !== null) setBulkStorySubmenu(null);
 
   useEffect(() => {
     if (!isBulkStoryMenuOpen) return;
@@ -2073,11 +2048,6 @@ export function TaskTable() {
   };
 
   useEffect(() => {
-    setPlannerReadySquadId(getPlannerServerReadySquadId());
-    return subscribePlannerServerReady(() => setPlannerReadySquadId(getPlannerServerReadySquadId()));
-  }, []);
-
-  useEffect(() => {
     const clearPullNotice = () => {
       pullSuggestRequestRef.current += 1;
       setPullSuggest(null);
@@ -2117,7 +2087,7 @@ export function TaskTable() {
       setPullSuggest({ changed, newStories });
     };
 
-    setPullSuggest(null);
+    // The previous run's cleanup already cleared the suggestion.
     void run();
     const intervalId = window.setInterval(() => {
       void run();
@@ -2516,6 +2486,53 @@ export function TaskTable() {
     const left = Math.min(Math.max(8, rect.right - width), window.innerWidth - width - 8);
     setMobileOptionsPos({ top, left, width });
   };
+
+  // Keep the open popovers next to their trigger while the page scrolls or resizes.
+  useEffect(() => {
+    if (!mobileOptionsOpen?.trigger) {
+      return;
+    }
+    const updatePosition = () => {
+      const trigger = mobileOptionsOpen.trigger;
+      if (!trigger?.isConnected) {
+        setMobileOptionsOpen(null);
+        return;
+      }
+      positionMobileOptions(trigger);
+    };
+    updatePosition();
+    const frame = window.requestAnimationFrame(updatePosition);
+    window.addEventListener("resize", updatePosition);
+    window.addEventListener("scroll", updatePosition, true);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.removeEventListener("resize", updatePosition);
+      window.removeEventListener("scroll", updatePosition, true);
+    };
+  }, [mobileOptionsOpen]);
+
+  useEffect(() => {
+    if (!assigneePickerOpen?.trigger) {
+      return;
+    }
+    const updatePosition = () => {
+      const trigger = assigneePickerOpen.trigger;
+      if (!trigger?.isConnected) {
+        setAssigneePickerOpen(null);
+        return;
+      }
+      positionAssigneePicker(trigger);
+    };
+    updatePosition();
+    const frame = window.requestAnimationFrame(updatePosition);
+    window.addEventListener("resize", updatePosition);
+    window.addEventListener("scroll", updatePosition, true);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.removeEventListener("resize", updatePosition);
+      window.removeEventListener("scroll", updatePosition, true);
+    };
+  }, [assigneePickerOpen]);
 
   const toggleMobileOptions = (taskId: string, trigger: HTMLElement) => {
     setAssigneePickerOpen(null);

@@ -1,18 +1,11 @@
 /**
  * Reads and writes a squad's planner board (config, holidays, meta, tasks, people) in the database.
+ * Public entry: the save lives here; the read path and helpers live in ./squadStorage/.
  */
 import { PublicError } from "@/lib/http/publicError";
 import { SPRINT_SETTINGS_DEFAULTS } from "@/lib/scheduler/sharedSprintSettings";
-import {
-  Prisma,
-  type OwnershipMode,
-  type ResourceType,
-  type Theme,
-  type ReleaseStrategy,
-} from "@prisma/client";
+import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
-import { normalizeMobileAppFlag } from "@/lib/scheduler/mobilePlatform";
-import { buildJiraSyncedFields, normalizeJiraSyncedFields } from "@/lib/tracker/shared";
 import { sharedSettingsViolations, sprintLifecycleViolations } from "@/lib/planner/sprintLifecycleGuard";
 import { sanitizeSquadKey } from "./permissions";
 import {
@@ -23,96 +16,22 @@ import {
   rowKey,
   sortedChildren,
   taskDataFromStored,
-  type RowDiff,
   type StoredTaskFallback,
   type TaskRows,
 } from "./boardRows";
+import { asJson, asRecord, asStringArray, defaultConfig, toReleaseStrategy, toTheme } from "./squadStorage/payload";
+import {
+  DEFAULT_MAX_RESOURCES,
+  DEFAULT_MAX_TASKS,
+  StalePlannerWriteError,
+  type WriteSquadPlannerOptions,
+} from "./squadStorage/writeOptions";
+import { bulkIfMany, pickKeptMemberResources, type KeptPlannerResource } from "./squadStorage/resources";
 
-const EMPTY_PLANNER_PAYLOAD = {
-  tasks: [],
-  resources: [],
-  config: null,
-  plannerMeta: null,
-  timelineStartDate: null,
-  updatedAt: null,
-};
-
-const asJson = (value: unknown): Prisma.InputJsonValue => value as Prisma.InputJsonValue;
-
-const defaultConfig = () => ({
-  sprintStartDate: new Date().toISOString().slice(0, 10),
-  planningSunday: new Date().toISOString().slice(0, 10),
-  extraHolidays: [] as string[],
-  hoursPerDay: SPRINT_SETTINGS_DEFAULTS.hoursPerDay,
-  sprintWorkingDays: 10,
-  sprintEndDate: null as string | null,
-  theme: "ocean" as const,
-  releaseStrategy: SPRINT_SETTINGS_DEFAULTS.defaultReleaseStrategy,
-  workdayStartHour: SPRINT_SETTINGS_DEFAULTS.workdayStartHour as number | null,
-  replanAsOf: null as string | null,
-});
-
-const asStringArray = (value: unknown): string[] =>
-  Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
-
-const asRecord = (value: unknown): Record<string, unknown> =>
-  value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
-
-const toTheme = (value: unknown): Theme => {
-  if (value === "sunset" || value === "forest" || value === "ocean") return value;
-  return "ocean";
-};
-
-const toReleaseStrategy = (value: unknown): ReleaseStrategy => {
-  if (value === "latestReleaseOnly" || value === "earliestStoriesFirst") return value;
-  return "earliestStoriesFirst";
-};
-
-export class StalePlannerWriteError extends Error {
-  serverUpdatedAt: string | null;
-
-  constructor(serverUpdatedAt: string | null) {
-    super("Planner state was updated elsewhere. Reload and retry.");
-    this.name = "StalePlannerWriteError";
-    this.serverUpdatedAt = serverUpdatedAt;
-  }
-}
-
-export type WriteSquadPlannerOptions = {
-  /** Client's last known server updatedAt. Required when server already has state. */
-  baseUpdatedAt?: string | null;
-  /** Max tasks accepted in one write (DoS guard). */
-  maxTasks?: number;
-  maxResources?: number;
-  /**
-   * Who is saving, when not a super admin. "editor": refuse sprint dates and settings, holidays,
-   * Mark Progress and buffer hours (the EM's). "em": refuse hours per day, workday start and holidays
-   * unless a new sprint takes the shared settings (the super admin's).
-   */
-  guardSprintLifecycle?: "editor" | "em";
-  /**
-   * Extra writes that must commit with this save or not at all (e.g. the archive of the sprint
-   * being closed). Runs inside the save's transaction after the version check and the sprint guard.
-   */
-  inTransaction?: (tx: Prisma.TransactionClient) => Promise<void>;
-};
-
-const DEFAULT_MAX_TASKS = 500;
-
-/** Above this many changed rows, one delete plus one insert beats a round trip per row. */
-const BULK_REWRITE_THRESHOLD = 25;
-
-/**
- * When many rows changed (a reorder, or the first save after a column was added), rewrite them in bulk:
- * the changed rows join the removed and added lists. Links to them are restored by name after the save.
- * @param diff - The row diff.
- * @param keyOf - Key of a row (task id or person name).
- */
-const bulkIfMany = <T>(diff: RowDiff<T>, keyOf: (row: T) => string): RowDiff<T> =>
-  diff.changed.length > BULK_REWRITE_THRESHOLD
-    ? { removed: [...diff.removed, ...diff.changed.map(keyOf)], added: [...diff.added, ...diff.changed], changed: [] }
-    : diff;
-const DEFAULT_MAX_RESOURCES = 200;
+export { StalePlannerWriteError, type WriteSquadPlannerOptions } from "./squadStorage/writeOptions";
+export { pickKeptMemberResources, type KeptPlannerResource } from "./squadStorage/resources";
+export { readSquadPlannerState } from "./squadStorage/readBoard";
+export { readSquadBoardVersion } from "./squadStorage/boardVersion";
 
 async function ensureSquadExists(squadId: string): Promise<void> {
   const existing = await prisma.squad.findUnique({ where: { id: squadId }, select: { id: true } });
@@ -120,236 +39,6 @@ async function ensureSquadExists(squadId: string): Promise<void> {
     throw new PublicError(`Unknown squad "${squadId}". Provision it in user management first.`);
   }
 }
-
-/**
- * Load the squad's board from the database and shape it like the client payload
- * (tasks, resources, config, plannerMeta, timelineStartDate, updatedAt).
- * Returns an empty payload for an invalid squad id or a squad with no board yet.
- */
-export async function readSquadPlannerState(squadId: string): Promise<Record<string, unknown>> {
-  const safe = sanitizeSquadKey(squadId);
-  if (!safe) return { ...EMPTY_PLANNER_PAYLOAD };
-
-  const [config, meta, holidays, tasks, resources] = await Promise.all([
-    prisma.sprintConfig.findUnique({ where: { squadId: safe } }),
-    prisma.plannerMeta.findUnique({
-      where: { squadId: safe },
-      include: {
-        estimatedBaselines: true,
-        needRemarkTasks: true,
-        dashboardOrder: { orderBy: { position: "asc" } },
-      },
-    }),
-    prisma.squadHoliday.findMany({ where: { squadId: safe }, orderBy: { date: "asc" } }),
-    prisma.task.findMany({
-      where: { squadId: safe },
-      include: {
-        assignees: true,
-        tags: true,
-        jiraLink: { include: { subtasks: true } },
-      },
-      orderBy: [{ position: "asc" }, { createdAt: "asc" }, { id: "asc" }],
-    }),
-    prisma.resource.findMany({
-      where: { squadId: safe },
-      orderBy: [{ position: "asc" }, { createdAt: "asc" }, { id: "asc" }],
-    }),
-  ]);
-
-  if (!config && !meta && tasks.length === 0 && resources.length === 0) {
-    return { ...EMPTY_PLANNER_PAYLOAD };
-  }
-
-  const configPayload = config
-    ? {
-        sprintStartDate: config.sprintStartDate,
-        planningSunday: config.planningSunday,
-        extraHolidays: holidays.map((row) => row.date),
-        hoursPerDay: config.hoursPerDay,
-        sprintWorkingDays: config.sprintWorkingDays,
-        sprintEndDate: config.sprintEndDate ?? null,
-        theme: config.theme,
-        releaseStrategy: config.releaseStrategy,
-        workdayStartHour: config.workdayStartHour ?? undefined,
-        replanAsOf: config.replanAsOf,
-      }
-    : null;
-
-  const plannerMeta = meta
-    ? {
-        snapshot1ReleaseByTaskId: Object.fromEntries(
-          meta.estimatedBaselines.map((row) => [row.taskId, row.releaseAt]),
-        ),
-        snapshot1TakenAt: meta.snapshot1TakenAt,
-        estimatedBaselineCapturedAt: meta.estimatedBaselineCapturedAt,
-        uatTrackingEnabled: meta.uatTrackingEnabled,
-        curScheduleSnapshot: meta.curScheduleSnapshot ?? null,
-        curScheduleTakenAt: meta.curScheduleTakenAt,
-        taskIdsNeedRemark: meta.needRemarkTasks.map((row) => row.taskId),
-        dashboardTaskOrder: meta.dashboardOrder.map((row) => row.taskId),
-        rulesVersion: meta.rulesVersion,
-        replanAsOf: meta.replanAsOf,
-      }
-    : null;
-
-  const updatedAtCandidates = [config?.updatedAt, meta?.updatedAt].filter(Boolean) as Date[];
-  const updatedAt =
-    updatedAtCandidates.length > 0
-      ? new Date(Math.max(...updatedAtCandidates.map((d) => d.getTime()))).toISOString()
-      : null;
-
-  return {
-    tasks: tasks.map((task) => {
-      const feDevs = task.assignees.filter((a) => a.role === "FE").map((a) => a.resourceName);
-      const beDevs = task.assignees.filter((a) => a.role === "BE").map((a) => a.resourceName);
-      const androidDevs = task.assignees
-        .filter((a) => a.role === "ANDROID" || (a.role as string) === "MO")
-        .map((a) => a.resourceName);
-      const iosDevs = task.assignees.filter((a) => a.role === "IOS").map((a) => a.resourceName);
-      const qcs = task.assignees.filter((a) => a.role === "QC").map((a) => a.resourceName);
-      const productManagers = task.assignees
-        .filter((a) => a.role === "PM")
-        .map((a) => a.resourceName);
-      return {
-        id: task.id,
-        storyName: task.storyName,
-        storyLink: task.storyLink,
-        tags: task.tags.map((row) => row.tag),
-        taskNotes: task.taskNotes,
-        poPriority: task.poPriority,
-        status: task.status,
-        feDevs,
-        feHours: task.feHours,
-        beDevs,
-        beHours: task.beHours,
-        androidDevs,
-        androidHours: task.androidHours,
-        iosDevs,
-        iosHours: task.iosHours,
-        needsIos: task.needsIos,
-        mobileApp: normalizeMobileAppFlag(
-          (task as { mobileApp?: string }).mobileApp ?? "none",
-        ),
-        moStartDate: task.moStartDate
-          ? task.moStartDate.toISOString().slice(0, 10)
-          : null,
-        integrationHours: task.integrationHours,
-        integrationFlags: {
-          needsDevOps: task.needsDevOps,
-          needsCdc: task.needsCdc,
-          needsDbSync: task.needsDbSync,
-          needsOtherSquad: task.needsOtherSquad,
-          needsThirdParty: task.needsThirdParty,
-        },
-        qcs,
-        qcHours: task.qcHours,
-        productManagers,
-        bufferHours: task.bufferHours,
-        replanFromStep: task.replanFromStep,
-        carryToNextSprint: task.carryToNextSprint,
-        carriedFromPreviousSprint: task.carriedFromPreviousSprint,
-        remainingFeHours: task.remainingFeHours,
-        remainingBeHours: task.remainingBeHours,
-        remainingAndroidHours: task.remainingAndroidHours,
-        remainingIosHours: task.remainingIosHours,
-        remainingQcHours: task.remainingQcHours,
-        remainingIntegrationHours: task.remainingIntegrationHours,
-        remainingBufferHours: task.remainingBufferHours,
-        releaseGroup: task.releaseGroup ?? undefined,
-        issueType: task.issueType ?? undefined,
-        isEmStory: task.isEmStory,
-        isPmStory: task.isPmStory,
-        jiraAssigneeName: task.jiraAssigneeName ?? null,
-        jiraSprintId: task.jiraSprintId ?? null,
-        jiraSprintName: task.jiraSprintName ?? null,
-        jiraSprintState: task.jiraSprintState ?? null,
-        jira: task.jiraLink
-          ? {
-              parentIssueKey: task.jiraLink.parentIssueKey,
-              lastPushedAt: task.jiraLink.lastPushedAt?.toISOString() ?? null,
-              lastPulledAt: task.jiraLink.lastPulledAt?.toISOString() ?? null,
-              subtasks: task.jiraLink.subtasks.map((sub) => ({
-                key: sub.key,
-                role: (sub.role as string) === "mo" ? "android" : sub.role,
-                assigneeName: sub.assigneeName,
-                hours: sub.hours,
-                ...(sub.status ? { status: sub.status } : {}),
-              })),
-              // No snapshot yet (linked before Needs push existed): treat the saved values as in sync with Jira.
-              syncedFields:
-                normalizeJiraSyncedFields(task.jiraLink.syncedFields) ??
-                buildJiraSyncedFields({
-                  storyName: task.storyName,
-                  status: task.status,
-                  feHours: task.feHours,
-                  beHours: task.beHours,
-                  androidHours: task.androidHours,
-                  iosHours: task.iosHours,
-                  needsIos: task.needsIos,
-                  qcHours: task.qcHours,
-                  feDevs,
-                  beDevs,
-                  androidDevs,
-                  iosDevs,
-                  qcs,
-                  productManagers,
-                }),
-            }
-          : undefined,
-      };
-    }),
-    resources: resources.map((resource) => ({
-      name: resource.name,
-      type: resource.type,
-      capacityHours: resource.capacityHours ?? undefined,
-      ownershipMode: resource.ownershipMode ?? undefined,
-      ourSquadHours: resource.ourSquadHours ?? undefined,
-      nickname: resource.nickname ?? undefined,
-      jiraAccountId: resource.jiraAccountId ?? undefined,
-    })),
-    config: configPayload,
-    plannerMeta,
-    timelineStartDate: config?.timelineStartDate ?? null,
-    updatedAt,
-  };
-}
-
-/**
- * Saved capacity rows to keep although the incoming board does not list them: the person still has a home or
- * borrow on this squad, and no incoming row has their account id or name.
- * @param previous - Rows saved before this write.
- * @param incoming - Rows this write is about to save.
- * @param memberAccounts - Jira account ids with a home or borrow on the squad.
- * @returns The previous rows to re-insert.
- */
-export const pickKeptMemberResources = <T extends { name: string; jiraAccountId: string | null }>(
-  previous: T[],
-  incoming: Array<{ name: string; jiraAccountId: string | null }>,
-  memberAccounts: Set<string>,
-): T[] => {
-  const incomingAccounts = new Set(
-    incoming.map((row) => row.jiraAccountId).filter((id): id is string => Boolean(id)),
-  );
-  const incomingNames = new Set(incoming.map((row) => row.name.trim().toLowerCase()));
-  return previous.filter(
-    (row) =>
-      Boolean(row.jiraAccountId) &&
-      memberAccounts.has(row.jiraAccountId as string) &&
-      !incomingAccounts.has(row.jiraAccountId as string) &&
-      !incomingNames.has(row.name.trim().toLowerCase()),
-  );
-};
-
-/** A capacity row the save kept because its person still belongs to the squad, though the client did not send it. */
-export type KeptPlannerResource = {
-  name: string;
-  type: ResourceType;
-  capacityHours?: number;
-  ownershipMode?: OwnershipMode;
-  ourSquadHours?: number;
-  nickname?: string;
-  jiraAccountId: string;
-};
 
 /**
  * Save the squad's board in one transaction. Throws `StalePlannerWriteError` when the stored board is newer
@@ -835,20 +524,3 @@ export async function writeSquadPlannerState(
 
   return { updatedAt: writtenUpdatedAt, keptResources };
 }
-
-/**
- * The board version without reading the board: the later of SprintConfig and PlannerMeta `updatedAt`
- * (the same value `readSquadPlannerState` returns as `updatedAt`). Used for cheap 304 answers.
- * @param squadId - Squad id.
- * @returns ISO time, or null when the squad has no board yet.
- */
-export const readSquadBoardVersion = async (squadId: string): Promise<string | null> => {
-  const safe = sanitizeSquadKey(squadId);
-  if (!safe) return null;
-  const [config, meta] = await Promise.all([
-    prisma.sprintConfig.findUnique({ where: { squadId: safe }, select: { updatedAt: true } }),
-    prisma.plannerMeta.findUnique({ where: { squadId: safe }, select: { updatedAt: true } }),
-  ]);
-  const times = [config?.updatedAt, meta?.updatedAt].filter(Boolean) as Date[];
-  return times.length > 0 ? new Date(Math.max(...times.map((d) => d.getTime()))).toISOString() : null;
-};
