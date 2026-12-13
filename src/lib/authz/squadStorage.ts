@@ -989,15 +989,3 @@ export async function writeSquadPlannerState(
 
   return { updatedAt: writtenUpdatedAt, keptResources };
 }
-
-export async function deleteSquadPlannerState(squadId: string): Promise<void> {
-  const safe = sanitizeSquadKey(squadId);
-  if (!safe) return;
-  await prisma.$transaction([
-    prisma.task.deleteMany({ where: { squadId: safe } }),
-    prisma.resource.deleteMany({ where: { squadId: safe } }),
-    prisma.squadHoliday.deleteMany({ where: { squadId: safe } }),
-    prisma.plannerMeta.deleteMany({ where: { squadId: safe } }),
-    prisma.sprintConfig.deleteMany({ where: { squadId: safe } }),
-  ]);
-}

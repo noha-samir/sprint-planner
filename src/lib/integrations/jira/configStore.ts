@@ -293,9 +293,3 @@ export async function writeSquadJiraConfig(squadId: string, config: SquadJiraCon
     }
   });
 }
-
-export async function deleteSquadJiraConfig(squadId: string): Promise<void> {
-  const safe = sanitizeSquadKey(squadId);
-  if (!safe) return;
-  await prisma.squadJiraConfig.deleteMany({ where: { squadId: safe } });
-}

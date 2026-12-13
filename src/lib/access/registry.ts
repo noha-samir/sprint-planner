@@ -1,5 +1,6 @@
 import { PrismaClient, type Prisma, type UserRole as PrismaUserRole } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
+import { PublicError } from "@/lib/http/publicError";
 import { appEnv, authEnv } from "@/lib/config/env";
 import { realignAccessUsersFromPersonHomes } from "@/lib/planner/setPersonHomeSquad";
 import type { UserRole } from "./control";
@@ -235,7 +236,7 @@ const loadAccessRegistry = async (): Promise<AccessRegistry> => {
     if (fallback.users.length === 0) {
       throw new Error("Cannot bootstrap registry without AUTH_SUPER_ADMIN_EMAIL.");
     }
-    await writeAccessRegistry(fallback, { allowSquadDeletion: false });
+    await writeAccessRegistry(fallback);
     return fallback;
   }
   return normalizeRegistry(fromDb);
@@ -264,24 +265,16 @@ export const readAccessRegistry = async (): Promise<AccessRegistry> => {
   return structuredClone(await entry.promise);
 };
 
-export type WriteAccessRegistryOptions = {
-  /** When true, squads missing from the payload are hard-deleted (cascade). Default false. */
-  allowSquadDeletion?: boolean;
-};
-
 /**
- * Persist the access registry. By default does not hard-delete missing squads.
+ * Persist the access registry. Squads are never deleted (hide them instead) and people
+ * missing from the payload are soft-deleted.
  * Always invalidates the readAccessRegistry cache, even when the write fails.
  */
-export const writeAccessRegistry = async (
-  registry: AccessRegistry,
-  options?: WriteAccessRegistryOptions,
-): Promise<void> => {
+export const writeAccessRegistry = async (registry: AccessRegistry): Promise<void> => {
   const normalized = normalizeRegistry(registry);
-  const allowSquadDeletion = Boolean(options?.allowSquadDeletion);
 
   try {
-    await writeRegistryRows(normalized, allowSquadDeletion);
+    await writeRegistryRows(normalized);
     // Squad EM / PM emails and roster PersonHome people get Access profiles when missing.
     await ensureSquadLeadAccessProfiles(normalized.squads);
     await ensureRosterAccessProfiles();
@@ -312,11 +305,8 @@ const registryDb = (): PrismaClient => {
   return globalForRegistryDb.accessRegistryPrisma;
 };
 
-/** Replace users/squadAccounts and upsert squads in one transaction (optionally deleting missing squads). */
-const writeRegistryRows = async (
-  normalized: AccessRegistry,
-  allowSquadDeletion: boolean,
-): Promise<void> => {
+/** Upsert squads, update users in place, soft-delete missing users, and replace squadAccounts, in one transaction. */
+const writeRegistryRows = async (normalized: AccessRegistry): Promise<void> => {
   await registryDb().$transaction(async (tx) => {
     for (const squad of normalized.squads) {
       await tx.squad.upsert({
@@ -391,20 +381,15 @@ const writeRegistryRows = async (
     const removedEmails = priorUsers
       .map((row) => row.email)
       .filter((email) => !keepEmails.has(email.trim().toLowerCase()));
+    // People left out of the payload are soft-deleted, never erased: history and roster rows keep pointing at them.
     if (removedEmails.length > 0) {
-      await tx.user.deleteMany({ where: { email: { in: removedEmails } } });
+      await tx.user.updateMany({
+        where: { email: { in: removedEmails }, deletedAt: null },
+        data: { deletedAt: new Date(), plannerAccess: false },
+      });
     }
 
     await tx.squadAccount.deleteMany({});
-
-    if (allowSquadDeletion) {
-      const keepSquadIds = normalized.squads.map((s) => s.id);
-      if (keepSquadIds.length > 0) {
-        await tx.squad.deleteMany({
-          where: { id: { notIn: keepSquadIds } },
-        });
-      }
-    }
 
     if (normalized.squadAccounts.length > 0) {
       await tx.squadAccount.createMany({
@@ -453,6 +438,56 @@ export const setUserPlannerAccess = async (email: string, plannerAccess: boolean
   invalidateAccessRegistryCache();
 };
 
+/** True when this Access user can act as a super admin right now (not removed, sign-in on). */
+export const isActiveSuperAdmin = (user: Pick<UserAccount, "role" | "deletedAt" | "plannerAccess">): boolean =>
+  user.role === "super_admin" && !user.deletedAt && user.plannerAccess !== false;
+
+/**
+ * Refuse a change that would leave nobody able to manage Access.
+ * @param emails - The people being changed (old and new email when it changes).
+ * @param staysActiveSuperAdmin - Whether that person is still an active super admin after the change.
+ * @throws PublicError 400 when no other active super admin exists.
+ */
+export const assertActiveSuperAdminRemains = async (
+  emails: string[],
+  staysActiveSuperAdmin: boolean,
+): Promise<void> => {
+  if (staysActiveSuperAdmin) return;
+  const changed = [...new Set(emails.map(normalizeEmail).filter(Boolean))];
+  const current = await prisma.user.findMany({
+    where: { email: { in: changed } },
+    select: { role: true, deletedAt: true, plannerAccess: true },
+  });
+  if (!current.some((user) => isActiveSuperAdmin({ ...user, deletedAt: user.deletedAt?.toISOString() ?? null }))) {
+    return;
+  }
+  const others = await prisma.user.count({
+    where: { role: "super_admin", deletedAt: null, plannerAccess: true, email: { notIn: changed } },
+  });
+  if (others === 0) throw new PublicError("At least one active Super Admin must remain.", 400);
+};
+
+/**
+ * Everything about a person that decides what they may open: role, sign-in flag, home squad,
+ * removed flag, and squad roles. Two equal snapshots mean their session can stay as it is.
+ * @param email - Access email.
+ * @returns A comparable string, or null when the person is not in Access.
+ */
+export const readAccessSnapshot = async (email: string): Promise<string | null> => {
+  const normalized = normalizeEmail(email);
+  if (!normalized) return null;
+  const [user, accounts] = await Promise.all([
+    prisma.user.findUnique({
+      where: { email: normalized },
+      select: { role: true, plannerAccess: true, squadId: true, deletedAt: true },
+    }),
+    prisma.squadAccount.findMany({ where: { email: normalized }, select: { squadId: true, role: true } }),
+  ]);
+  if (!user) return null;
+  const roles = accounts.map((row) => `${row.squadId}:${row.role}`).sort();
+  return JSON.stringify([user.role, user.plannerAccess, user.squadId, Boolean(user.deletedAt), roles]);
+};
+
 /**
  * Soft-delete an Access user: mark Removed, turn off sign-in, keep the row for cleanup.
  * @param email - Access email.
@@ -467,17 +502,3 @@ export const softDeleteAccessUser = async (email: string): Promise<void> => {
   invalidateAccessRegistryCache();
 };
 
-/**
- * Permanently delete an Access user and their follow-up squad rows.
- * Leaves Jira account / PersonHome so roster history can be cleaned separately.
- * @param email - Access email.
- */
-export const hardDeleteAccessUser = async (email: string): Promise<void> => {
-  const normalized = normalizeEmail(email);
-  if (!normalized) return;
-  await prisma.$transaction(async (tx) => {
-    await tx.squadAccount.deleteMany({ where: { email: normalized } });
-    await tx.user.delete({ where: { email: normalized } });
-  });
-  invalidateAccessRegistryCache();
-};

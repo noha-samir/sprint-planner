@@ -237,7 +237,7 @@ erDiagram
 
 - Never run migrations or destructive commands against the **production** branch by hand. Production migrations run only through the Vercel build (`prisma migrate deploy`).
 - Migrations are written offline (`prisma migrate diff ... --script`), tested on **staging** first, and must not modify or delete existing data without approval.
-- History is kept forever; people are soft-deleted (`User.deletedAt`).
+- Nothing is permanently deleted from the app: history is kept forever, squads are hidden (`Squad.hidden`), people are removed softly (`User.deletedAt`) and can be restored.
 
 ---
 
@@ -485,8 +485,8 @@ All routes are under `src/app/api/`. All except `/api/auth/*` need a session. Th
 | `/api/squad-pms/refresh` | POST | Read | PM flags for issue keys |
 | `/api/people` | GET · POST/PATCH/DELETE · PUT | Read · write (vacations) · super admin (duplicate homes) | Roster, vacations, duplicate homes |
 | `/api/people/borrow` | GET, POST | EM, super admin | People you can borrow · borrow one |
-| `/api/user-management` | GET · PATCH/PUT/DELETE | All roles · super admin | Access registry |
-| `/api/user-management/person` | POST, DELETE | Super admin | Create/update or delete a person |
+| `/api/user-management` | GET · PATCH/PUT | All roles · super admin | Access registry (squads are hidden, never deleted) |
+| `/api/user-management/person` | POST, DELETE | Super admin | Create/update a person · remove (soft delete) |
 | `/api/integrations/jira/config` | GET, PUT | Super admin | Squad Jira settings |
 | `/api/integrations/jira/status` | GET | Session | Is Jira connected |
 | `/api/integrations/jira/delivery` | GET, POST | EM, super admin | Delivery report · Excel export |
@@ -631,8 +631,8 @@ Status: ✅ done · 🔜 next · ⏳ later. Nothing below changes behaviour with
 
 | ID | Priority | Issue | Fix |
 | --- | --- | --- | --- |
-| S-1 | **Critical** | Turning off access, changing a role, or deleting a person does not sign them out (`user-management` PATCH, `user-management/person` POST/DELETE) | Bump `SessionVersion` on every access change |
-| S-2 | **High** | The last super admin can be disabled or deleted, leaving no admin | Server check on all those paths |
+| S-1 | **Critical** | ✅ Turning off access, changing a role or squad, or removing a person now signs them out | `SessionVersion` bump in `user-management` PATCH and `user-management/person` POST/DELETE |
+| S-2 | **High** | ✅ The last active super admin can no longer be disabled, demoted or removed | `assertActiveSuperAdminRemains` in `src/lib/access/registry.ts` |
 | S-3 | **High** | The rate limiter is in memory, so each Vercel instance has its own count | Shared store (e.g. Upstash / Vercel KV) |
 | S-4 | **High** | `GET /api/user-management` and `GET /api/people` write to the database, and any role can trigger it | Move the writes to explicit admin actions |
 | S-5 | Medium | CSP allows `unsafe-inline`/`unsafe-eval` and any `https:` host | Nonce-based CSP; limit `connect-src` |
@@ -650,8 +650,8 @@ Status: ✅ done · 🔜 next · ⏳ later. Nothing below changes behaviour with
 
 | ID | Priority | Issue | Fix |
 | --- | --- | --- | --- |
-| D-1 | **Critical** | Deleting a squad hard-deletes its sprint history, tasks and people (cascade) | Soft delete squads (`deletedAt`), "Deleted squads" view |
-| D-2 | **Critical** | Releasing a person's membership deletes their vacations (cascade) | Soft delete people everywhere, "Deleted people" view |
+| D-1 | **Critical** | ✅ Squads and people can no longer be permanently deleted. Squads are hidden (Hide / Restore) and people removed (Remove / Restore); history and stories are kept. A registry save soft-deletes people missing from it instead of erasing them | Permanent-delete routes, buttons and helpers removed |
+| D-2 | **Critical** | ✅ Removing a person from their home squad keeps them (with no home squad), so their vacations and borrows survive | `releaseMembership` in `src/lib/planner/personRoster.ts` |
 | D-3 | **High** | Every board save unlinks the Jira assignee map (`JiraAssigneeMap.resourceId` set to null) | Relink after save, or stop delete-and-recreate (P-1) |
 | D-4 | **High** | Server-side people changes don't bump the board version, so a stale tab can overwrite them | Bump the version on those writes |
 | D-5 | **High** | Start New Sprint archives first and saves later; a failed save leaves a stray archive, and a retry duplicates it | One server action in one transaction |
@@ -679,7 +679,7 @@ Status: ✅ done · 🔜 next · ⏳ later. Nothing below changes behaviour with
 | ID | Priority | Issue | Fix |
 | --- | --- | --- | --- |
 | E-1 | **High** | Some routes throw without try/catch and return a non-JSON 500 (squads, app-config, history, Jira config/status, parts of push, discover-em, pre-sign-in, user-management) | One `withRoute()` wrapper: auth, body parse, Zod, `PublicError` mapping, logging |
-| E-2 | **High** | One route returns raw internal error text (`pullContext.ts`) | Use `publicErrorResponse` |
+| E-2 | **High** | ✅ Pull no longer returns raw internal error text | `pullFailureResponse` uses `publicErrorResponse` |
 | E-3 | Medium | Five different error builders; the same errors map to 500 in some routes and 503 in others; 401 vs 403 mixed; bad JSON sometimes becomes a 400 validation message or 500 | One error map: `{ error: { code, message, details? } }` with fixed codes (`UNAUTHENTICATED`, `FORBIDDEN`, `VALIDATION`, `NOT_FOUND`, `CONFLICT`, `STALE_WRITE`, `PAYLOAD_TOO_LARGE`, `RATE_LIMITED`, `UPSTREAM_JIRA`, `INTERNAL`) |
 | E-4 | Medium | Several catches swallow errors silently (`squadPmNames`, `provisionSquadJira`, `appConfig`, ...) | Log, or return a typed result |
 | E-5 | Medium | Inconsistent paths: verbs in URLs (`/add`, `/clear`, `/refresh`, `/pull`, `/push`), ids sometimes in the query, two resources under `/api/people`, squad delete under `user-management`, POSTs that only read | New layout below, with the old paths kept as aliases during the move |
@@ -728,7 +728,7 @@ Proposed endpoint layout (E-5):
 
 ### Suggested order
 
-1. **Batch 1 (Critical):** S-1, S-2, D-1, D-2, E-2
+1. ✅ **Batch 1 (Critical):** S-1, S-2, D-1, D-2, E-2
 2. **Batch 2 (High, safe):** P-2, E-1 + E-3 (wrapper and error map), S-4, D-3, D-5
 3. **Batch 3 (High):** S-3, P-1, P-3, D-4, T-1
 4. **Batch 4 (Medium):** A-2 settings, E-5 endpoint layout, P-4 to P-7, S-5 to S-9, A-3

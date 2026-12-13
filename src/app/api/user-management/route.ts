@@ -4,19 +4,20 @@ import { NextResponse } from "next/server";
 import { ZodError, z } from "zod";
 import { auth } from "@/auth";
 import { forbidden, getSessionAccess } from "@/lib/access/server";
+import { PublicError } from "@/lib/http/publicError";
 import {
+  assertActiveSuperAdminRemains,
+  isActiveSuperAdmin,
   readAccessRegistry,
   setUserPlannerAccess,
   writeAccessRegistry,
   type AccessRegistry,
 } from "@/lib/access/registry";
 import { parseUserManagementWriteBody } from "@/lib/access/registryValidation";
-import { deleteSquadPlannerState } from "@/lib/authz/squadStorage";
 import {
   bumpSessionVersions,
   emailsNeedingSessionRevoke,
 } from "@/lib/authz/sessionRevocation";
-import { deleteSquadJiraConfig } from "@/lib/integrations/jira/configStore";
 import { provisionMissingSquadJiraConfigs } from "@/lib/integrations/jira/provisionSquadJira";
 import { sanitizeSquadKey } from "@/lib/authz/permissions";
 import {
@@ -33,8 +34,8 @@ const plannerAccessSchema = z.object({
   plannerAccess: z.boolean(),
 });
 
-const hasSuperAdmin = (registry: AccessRegistry) =>
-  registry.users.some((user) => user.role === "super_admin");
+/** True when at least one person can still sign in and manage Access. */
+const hasSuperAdmin = (registry: AccessRegistry) => registry.users.some(isActiveSuperAdmin);
 
 export async function GET() {
   const session = await auth();
@@ -85,11 +86,16 @@ export async function PATCH(request: Request) {
   if (!access || access.role !== "super_admin") return forbidden();
   try {
     const body = plannerAccessSchema.parse(await readJsonBody(request));
+    await assertActiveSuperAdminRemains([body.email], body.plannerAccess);
     await setUserPlannerAccess(body.email, body.plannerAccess);
+    await bumpSessionVersions([body.email]);
     return NextResponse.json({ email: body.email, plannerAccess: body.plannerAccess });
   } catch (error) {
     if (error instanceof ZodError) {
       return NextResponse.json({ error: "Enter an email and an access choice." }, { status: 400 });
+    }
+    if (error instanceof PublicError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
     }
     const missing = typeof error === "object" && error !== null && (error as { code?: string }).code === "P2025";
     if (missing) {
@@ -168,7 +174,7 @@ export async function PUT(request: Request) {
   }
 
   try {
-    await writeAccessRegistry(body, { allowSquadDeletion: false });
+    await writeAccessRegistry(body);
   } catch (error) {
     const detail = publicErrorMessage(error, "Save failed");
     return NextResponse.json({ error: `Could not save access. ${detail}` }, { status: 503 });
@@ -191,75 +197,4 @@ export async function PUT(request: Request) {
   }
 
   return NextResponse.json({ ok: true, revokedSessions: revoked.length, jiraMessages });
-}
-
-export async function DELETE(request: Request) {
-  const session = await auth();
-  const access = getSessionAccess(session);
-  if (!access || access.role !== "super_admin") return forbidden();
-
-  const squadId = sanitizeSquadKey(new URL(request.url).searchParams.get("squadId"));
-  if (!squadId) {
-    return NextResponse.json({ error: "squadId is required." }, { status: 400 });
-  }
-
-  let registry: AccessRegistry;
-  try {
-    registry = await readAccessRegistry();
-  } catch (error) {
-    const message = publicErrorMessage(error, "Failed to load access registry");
-    return NextResponse.json({ error: message }, { status: 503 });
-  }
-
-  const target = registry.squads.find((item) => item.id === squadId);
-  if (!target) {
-    return NextResponse.json({ error: "Squad not found." }, { status: 404 });
-  }
-
-  if (registry.squads.length <= 1) {
-    return NextResponse.json({ error: "At least one squad must remain." }, { status: 400 });
-  }
-
-  const otherVisible = registry.squads.filter((item) => item.id !== squadId && !item.hidden);
-  if (!target.hidden && otherVisible.length === 0) {
-    return NextResponse.json(
-      { error: "At least one active squad must remain. Hide it instead, or restore another squad first." },
-      { status: 400 },
-    );
-  }
-
-  const fallbackSquadId =
-    registry.squads.find((item) => item.id !== squadId && !item.hidden)?.id ??
-    registry.squads.find((item) => item.id !== squadId)?.id ??
-    "ventures";
-
-  const nextRegistry: AccessRegistry = {
-    ...registry,
-    squads: registry.squads.filter((item) => item.id !== squadId),
-    users: registry.users.map((item) =>
-      item.squadId === squadId ? { ...item, squadId: fallbackSquadId } : item,
-    ),
-    squadAccounts: registry.squadAccounts.map((item) =>
-      item.squadId === squadId ? { ...item, squadId: fallbackSquadId } : item,
-    ),
-  };
-
-  if (!hasSuperAdmin(nextRegistry)) {
-    return NextResponse.json(
-      { error: "At least one Super Admin must remain." },
-      { status: 400 },
-    );
-  }
-
-  await writeAccessRegistry(nextRegistry, { allowSquadDeletion: true });
-  const next = await readAccessRegistry();
-  const revoked = emailsNeedingSessionRevoke(registry, next);
-  if (revoked.length > 0) {
-    await bumpSessionVersions(revoked);
-  }
-
-  await deleteSquadPlannerState(squadId);
-  await deleteSquadJiraConfig(squadId);
-
-  return NextResponse.json({ ok: true, mode: "hard_delete" });
 }

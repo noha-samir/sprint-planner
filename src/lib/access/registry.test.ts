@@ -107,6 +107,7 @@ describe("readAccessRegistry cache", () => {
           findMany: vi.fn().mockResolvedValue(priorUsers),
           update: vi.fn(),
           deleteMany: vi.fn(),
+          updateMany: vi.fn(),
           createMany: vi.fn(),
         },
         squadAccount: { deleteMany: vi.fn(), createMany: vi.fn() },
@@ -153,7 +154,7 @@ describe("readAccessRegistry cache", () => {
       expect(tx.user.deleteMany).not.toHaveBeenCalled();
     });
 
-    it("creates new users and deletes only users removed from the registry", async () => {
+    it("creates new users and soft-deletes only users removed from the registry", async () => {
       const tx = await runWrite(
         [priorUser("admin@x.co", { role: "super_admin", squadId: null, title: null }), priorUser("gone@x.co")],
         [
@@ -165,7 +166,11 @@ describe("readAccessRegistry cache", () => {
       expect(tx.user.createMany).toHaveBeenCalledWith({
         data: [expect.objectContaining({ email: "new@x.co", role: "editor", squadId: "ventures" })],
       });
-      expect(tx.user.deleteMany).toHaveBeenCalledWith({ where: { email: { in: ["gone@x.co"] } } });
+      expect(tx.user.updateMany).toHaveBeenCalledWith({
+        where: { email: { in: ["gone@x.co"] }, deletedAt: null },
+        data: { deletedAt: expect.any(Date), plannerAccess: false },
+      });
+      expect(tx.user.deleteMany).not.toHaveBeenCalled();
       expect(tx.user.update).not.toHaveBeenCalled();
     });
 
@@ -183,6 +188,7 @@ describe("readAccessRegistry cache", () => {
       );
 
       expect(tx.user.update).not.toHaveBeenCalled();
+      expect(tx.user.updateMany).not.toHaveBeenCalled();
       expect(tx.user.deleteMany).not.toHaveBeenCalled();
     });
   });

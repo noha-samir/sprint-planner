@@ -179,6 +179,7 @@ export const recordMembershipOnAdd = async (
 
 /**
  * Drop home membership or a borrow when the person is removed from this squad.
+ * The person is kept with no home squad, so their vacations and borrows elsewhere survive.
  * @param squadId - Squad that is open.
  * @param accountIds - Jira accounts whose roster rows were removed.
  */
@@ -193,8 +194,10 @@ export const releaseMembership = async (squadId: string, accountIds: string[]) =
     where: { squadId: safe, jiraAccountId: { in: ids } },
     select: { jiraAccountId: true },
   });
-  await prisma.personHome.deleteMany({
+  // Keep the PersonHome row (it owns vacations and borrows); only clear the home squad.
+  await prisma.personHome.updateMany({
     where: { squadId: safe, jiraAccountId: { in: ids } },
+    data: { squadId: null },
   });
   // Clear Access sit squad when home membership on this squad is dropped.
   for (const row of removedHomes) {

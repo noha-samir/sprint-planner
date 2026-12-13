@@ -344,45 +344,6 @@ export default function UserManagementPage({ embedded = false }: { embedded?: bo
     }
   };
 
-  const permanentlyDeletePerson = async (user: AccessUserRow) => {
-    const email = user.email.trim().toLowerCase();
-    if (!user.deletedAt) {
-      setStatusMessage({ tone: "error", text: "Remove them first, then delete permanently from Removed." });
-      return;
-    }
-    const otherSuperAdmins = registry.users.filter((item) => item.role === "super_admin" && !item.deletedAt && item.email !== user.email);
-    if (user.role === "super_admin" && otherSuperAdmins.length === 0) {
-      setStatusMessage({ tone: "error", text: "At least one Super Admin must remain." });
-      return;
-    }
-    if (
-      !window.confirm(
-        `Permanently delete ${personLabel(user)}?\n\nThis removes them from Access Control. It cannot be undone.`,
-      )
-    ) {
-      return;
-    }
-    setBusyKey(`user-hard-delete-${email}`);
-    setStatusMessage(null);
-    try {
-      const response = await fetch("/api/user-management/person", {
-        method: "DELETE",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, permanent: true }),
-      });
-      if (!response.ok) {
-        setStatusMessage({ tone: "error", text: await readError(response, "Could not permanently delete this person.") });
-        return;
-      }
-      invalidateSquadPeopleCache();
-      window.dispatchEvent(new CustomEvent("people-roster-refresh"));
-      setStatusMessage({ tone: "success", text: `${personLabel(user)} permanently deleted.` });
-      void load("refresh");
-    } finally {
-      setBusyKey(null);
-    }
-  };
-
   const putRegistry = async (
     mutate: (fresh: UserManagementPayload) => Pick<AccessRegistry, "squads"> | string,
   ): Promise<{ error: string } | { jiraNote: string }> => {
@@ -479,30 +440,6 @@ export default function UserManagementPage({ embedded = false }: { embedded?: bo
         return;
       }
       setStatusMessage({ tone: "success", text: `Squad "${squad.name}" ${hide ? "hidden" : "restored"}.` });
-      notifySquadRegistryUpdated();
-      void load("refresh");
-    } finally {
-      setBusyKey(null);
-    }
-  };
-
-  const deleteSquad = async (squad: Squad) => {
-    if (
-      !window.confirm(
-        `Permanently delete squad "${squad.name}"?\n\nThis cannot be undone. Users on this squad move to another squad. Hide it instead to keep its data.`,
-      )
-    ) {
-      return;
-    }
-    setBusyKey(`squad-delete-${squad.id}`);
-    setStatusMessage(null);
-    try {
-      const response = await fetch(`/api/user-management?squadId=${encodeURIComponent(squad.id)}`, { method: "DELETE" });
-      if (!response.ok) {
-        setStatusMessage({ tone: "error", text: await readError(response, "Failed to delete squad.") });
-        return;
-      }
-      setStatusMessage({ tone: "success", text: `Squad "${squad.name}" deleted.` });
       notifySquadRegistryUpdated();
       void load("refresh");
     } finally {
@@ -704,14 +641,6 @@ export default function UserManagementPage({ embedded = false }: { embedded?: bo
                             >
                               {squad.hidden ? "Restore" : "Hide"}
                             </button>
-                            <button
-                              type="button"
-                              className="btn-danger px-2 py-1 text-[11px]"
-                              disabled={busy}
-                              onClick={() => void deleteSquad(squad)}
-                            >
-                              {busyKey === `squad-delete-${squad.id}` ? "…" : "Delete"}
-                            </button>
                           </div>
                         ) : null}
                       </div>
@@ -909,18 +838,7 @@ export default function UserManagementPage({ embedded = false }: { embedded?: bo
                             <button type="button" className="btn-secondary px-3 py-1.5 text-xs" disabled={busy} onClick={() => openEditPerson(user)}>
                               {removed ? "Restore" : "Edit"}
                             </button>
-                            {removed ? (
-                              <button
-                                type="button"
-                                className="btn-danger px-3 py-1.5 text-xs"
-                                disabled={busy}
-                                onClick={() => void permanentlyDeletePerson(user)}
-                              >
-                                {busyKey === `user-hard-delete-${user.email.trim().toLowerCase()}`
-                                  ? "Deleting…"
-                                  : "Remove permanently"}
-                              </button>
-                            ) : (
+                            {removed ? null : (
                               <button
                                 type="button"
                                 className="btn-danger px-3 py-1.5 text-xs"

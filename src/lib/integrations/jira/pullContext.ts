@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { publicErrorResponse } from "@/lib/http/publicErrorResponse";
 import { readSquadJiraConfig } from "@/lib/integrations/jira/configStore";
 import { JiraApiError } from "@/lib/integrations/jira/jiraErrors";
 import { resolveSquadEmAccountId } from "@/lib/integrations/jira/squadEmAccount";
@@ -42,6 +43,7 @@ export const loadPullContext = (squadId: string): Promise<PullContext> => {
 
 /**
  * JSON error for a pull that threw. Database pool errors are 503 so the client can retry.
+ * Any other error is logged on the server and the user sees a generic message.
  * @param error - Caught failure from config lookup or Jira sync.
  */
 export const pullFailureResponse = (error: unknown): NextResponse => {
@@ -55,6 +57,5 @@ export const pullFailureResponse = (error: unknown): NextResponse => {
       { status: 503 },
     );
   }
-  const message = error instanceof Error ? error.message : "Failed to pull task from Jira";
-  return NextResponse.json({ error: message.slice(0, 300) || "Failed to pull task from Jira" }, { status: 500 });
+  return publicErrorResponse(error, "Failed to pull task from Jira", { event: "jira_pull_failed" });
 };
