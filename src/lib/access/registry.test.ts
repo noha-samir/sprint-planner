@@ -100,9 +100,13 @@ describe("readAccessRegistry cache", () => {
       ...overrides,
     });
 
-    const runWrite = async (priorUsers: unknown[], users: Parameters<typeof writeAccessRegistry>[0]["users"]) => {
+    const runWrite = async (
+      priorUsers: unknown[],
+      users: Parameters<typeof writeAccessRegistry>[0]["users"],
+      priorSquads: unknown[] = [],
+    ) => {
       const tx = {
-        squad: { upsert: vi.fn(), deleteMany: vi.fn() },
+        squad: { findMany: vi.fn().mockResolvedValue(priorSquads), update: vi.fn(), createMany: vi.fn(), deleteMany: vi.fn() },
         user: {
           findMany: vi.fn().mockResolvedValue(priorUsers),
           update: vi.fn(),
@@ -125,6 +129,20 @@ describe("readAccessRegistry cache", () => {
       });
       return tx;
     };
+
+    it("writes squads only when they are new or changed", async () => {
+      const admin = { email: "admin@x.co", role: "super_admin" as const, squadId: null, plannerAccess: true };
+      const same = { id: "ventures", name: "Alpha", emEmail: "em@x.co", pmEmails: [], hidden: false };
+      const unchanged = await runWrite([priorUser("admin@x.co", { role: "super_admin", squadId: null })], [admin], [same]);
+      expect(unchanged.squad.update).not.toHaveBeenCalled();
+      expect(unchanged.squad.createMany).not.toHaveBeenCalled();
+      const renamed = await runWrite([priorUser("admin@x.co", { role: "super_admin", squadId: null })], [admin], [
+        { ...same, name: "Old name" },
+      ]);
+      expect(renamed.squad.update).toHaveBeenCalledTimes(1);
+      const created = await runWrite([priorUser("admin@x.co", { role: "super_admin", squadId: null })], [admin], []);
+      expect(created.squad.createMany).toHaveBeenCalledTimes(1);
+    });
 
     it("updates existing users in place without touching jira identity or sync fields", async () => {
       const tx = await runWrite(

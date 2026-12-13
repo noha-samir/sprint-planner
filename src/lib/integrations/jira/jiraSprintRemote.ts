@@ -107,15 +107,33 @@ export const moveJiraIssueToSprint = async (
   credentials: JiraApiCredentials,
   sprintId: number,
   issueKey: string,
+): Promise<void> => moveJiraIssuesToSprint(credentials, sprintId, [issueKey]);
+
+/** Most issues Jira accepts in one "move to sprint" call. */
+export const JIRA_SPRINT_MOVE_BATCH = 50;
+
+/**
+ * Move several issues into a sprint in one Jira call (at most JIRA_SPRINT_MOVE_BATCH).
+ * Jira applies the whole batch or rejects it, so on failure the caller can retry one by one.
+ * @param credentials - Signed-in Jira credentials.
+ * @param sprintId - Target sprint.
+ * @param issueKeys - Issue keys to move.
+ */
+export const moveJiraIssuesToSprint = async (
+  credentials: JiraApiCredentials,
+  sprintId: number,
+  issueKeys: string[],
 ): Promise<void> => {
+  if (issueKeys.length === 0) return;
   const response = await jiraAgileFetch(credentials, `/sprint/${sprintId}/issue`, {
     method: "POST",
-    body: JSON.stringify({ issues: [issueKey] }),
+    body: JSON.stringify({ issues: issueKeys }),
   });
   if (!response.ok) {
     await response.text().catch(() => "");
+    const label = issueKeys.length === 1 ? issueKeys[0] : `${issueKeys.length} stories`;
     throw new JiraApiError(
-      publicJiraErrorMessage(response.status, `Failed to add ${issueKey} to the Jira sprint`),
+      publicJiraErrorMessage(response.status, `Failed to add ${label} to the Jira sprint`),
       response.status,
     );
   }

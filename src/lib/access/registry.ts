@@ -312,24 +312,32 @@ const registryDb = (): PrismaClient => {
 /** Upsert squads, update users in place, soft-delete missing users, and replace squadAccounts, in one transaction. */
 const writeRegistryRows = async (normalized: AccessRegistry): Promise<void> => {
   await registryDb().$transaction(async (tx) => {
+    // Squads: one read, then create the new ones in one statement and update only the ones that changed.
+    const priorSquads = await tx.squad.findMany({
+      select: { id: true, name: true, emEmail: true, pmEmails: true, hidden: true },
+    });
+    const priorSquadById = new Map(priorSquads.map((row) => [row.id, row]));
+    const newSquads: Prisma.SquadCreateManyInput[] = [];
     for (const squad of normalized.squads) {
-      await tx.squad.upsert({
-        where: { id: squad.id },
-        create: {
-          id: squad.id,
-          name: squad.name,
-          emEmail: squad.emEmail,
-          pmEmails: squad.pmEmails,
-          hidden: Boolean(squad.hidden),
-        },
-        update: {
-          name: squad.name,
-          emEmail: squad.emEmail,
-          pmEmails: squad.pmEmails,
-          hidden: Boolean(squad.hidden),
-        },
-      });
+      const fields = {
+        name: squad.name,
+        emEmail: squad.emEmail,
+        pmEmails: squad.pmEmails,
+        hidden: Boolean(squad.hidden),
+      };
+      const prior = priorSquadById.get(squad.id);
+      if (!prior) {
+        newSquads.push({ id: squad.id, ...fields });
+        continue;
+      }
+      const unchanged =
+        prior.name === fields.name &&
+        prior.emEmail === fields.emEmail &&
+        prior.hidden === fields.hidden &&
+        JSON.stringify(prior.pmEmails) === JSON.stringify(fields.pmEmails);
+      if (!unchanged) await tx.squad.update({ where: { id: squad.id }, data: fields });
     }
+    if (newSquads.length > 0) await tx.squad.createMany({ data: newSquads });
 
     // Users are updated in place, never deleted and recreated: the row id is what Resource.userId
     // points at (ON DELETE SET NULL), and jiraAccountId / Jira sync state are not part of the registry payload.

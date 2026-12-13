@@ -5,7 +5,7 @@ import { requireWriteAccess } from "@/lib/integrations/jira/apiAuth";
 import { JiraApiError } from "@/lib/integrations/jira/client";
 import { projectKeyFromIssueKey } from "@/lib/integrations/jira/issueKey";
 import { partitionJiraSprintAdd, type OpenJiraSprint } from "@/lib/integrations/jira/jiraSprint";
-import { listOpenJiraSprints, moveJiraIssueToSprint } from "@/lib/integrations/jira/jiraSprintRemote";
+import { listOpenJiraSprints, JIRA_SPRINT_MOVE_BATCH, moveJiraIssuesToSprint, moveJiraIssueToSprint } from "@/lib/integrations/jira/jiraSprintRemote";
 import { requireJiraApiCredentials } from "@/lib/authz/sessionJiraCredentials";
 import { withRoute, validationError, toErrorResponse } from "@/lib/http/apiError";
 
@@ -107,18 +107,32 @@ async function handlePOST(request: Request) {
       continue;
     }
 
-    for (const row of rows) {
+    const markAdded = (row: (typeof rows)[number]) =>
+      added.push({
+        taskId: row.taskId,
+        storyName: row.storyName,
+        jiraSprintId: sprint.jiraSprintId,
+        jiraSprintName: sprint.jiraSprintName,
+      });
+    // One Jira call per batch of stories; if a batch is rejected, retry its stories one by one
+    // so each failure is reported against the right story.
+    for (let start = 0; start < rows.length; start += JIRA_SPRINT_MOVE_BATCH) {
+      const batch = rows.slice(start, start + JIRA_SPRINT_MOVE_BATCH);
       try {
-        await moveJiraIssueToSprint(credentials, sprint.jiraSprintId, row.issueKey);
-        added.push({
-          taskId: row.taskId,
-          storyName: row.storyName,
-          jiraSprintId: sprint.jiraSprintId,
-          jiraSprintName: sprint.jiraSprintName,
-        });
-      } catch (error) {
-        const reason = error instanceof JiraApiError ? error.message : "Could not add the Jira sprint";
-        failed.push({ taskId: row.taskId, storyName: row.storyName, reason });
+        await moveJiraIssuesToSprint(credentials, sprint.jiraSprintId, batch.map((row) => row.issueKey));
+        batch.forEach(markAdded);
+        continue;
+      } catch {
+        // Fall through to one by one.
+      }
+      for (const row of batch) {
+        try {
+          await moveJiraIssueToSprint(credentials, sprint.jiraSprintId, row.issueKey);
+          markAdded(row);
+        } catch (error) {
+          const reason = error instanceof JiraApiError ? error.message : "Could not add the Jira sprint";
+          failed.push({ taskId: row.taskId, storyName: row.storyName, reason });
+        }
       }
     }
   }
