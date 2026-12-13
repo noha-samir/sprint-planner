@@ -9,6 +9,7 @@ import { applyAssigneeMappings } from "./autoAssigneeMap";
 import { MISSING_JIRA_EMAIL } from "./missingJiraEmail";
 import type { SquadJiraConfig } from "./types";
 import { fetchJiraUserByAccountId } from "./userSearch";
+import { createPersonHome } from "@/lib/people/personHomeStore";
 
 export type PersonAccountSync = {
   accountId: string;
@@ -252,9 +253,7 @@ const pointHomeAtAccount = async (squadId: string, name: string, displayName: st
   });
   if (!current) return;
   await prisma.$transaction(async (tx) => {
-    await tx.personHome.create({
-      data: { jiraAccountId: accountId, squadId: current.squadId, resourceName: nextName },
-    });
+    await createPersonHome(tx, { accountId, squadId: current.squadId, resourceName: nextName });
     if (current.vacations.length > 0) {
       await tx.personVacation.updateMany({
         where: { jiraAccountId: current.jiraAccountId },

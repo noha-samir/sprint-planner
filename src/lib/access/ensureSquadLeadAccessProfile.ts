@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/db/prisma";
 import type { Squad } from "./registry";
+import { createPersonHome } from "@/lib/people/personHomeStore";
 
 type LeadKind = "em" | "pm";
 
@@ -113,13 +114,7 @@ export const ensureSquadLeadAccessProfiles = async (
       lead.email;
 
     if (!home) {
-      await prisma.personHome.create({
-        data: {
-          jiraAccountId: accountId,
-          squadId: lead.squadId,
-          resourceName: displayName,
-        },
-      });
+      await createPersonHome(prisma, { accountId, squadId: lead.squadId, resourceName: displayName });
     } else if (!home.squadId) {
       await prisma.personHome.update({
         where: { jiraAccountId: accountId },

@@ -5,6 +5,21 @@ import nextTs from "eslint-config-next/typescript";
 const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
+  // A person's home squad is written only by the person service's store.
+  {
+    files: ["src/**/*.{ts,tsx}"],
+    ignores: ["src/lib/people/personHomeStore.ts", "src/**/*.test.{ts,tsx}"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector:
+            "MemberExpression[object.property.name='personHome'][property.name=/^(create|createMany|upsert)$/]",
+          message: "Write PersonHome rows through createPersonHome / upsertPersonHome in @/lib/people.",
+        },
+      ],
+    },
+  },
   // The issue tracker (Jira today) is reached only through src/lib/tracker, so it can be swapped.
   {
     files: ["src/**/*.{ts,tsx}"],

@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { ZodError, z } from "zod";
 import { isSuperAdminAccess } from "@/lib/access/server";
 import { requireReadAccess, requireSuperAdminAccess } from "@/lib/tracker";
-import { choosePersonHome, listDuplicateHomes, loadSquadPeople } from "@/lib/planner/personRoster";
+import { choosePersonHome, listDuplicateHomes, loadSquadPeople } from "@/lib/people";
 import { withRoute, toErrorResponse } from "@/lib/http/apiError";
 
 const membershipError = (error: unknown, fallback: string) =>

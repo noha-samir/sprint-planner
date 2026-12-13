@@ -12,7 +12,7 @@ import {
   deletePersonVacation,
   loadVacationOwner,
   updatePersonVacation,
-} from "@/lib/planner/personRoster";
+} from "@/lib/people";
 import { canEditPersonVacation } from "@/lib/planner/vacationAccess";
 import { withRoute, toErrorResponse } from "@/lib/http/apiError";
 

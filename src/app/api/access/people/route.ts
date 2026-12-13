@@ -2,7 +2,7 @@ import { readJsonBody } from "@/lib/http/readJsonBody";
 import { NextResponse } from "next/server";
 import { ZodError, z } from "zod";
 import { auth } from "@/auth";
-import { AccessPersonError, createOrUpdateAccessPerson } from "@/lib/access/createAccessPerson";
+import { AccessPersonError, createOrUpdateAccessPerson } from "@/lib/people";
 import { PERSON_TITLES } from "@/lib/access/personTitle";
 import {
   assertActiveSuperAdminRemains,

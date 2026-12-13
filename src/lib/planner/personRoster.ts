@@ -7,6 +7,7 @@ import { borrowedHomeSquadLabel, canBorrowHomeOntoSquad } from "./noHomeBorrow";
 import { personIsTracked } from "./personPlacement";
 import { duplicateHomeAccounts, expandDateRange } from "./personCapacity";
 import { mirrorAccessUserHome } from "./setPersonHomeSquad";
+import { createPersonHome, upsertPersonHome } from "@/lib/people/personHomeStore";
 
 export class PersonMembershipError extends PublicError {
   constructor(message: string, status = 409) {
@@ -74,11 +75,7 @@ export const choosePersonHome = async (accountId: string, squadId: string) => {
   }
   // Home, borrows and the Access mirror change together or not at all.
   await prisma.$transaction(async (tx) => {
-    await tx.personHome.upsert({
-      where: { jiraAccountId: account },
-      create: { jiraAccountId: account, squadId: safe, resourceName: chosen.resourceName },
-      update: { squadId: safe, resourceName: chosen.resourceName },
-    });
+    await upsertPersonHome(tx, { accountId: account, squadId: safe, resourceName: chosen.resourceName });
     for (const other of maps) {
       if (other.squadId === safe) continue;
       await tx.personBorrow.upsert({
@@ -126,8 +123,9 @@ export const recordMembershipOnAdd = async (
     if (!only) {
       throw new PersonMembershipError("This person has no home squad yet. Add them as a home member first.");
     }
-    home = await prisma.personHome.create({
-      data: { jiraAccountId: account, squadId: only.squadId, resourceName: only.resourceName },
+    await createPersonHome(prisma, { accountId: account, squadId: only.squadId, resourceName: only.resourceName });
+    home = await prisma.personHome.findUnique({
+      where: { jiraAccountId: account },
       include: { squad: { select: { id: true, name: true } } },
     });
     await mirrorAccessUserHome(account);
@@ -173,9 +171,7 @@ export const recordMembershipOnAdd = async (
       `"${home.resourceName}" is borrow-only with no home. Borrow them onto this squad instead of adding as home.`,
     );
   }
-  await prisma.personHome.create({
-    data: { jiraAccountId: account, squadId: safe, resourceName: name },
-  });
+  await createPersonHome(prisma, { accountId: account, squadId: safe, resourceName: name });
   await mirrorAccessUserHome(account);
   return { typeFromHome: null };
 };

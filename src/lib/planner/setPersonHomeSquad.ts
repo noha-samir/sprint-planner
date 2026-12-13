@@ -1,14 +1,14 @@
 import { PublicError } from "@/lib/http/publicError";
-import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
 import { sanitizeSquadKey } from "@/lib/authz/permissions";
 import { linkPersonKeys } from "@/lib/planner/personIdentity";
 import { bumpBoardVersion } from "@/lib/planner/boardVersion";
 import { squadSprintCapacityHours } from "@/lib/planner/sprintSettingsStore";
 import type { ResourceType } from "@/lib/scheduler/types";
+import { upsertPersonHome, type PeopleDb } from "@/lib/people/personHomeStore";
 
 /** The Prisma client or an open transaction, so callers can run these steps inside their own transaction. */
-export type PeopleDb = Prisma.TransactionClient | typeof prisma;
+export type { PeopleDb } from "@/lib/people/personHomeStore";
 
 export class SetPersonHomeError extends PublicError {
   constructor(message: string, status = 400) {
@@ -247,11 +247,7 @@ export const setPersonHomeSquad = async (input: SetPersonHomeInput): Promise<Set
   const resourceType = input.resourceType ?? "BE";
 
   if (input.mode === "clear" || !input.squadId) {
-    await prisma.personHome.upsert({
-      where: { jiraAccountId: accountId },
-      create: { jiraAccountId: accountId, squadId: null, resourceName },
-      update: { squadId: null, resourceName },
-    });
+    await upsertPersonHome(prisma, { accountId, squadId: null, resourceName });
     if (email) {
       await prisma.user.updateMany({
         where: { email },
@@ -324,11 +320,7 @@ export const setPersonHomeSquad = async (input: SetPersonHomeInput): Promise<Set
       });
     }
 
-    await tx.personHome.upsert({
-      where: { jiraAccountId: accountId },
-      create: { jiraAccountId: accountId, squadId, resourceName },
-      update: { squadId, resourceName },
-    });
+    await upsertPersonHome(tx, { accountId, squadId, resourceName });
 
     let resource: SetPersonHomeResult["resource"] = null;
     if (ensureResource) {

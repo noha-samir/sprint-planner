@@ -400,6 +400,7 @@ src/
     planner/               Board helpers: bulk paste, carry-over, people and homes, vacations, sprint guard, settings store
     integrations/jira/     Everything that talks to Jira: push, pull, search, comments, sprints, delivery report
     tracker/               The `Tracker` interface API routes use, and its Jira implementation
+    people/                The person service (`@/lib/people`) and the only PersonHome writer
     access/                Roles, capabilities, access registry, person profiles
     authz/                 Session scope, entitlements, board storage (DB <-> board), Jira credentials
     http/                  PublicError, error responses, JSON body reader with size limits
@@ -730,7 +731,7 @@ Status: ✅ done · 🔜 next · ⏳ later. Nothing below changes behaviour with
 | --- | --- | --- | --- |
 | A-1 | Medium | Jira is not swappable (see section 14) | ✅ Wrapped: `Tracker` interface (sign-in included), `@/lib/tracker` and `@/lib/tracker/shared` are the only way in, enforced by ESLint; one Jira client. Sign-in stays Jira API key while Jira is used. The steps for another tool are the TODO list in section 14 |
 | A-2 | Medium | (part 1 ✅) No squad id is built into the code: the default comes from `DEFAULT_SQUAD_ID` or the first visible squad, and an empty squad id falls back to the caller's own squad instead of a fixed one. Still open (needs an owner decision on the design): the two mobile app names (stored on tasks and used in Jira sub-task titles), Friday/Saturday weekend, 16:00 cutoff, statuses, squad ids from names | Settings edited by the super admin |
-| A-3 | Medium | (Jira client ✅) Every Jira request, sign-in included, goes through `jiraFetch` / `jiraAgileFetch` in `client.ts` (one auth header, retry on 429/502/503). Still open: seven places create users, homes or Jira accounts | One person service |
+| A-3 | Medium | ✅ One person service: routes use `@/lib/people` (join, borrow, move home, choose home, Access person, days off). The PersonHome row is written only by `src/lib/people/personHomeStore.ts`, enforced by ESLint. One Jira client (`jiraFetch` / `jiraAgileFetch`). Each flow keeps its own rules | Done |
 | A-4 | Medium | Big files: `TaskTable.tsx` (6,000 lines), `deliveryReport.ts` (2,000), `usePlannerStore.ts` (1,500), `bulkTaskPaste.ts` (1,400), `squadStorage.ts` (1,000) | Split by feature |
 | A-5 | Medium | ✅ Development hours per day are a shared setting (`SprintSettings.devHoursPerDay`, default 6, Squad → Sprint). Preparation hours are the rest of the day, so the split always adds up to the hours per day | Done |
 | A-6 | Low | ✅ Every exported function has a short doc comment and every file has a header (155 functions, 54 headers added; comments only) | Keep it up in new code |

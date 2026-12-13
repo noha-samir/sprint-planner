@@ -4,13 +4,13 @@ import { ZodError, z } from "zod";
 import { resourceTypeFromPersonTitle, personTitleOrNull } from "@/lib/access/personTitle";
 import { sanitizeSquadKey } from "@/lib/authz/permissions";
 import { prisma } from "@/lib/db/prisma";
-import { requireWriteAccess, createMappedResource } from "@/lib/tracker";
+import { requireWriteAccess } from "@/lib/tracker";
 import {
   borrowedHomeSquadLabel,
   filterNoHomeBorrowPeople,
   NO_HOME_BORROW_SOURCE,
 } from "@/lib/planner/noHomeBorrow";
-import { PersonMembershipError } from "@/lib/planner/personRoster";
+import { createMappedResource, PersonMembershipError } from "@/lib/people";
 import { withRoute, toErrorResponse } from "@/lib/http/apiError";
 import { trackBoardVersions } from "@/lib/planner/boardVersion";
 
