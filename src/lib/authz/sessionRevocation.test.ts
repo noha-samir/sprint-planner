@@ -5,6 +5,8 @@ import {
   bumpSessionVersions,
   emailsNeedingSessionRevoke,
   getSessionVersion,
+  revokedWhenCheckFails,
+  SESSION_UNVERIFIED_GRACE_MS,
   SESSION_VERSION_CACHE_MS,
 } from "./sessionRevocation";
 
@@ -97,5 +99,22 @@ describe("emailsNeedingSessionRevoke", () => {
     previous.squadAccounts = [{ email: "viewer@example.com", role: "reviewer", squadId: "ventures" }];
     const next = base();
     expect(emailsNeedingSessionRevoke(previous, next)).toEqual(["viewer@example.com"]);
+  });
+});
+
+describe("revokedWhenCheckFails", () => {
+  const now = 10_000_000;
+
+  it("applies a revocation this server already knows about", () => {
+    expect(revokedWhenCheckFails(1, 2, now, now)).toBe(true);
+    expect(revokedWhenCheckFails(2, 2, now, now)).toBe(false);
+  });
+
+  it("keeps a recently checked session through a short database outage", () => {
+    expect(revokedWhenCheckFails(0, undefined, now - 60_000, now)).toBe(false);
+  });
+
+  it("fails closed once the session has gone unchecked past the grace period", () => {
+    expect(revokedWhenCheckFails(0, undefined, now - SESSION_UNVERIFIED_GRACE_MS - 1, now)).toBe(true);
   });
 });

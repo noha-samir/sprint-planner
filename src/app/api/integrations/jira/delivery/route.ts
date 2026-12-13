@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { LARGE_JSON_BODY_LIMIT, readJsonBody } from "@/lib/http/readJsonBody";
 import { NextResponse } from "next/server";
 import { requireJiraApiCredentials } from "@/lib/authz/sessionJiraCredentials";
@@ -116,6 +117,16 @@ async function handleGET(request: Request) {
   }
 }
 
+/** Shape check for the export body: the report already shown on screen (rows are built into Excel as is). */
+const exportBodySchema = z
+  .object({
+    from: z.string().regex(DATE),
+    to: z.string().regex(DATE),
+    records: z.array(z.record(z.string(), z.unknown())).max(50_000),
+    summary: z.record(z.string(), z.unknown()),
+  })
+  .passthrough();
+
 /**
  * Excel file from the rows already on screen, so export does not call Jira again.
  */
@@ -126,14 +137,17 @@ async function handlePOST(request: Request) {
   }
   const denied = deliveryForbidden(authResult.access, authResult.squadId);
   if (denied) return denied;
-  const body = (await readJsonBody(request, LARGE_JSON_BODY_LIMIT).catch(() => null)) as DeliveryReport | null;
-  if (!body || !Array.isArray(body.records) || !body.summary || !body.from || !body.to) {
+  const raw = await readJsonBody(request, LARGE_JSON_BODY_LIMIT).catch(() => null);
+  const parsed = exportBodySchema.safeParse(raw);
+  if (!parsed.success) {
     return NextResponse.json({ error: "The report to export is missing." }, { status: 400 });
   }
+  const body = parsed.data as unknown as DeliveryReport;
   try {
     const { buildDeliveryWorkbook } = await import("@/lib/integrations/jira/deliveryReportExcel");
     const file = await buildDeliveryWorkbook(body);
-    const filename = `delivery-${body.from}-to-${body.to}.xlsx`;
+    // Dates are checked as YYYY-MM-DD above, so the filename cannot carry quotes or paths.
+    const filename = `delivery-${parsed.data.from}-to-${parsed.data.to}.xlsx`;
     return new NextResponse(new Uint8Array(file), {
       headers: {
         "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",

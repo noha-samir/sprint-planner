@@ -33,7 +33,10 @@ async function handlePOST(request: Request, context: { params: Promise<{ taskId:
 
     const { squadConfig, emAccountId, pmAccountIds } = await loadPullContext(authResult.squadId);
     const plannerPeople = body.plannerPeople ?? body.plannerNames ?? [];
-    const result = await syncTaskFromJira(task, squadConfig, plannerPeople, emAccountId, pmAccountIds);
+    const result = await syncTaskFromJira(task, squadConfig, plannerPeople, emAccountId, pmAccountIds, {
+      squadId: authResult.squadId,
+      email: authResult.access.email,
+    });
     return NextResponse.json(result);
   } catch (error) {
     return pullFailureResponse(error);

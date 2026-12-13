@@ -107,6 +107,8 @@ const closeSubtasksAsDone = async (
 export const syncTaskToJira = async (
   task: Task,
   squadConfig: SquadJiraConfig,
+  /** Squad and signed-in email, so the squad's own Jira site is used (not the first configured one). */
+  scope?: { squadId?: string | null; email?: string },
 ): Promise<SyncTaskToJiraResult> => {
   if (isDiscopedTaskStatus(task.status)) {
     throw new JiraApiError("Discoped stories are not synced to Jira", 400);
@@ -122,7 +124,7 @@ export const syncTaskToJira = async (
     throw new JiraApiError("Configure a Jira project key in squad settings", 400);
   }
 
-  const credentials = await requireJiraApiCredentials();
+  const credentials = await requireJiraApiCredentials(scope?.squadId, scope?.email);
   const children = await listParentSubtasks(credentials, parentIssueKey);
   const discovered = matchAllRoleSubtasksFromSummaries(children);
   const jiraMeta = mergeDiscoveredIntoJiraMeta(parentIssueKey, task, task.jira, discovered);

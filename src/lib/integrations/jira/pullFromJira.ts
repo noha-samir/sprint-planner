@@ -243,6 +243,8 @@ export const syncTaskFromJira = async (
   plannerPeople: PlannerPersonRef[] | string[] = [],
   emAccountId?: string | null,
   pmAccountIds?: string[] | null,
+  /** Squad and signed-in email, so the squad's own Jira site is used (not the first configured one). */
+  scope?: { squadId?: string | null; email?: string },
 ): Promise<SyncTaskFromJiraResult> => {
   if (isDiscopedTaskStatus(task.status)) {
     throw new JiraApiError("Discoped stories are not synced from Jira", 400);
@@ -254,7 +256,7 @@ export const syncTaskFromJira = async (
     throw new JiraApiError("Story link is not a valid Jira issue URL or key", 400);
   }
 
-  const credentials = await requireJiraApiCredentials();
+  const credentials = await requireJiraApiCredentials(scope?.squadId, scope?.email);
   const fieldIds = squadConfig.parentStoryFields;
   const parentFieldList = [
     "summary",

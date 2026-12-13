@@ -1,15 +1,23 @@
+/**
+ * Structured JSON logger for the server. Every field goes through the redaction rules in redact.ts
+ * (emails masked, secrets and tokens removed, long text cut), so call sites cannot leak them.
+ */
 import "server-only";
+import { redactField, redactText } from "./redact";
 
 type LogLevel = "info" | "warn" | "error";
 
-type LogFields = Record<string, string | number | boolean | null | undefined>;
+type LogFields = Record<string, unknown>;
 
 const write = (level: LogLevel, message: string, fields?: LogFields) => {
+  const safeFields = Object.fromEntries(
+    Object.entries(fields ?? {}).map(([key, value]) => [key, redactField(key, value)]),
+  );
   const payload = {
     level,
-    message,
+    message: redactText(message),
     time: new Date().toISOString(),
-    ...fields,
+    ...safeFields,
   };
   const line = JSON.stringify(payload);
   if (level === "error") {

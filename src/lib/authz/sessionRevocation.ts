@@ -32,6 +32,37 @@ export const getSessionVersion = async (email: string): Promise<number> => {
 };
 
 /**
+ * Last version this server process saw for an email, even if the cache entry expired.
+ * Used when the database is unreachable, so a known revocation still applies.
+ * @param email - Account email.
+ * @returns The cached version, or undefined when this process never looked it up.
+ */
+export const lastKnownSessionVersion = (email: string): number | undefined =>
+  sessionVersionCache.get(normalizeEmail(email))?.version;
+
+/** How long a session may go without a successful version check before it is treated as revoked. */
+export const SESSION_UNVERIFIED_GRACE_MS = 15 * 60 * 1000;
+
+/**
+ * Whether a session must be treated as revoked when the version check failed.
+ * Bounded fail-open: a short database hiccup (for example a cold start) keeps people signed in,
+ * a known revocation or a long outage does not.
+ * @param tokenVersion - Version stored in the session token.
+ * @param cachedVersion - Last version this process saw, if any.
+ * @param verifiedAtMs - When the session's version was last checked successfully.
+ * @param nowMs - Current time.
+ */
+export const revokedWhenCheckFails = (
+  tokenVersion: number,
+  cachedVersion: number | undefined,
+  verifiedAtMs: number,
+  nowMs: number,
+): boolean => {
+  if (cachedVersion !== undefined) return cachedVersion !== tokenVersion;
+  return nowMs - verifiedAtMs > SESSION_UNVERIFIED_GRACE_MS;
+};
+
+/**
  * Bump session versions for many emails so existing JWTs are treated as revoked.
  * Side effects: clears those emails from the local session-version cache.
  */

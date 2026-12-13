@@ -9,7 +9,7 @@ import { verifyJiraEmailAndApiKey } from "@/lib/authz/jiraSignIn";
 import { sanitizeSquadKey } from "@/lib/authz/permissions";
 import { resolveEntitlements } from "@/lib/authz/resolveEntitlements";
 import { forgetSessionJiraCredentials } from "@/lib/authz/sessionJiraCredentials";
-import { getSessionVersion } from "@/lib/authz/sessionRevocation";
+import { getSessionVersion, lastKnownSessionVersion, revokedWhenCheckFails } from "@/lib/authz/sessionRevocation";
 import { memberSessionScope, signInSquadsForMemberships } from "@/lib/authz/sessionScope";
 import { resolveAuthCryptoSecret } from "@/lib/crypto/secretBox";
 import { logger } from "@/lib/logging/logger";
@@ -287,6 +287,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         token.sessionVersion = u.sessionVersion ?? 0;
         token.email = user.email ?? token.email;
         token.entitlementsRefreshedAt = Date.now();
+        token.sessionVerifiedAt = Date.now();
         delete token.jiraApiTokenEnc;
         delete token.error;
         return token;
@@ -294,19 +295,27 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
 
       const email = typeof token.email === "string" ? token.email.toLowerCase() : "";
       if (email) {
-        let currentVersion: number;
+        const tokenVersion = typeof token.sessionVersion === "number" ? token.sessionVersion : 0;
+        let revoked: boolean;
         try {
-          currentVersion = await getSessionVersion(email);
+          revoked = tokenVersion !== (await getSessionVersion(email));
+          token.sessionVerifiedAt = Date.now();
         } catch (error) {
-          // A slow/waking database must not drop the session (the UI would fall back to view-only).
+          // Bounded fail-open: a waking database keeps the session; a known revocation or a long outage does not.
+          const verifiedAt =
+            typeof token.sessionVerifiedAt === "number"
+              ? token.sessionVerifiedAt
+              : typeof token.iat === "number"
+                ? token.iat * 1000
+                : 0;
+          revoked = revokedWhenCheckFails(tokenVersion, lastKnownSessionVersion(email), verifiedAt, Date.now());
           logger.warn("session_version_check_failed", {
-            email,
+            revoked,
             reason: error instanceof Error ? error.message : "unknown",
           });
-          return token;
+          if (!revoked) return token;
         }
-        const tokenVersion = typeof token.sessionVersion === "number" ? token.sessionVersion : 0;
-        if (tokenVersion !== currentVersion) {
+        if (revoked) {
           return {
             ...token,
             error: "SessionRevoked",

@@ -555,14 +555,17 @@ How it works:
 | --- | --- | --- |
 | Sign-in | Email domain gate, Jira key checked against Jira, Jira email must match | `src/auth.ts`, `src/lib/authz/jiraSignIn.ts` |
 | Sessions | JWT, httpOnly, Secure, SameSite=lax, `__Secure-`/`__Host-` cookies, 7-day sliding; required `AUTH_SECRET` in production | `src/auth.ts` |
-| Revocation | `SessionVersion` bump signs a person out; roles re-read every 5 minutes; sign-out clears the Jira token | `src/auth.ts`, `src/lib/authz/sessionRevocation.ts` |
+| Revocation | `SessionVersion` bump signs a person out; roles re-read every 5 minutes; sign-out clears the Jira token. If the database is down, a known revocation still applies and a session unchecked for 15 minutes is treated as revoked (fail closed) | `src/auth.ts`, `src/lib/authz/sessionRevocation.ts` |
 | Access control | Session locked to one squad and role; every route re-checks; squad id from the request must be in the allowed list (no IDOR) | `src/lib/access/server.ts`, `src/lib/integrations/jira/apiAuth.ts` |
 | Sprint guard | Server refuses sprint changes an editor or EM is not allowed to make | `src/lib/planner/sprintLifecycleGuard.ts` |
 | Input | Zod schemas, body size limits, squad id pattern, Jira issue key pattern, JQL escaping | `src/lib/validation/`, `src/lib/http/readJsonBody.ts`, `src/lib/integrations/jira/jql.ts` |
-| SQL | Prisma only; the one raw query is parameterized | `src/lib/authz/squadStorage.ts` |
+| SQL | Prisma; the few raw queries (row lock, relinks, rate limit) use tagged templates, so every value is a bound parameter | `src/lib/authz/squadStorage.ts`, `src/lib/security/rateLimit.ts` |
 | SSRF | Jira URL must be `https://<name>.atlassian.net` | `src/lib/integrations/jira/credentials.ts` |
 | Secrets | Jira tokens encrypted with AES-256-GCM; `.env*` git-ignored; no secrets in code | `src/lib/crypto/secretBox.ts` |
 | Errors | Safe messages only; internal errors logged on the server | `src/lib/http/` |
+| CSRF | SameSite cookies, plus API writes from a browser must come from this site (`Origin` / `Sec-Fetch-Site`) | `src/proxy.ts`, `src/lib/security/sameOrigin.ts` |
+| Logs | Every log field is redacted: emails masked, secrets and tokens removed, long text cut | `src/lib/logging/redact.ts` |
+| Dependencies | Dependabot weekly updates to `staging`; `npm audit` fixes applied within the current major versions | `.github/dependabot.yml` |
 | Headers | HSTS, X-Frame-Options DENY, nosniff, Referrer-Policy, Permissions-Policy, CSP, no `X-Powered-By` | `next.config.ts` |
 | Redirects | `callbackUrl` checked (no open redirect) | `src/lib/ui/safeCallbackUrl.ts` |
 | Rate limit | Sign-in endpoints, counted in Postgres and shared by every instance (hashed keys; per-instance fallback if the database is down) | `src/proxy.ts`, `src/lib/security/rateLimit.ts` |
@@ -653,15 +656,15 @@ Status: ✅ done · 🔜 next · ⏳ later. Nothing below changes behaviour with
 | S-3 | **High** | ✅ Sign-in rate limits are counted in Postgres, so every Vercel instance shares one count. Keys are stored hashed (no IPs or emails); if the database is down it falls back to the per-instance counter | `consumeSharedRateLimit` in `src/lib/security/rateLimit.ts`, table `RateLimitBucket` |
 | S-4 | **High** | ✅ `GET /api/user-management` and `GET /api/people` no longer write. The old one-time backfills had nothing left to do on staging or production and were removed; the Access save still creates missing profiles | Done |
 | S-5 | Medium | CSP allows `unsafe-inline`/`unsafe-eval` and any `https:` host | Nonce-based CSP; limit `connect-src` |
-| S-6 | Medium | Session check fails open when the database is down | Fail closed |
+| S-6 | Medium | ✅ The session check fails closed: a known revocation applies even when the database is down, and a session not checked for 15 minutes is treated as revoked. Short outages (a database waking up) keep people signed in | `revokedWhenCheckFails` in `src/lib/authz/sessionRevocation.ts` |
 | S-7 | Medium | Jira tokens stay stored until sign-out | Expiry and cleanup job |
 | S-8 | Medium | One secret both signs sessions and encrypts Jira tokens | Set `JIRA_TOKEN_ENCRYPTION_KEY`; plan key rotation |
-| S-9 | Medium | `next-auth` is a beta; `exceljs` pulls deprecated packages | `npm audit`, Dependabot, track the stable release |
-| S-10 | Low | No Origin check on unsafe API methods (CSRF depth) | Origin/Host check in `proxy.ts` |
+| S-9 | Medium | ✅ (part 1) `npm audit fix` within the current majors: Next.js 16.2 → 16.5.1 (closes the critical remote-code-execution advisories), zod, postcss, sharp, nanoid. Dependabot added. Still open, needs a major upgrade: Prisma 7 (dev tooling advisories), `exceljs` (archiver/unzipper/uuid advisories; the fix npm offers is a downgrade), `next-auth` stable when released | Plan the Prisma 7 upgrade; replace or patch `exceljs` |
+| S-10 | Low | ✅ API writes (POST/PUT/PATCH/DELETE) from a browser on another site are refused with 403 | `src/lib/security/sameOrigin.ts`, `src/proxy.ts` |
 | S-11 | Low | ✅ Validation errors list only the failed field names (`validationError`); no route sends Zod `details` any more | Done |
-| S-12 | Low | Delivery Excel export body not validated; filename from input | Zod schema; sanitise the filename |
-| S-13 | Low | Push uses the first configured Jira site, not the squad's | Pass the squad to the credentials lookup |
-| S-14 | Low | Logs include emails and raw error messages | Redaction rules in the logger |
+| S-12 | Low | ✅ The Excel export body is checked with a Zod schema and the filename is built only from validated dates | `src/app/api/integrations/jira/delivery/route.ts` |
+| S-13 | Low | ✅ Push and Pull use the squad's own Jira site | `syncTaskToJira` / `syncTaskFromJira` take the squad |
+| S-14 | Low | ✅ The logger redacts every field: emails masked, secret-named fields and token-like strings removed, text cut at 500 characters | `src/lib/logging/redact.ts` |
 
 ### Data integrity
 

@@ -1,9 +1,18 @@
 import { auth } from "@/auth";
 import { clientIpFromRequest, consumeSharedRateLimit } from "@/lib/security/rateLimit";
+import { isCrossSiteWrite } from "@/lib/security/sameOrigin";
 import { safeCallbackUrl } from "@/lib/ui/safeCallbackUrl";
 
 export default auth(async (req) => {
   const path = req.nextUrl.pathname;
+
+  // CSRF defence in depth: API writes from a browser must come from this site.
+  if (path.startsWith("/api/")) {
+    const host = req.headers.get("x-forwarded-host") ?? req.headers.get("host") ?? req.nextUrl.host;
+    if (isCrossSiteWrite(req.method, host, req.headers.get("origin"), req.headers.get("sec-fetch-site"))) {
+      return Response.json({ error: "Cross-site request blocked.", code: "FORBIDDEN" }, { status: 403 });
+    }
+  }
 
   if (path.startsWith("/api/auth")) {
     if (req.method === "POST") {

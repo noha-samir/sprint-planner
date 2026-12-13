@@ -33,7 +33,10 @@ async function handlePOST(request: Request, context: { params: Promise<{ taskId:
   const squadConfig = await readSquadJiraConfig(authResult.squadId);
 
   try {
-    const result = await syncTaskToJira(task, squadConfig);
+    const result = await syncTaskToJira(task, squadConfig, {
+      squadId: authResult.squadId,
+      email: authResult.access.email,
+    });
     return NextResponse.json(result);
   } catch (error) {
     return toErrorResponse(error, "Failed to push subtasks to Jira", "api.integrations.jira.tasks.taskId.push.post");
