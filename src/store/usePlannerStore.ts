@@ -8,7 +8,8 @@ import {
   type SharedSprintSettings,
 } from "@/lib/scheduler/sharedSprintSettings";
 import { withFullSprintCapacity } from "@/lib/planner/sprintCapacity";
-import { persist } from "zustand/middleware";
+import { createJSONStorage, persist } from "zustand/middleware";
+import { createThrottledStorage } from "./throttledStorage";
 import { parseCalendarDate, todayDateKey, totalWorkingHoursForSprint } from "@/lib/scheduler/calendar";
 import { schedule } from "@/lib/scheduler/engine";
 import {
@@ -710,6 +711,9 @@ const touchMutation = (): { lastLocalMutationAt: string } => ({
 });
 
 export const taskStatuses: TaskWorkflowStatus[] = [...DEFAULT_JIRA_STORY_STATUSES];
+/** Throttled localStorage for the persisted board (see throttledStorage.ts). */
+const plannerStorage = createThrottledStorage(() => localStorage, 500);
+
 export const usePlannerStore = create<PlannerState>()(
   persist(
     (set, get) => {
@@ -1444,6 +1448,12 @@ export const usePlannerStore = create<PlannerState>()(
     },
     {
       name: "planner-store",
+      // Write the board to localStorage at most every 500 ms (flushed when the page is hidden or closed).
+      storage: createJSONStorage(() => {
+        // No storage while rendering on the server (same as the default localStorage storage).
+        if (typeof window === "undefined") throw new Error("localStorage is not available on the server");
+        return plannerStorage;
+      }),
       partialize: ({
         tasks,
         resources,

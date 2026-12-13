@@ -692,7 +692,7 @@ Status: ✅ done · 🔜 next · ⏳ later. Nothing below changes behaviour with
 | P-4 | Medium | ✅ Read-only polling sends the board version (`If-None-Match`); an unchanged board answers 304 without reading the board. Hidden tabs do not poll and refresh when shown; a full reload still happens every 5 minutes | `PlannerServerSync.tsx`, `GET /api/planner-state` | Less traffic |
 | P-5 | Medium | (part 1 ✅) The per-user `updateMany` loop in the save is now one statement. Still open: upsert per squad in the registry, one Jira call per issue when moving to a sprint | Batch | Fewer round trips |
 | P-6 | Medium | `TaskTable.tsx` is 6,000 lines; no code splitting | Split; `next/dynamic` for dialogs and Delivery | Smaller first load |
-| P-7 | Medium | localStorage write of the whole board on every change | Throttle; drop the schedule snapshot from storage | Smoother typing |
+| P-7 | Medium | ✅ The board is written to localStorage at most every 500 ms (pending writes flushed when the tab is hidden or closed). The stored content is unchanged, so a reload still restores the board | `src/store/throttledStorage.ts` | Smoother typing |
 | P-8 | Low | ✅ Dropped five indexes that were prefixes of a unique index (`Task.squadId`, `TaskTag.taskId`, `TaskAssignee(taskId, role)`, `SquadHoliday.squadId`, `TaskEstimatedBaseline.squadId`) | Migration `20261213230000_drop_redundant_indexes` | Cheaper writes |
 
 ### Endpoints and errors
