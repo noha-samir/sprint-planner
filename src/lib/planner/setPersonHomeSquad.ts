@@ -1,10 +1,14 @@
 import { PublicError } from "@/lib/http/publicError";
+import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
 import { sanitizeSquadKey } from "@/lib/authz/permissions";
 import { linkPersonKeys } from "@/lib/planner/personIdentity";
 import { bumpBoardVersion } from "@/lib/planner/boardVersion";
 import { squadSprintCapacityHours } from "@/lib/planner/sprintSettingsStore";
 import type { ResourceType } from "@/lib/scheduler/types";
+
+/** The Prisma client or an open transaction, so callers can run these steps inside their own transaction. */
+export type PeopleDb = Prisma.TransactionClient | typeof prisma;
 
 export class SetPersonHomeError extends PublicError {
   constructor(message: string, status = 400) {
@@ -50,10 +54,11 @@ export type SetPersonHomeResult = {
 export const resolveAccessEmailForAccount = async (
   accountId: string,
   emailHint?: string | null,
+  db: PeopleDb = prisma,
 ): Promise<string | null> => {
   const hint = (emailHint ?? "").trim().toLowerCase();
   if (hint.includes("@")) return hint;
-  const linked = await prisma.jiraAccount.findFirst({
+  const linked = await db.jiraAccount.findFirst({
     where: { accountId: accountId.trim() },
     select: { email: true },
   });
@@ -71,23 +76,24 @@ export const resolveAccessEmailForAccount = async (
 export const mirrorAccessUserHome = async (
   accountId: string,
   emailHint?: string | null,
+  db: PeopleDb = prisma,
 ): Promise<string | null> => {
   const account = accountId.trim();
   if (!account) return null;
-  const home = await prisma.personHome.findUnique({
+  const home = await db.personHome.findUnique({
     where: { jiraAccountId: account },
     select: { squadId: true },
   });
-  const email = await resolveAccessEmailForAccount(account, emailHint);
+  const email = await resolveAccessEmailForAccount(account, emailHint, db);
   const squadId = home?.squadId ?? null;
   const noHome = Boolean(home && !home.squadId);
   if (email) {
-    await prisma.user.updateMany({
+    await db.user.updateMany({
       where: { email },
       data: { squadId, noHome, jiraAccountId: account },
     });
   } else {
-    await prisma.user.updateMany({
+    await db.user.updateMany({
       where: { jiraAccountId: account },
       data: { squadId, noHome },
     });
@@ -168,21 +174,22 @@ const ensureHomeResource = async (
   accountId: string,
   resourceName: string,
   resourceType: ResourceType,
-  email?: string | null,
+  email: string | null | undefined,
+  hours: number,
+  db: PeopleDb,
 ): Promise<SetPersonHomeResult["resource"]> => {
-  const hours = await squadSprintCapacityHours(squadId);
-  const byAccount = await prisma.resource.findFirst({
+  const byAccount = await db.resource.findFirst({
     where: { squadId, jiraAccountId: accountId },
     select: { id: true, name: true },
   });
   const existingOnTarget =
     byAccount ??
-    (await prisma.resource.findFirst({
+    (await db.resource.findFirst({
       where: { squadId, name: { equals: resourceName, mode: "insensitive" } },
       select: { id: true, name: true },
     }));
   if (existingOnTarget) {
-    await prisma.resource.update({
+    await db.resource.update({
       where: { id: existingOnTarget.id },
       data: {
         name: resourceName,
@@ -194,7 +201,7 @@ const ensureHomeResource = async (
       },
     });
   } else {
-    await prisma.resource.create({
+    await db.resource.create({
       data: {
         squadId,
         name: resourceName,
@@ -207,17 +214,12 @@ const ensureHomeResource = async (
       },
     });
   }
-  await prisma.jiraAssigneeMap.upsert({
+  await db.jiraAssigneeMap.upsert({
     where: { squadId_resourceName: { squadId, resourceName } },
     create: { squadId, resourceName, jiraAccountId: accountId },
     update: { jiraAccountId: accountId },
   });
-  await linkPersonKeys({
-    accountId,
-    email,
-    squadId,
-    resourceName,
-  });
+  await linkPersonKeys({ accountId, email, squadId, resourceName }, db);
   return {
     name: resourceName,
     type: resourceType,
@@ -274,68 +276,73 @@ export const setPersonHomeSquad = async (input: SetPersonHomeInput): Promise<Set
     );
   }
 
-  await prisma.personBorrow.deleteMany({
-    where: { homeAccountId: accountId, borrowingSquadId: squadId },
-  });
+  // Read outside the transaction (it only reads settings), then make every change together or not at all.
+  const hours = ensureResource ? await squadSprintCapacityHours(squadId) : 0;
+  const resource = await prisma.$transaction(async (tx) => {
+    await tx.personBorrow.deleteMany({
+      where: { homeAccountId: accountId, borrowingSquadId: squadId },
+    });
 
-  if (isMove && fromSquad) {
-    await prisma.personBorrow.upsert({
-      where: {
-        homeAccountId_borrowingSquadId: {
+    if (isMove && fromSquad) {
+      await tx.personBorrow.upsert({
+        where: {
+          homeAccountId_borrowingSquadId: {
+            homeAccountId: accountId,
+            borrowingSquadId: fromSquad,
+          },
+        },
+        create: {
           homeAccountId: accountId,
           borrowingSquadId: fromSquad,
+          resourceName,
         },
-      },
-      create: {
-        homeAccountId: accountId,
-        borrowingSquadId: fromSquad,
-        resourceName,
-      },
-      update: { resourceName },
-    });
-    if (oldName !== resourceName) {
-      await prisma.resource.updateMany({
-        where: { squadId: fromSquad, name: oldName },
-        data: { name: resourceName, ownershipMode: "shared", ourSquadHours: 0, capacityHours: 0 },
+        update: { resourceName },
       });
-      await prisma.jiraAssigneeMap.updateMany({
-        where: { squadId: fromSquad, resourceName: oldName },
+      if (oldName !== resourceName) {
+        await tx.resource.updateMany({
+          where: { squadId: fromSquad, name: oldName },
+          data: { name: resourceName, ownershipMode: "shared", ourSquadHours: 0, capacityHours: 0 },
+        });
+        await tx.jiraAssigneeMap.updateMany({
+          where: { squadId: fromSquad, resourceName: oldName },
+          data: { resourceName },
+        });
+      } else {
+        await tx.resource.updateMany({
+          where: { squadId: fromSquad, name: resourceName },
+          data: { ownershipMode: "shared", ourSquadHours: 0, capacityHours: 0 },
+        });
+      }
+    } else if (existing && fromSquad === squadId && oldName !== resourceName) {
+      await tx.resource.updateMany({
+        where: { squadId, name: oldName },
+        data: { name: resourceName },
+      });
+      await tx.jiraAssigneeMap.updateMany({
+        where: { squadId, resourceName: oldName },
         data: { resourceName },
       });
-    } else {
-      await prisma.resource.updateMany({
-        where: { squadId: fromSquad, name: resourceName },
-        data: { ownershipMode: "shared", ourSquadHours: 0, capacityHours: 0 },
+    }
+
+    await tx.personHome.upsert({
+      where: { jiraAccountId: accountId },
+      create: { jiraAccountId: accountId, squadId, resourceName },
+      update: { squadId, resourceName },
+    });
+
+    let resource: SetPersonHomeResult["resource"] = null;
+    if (ensureResource) {
+      resource = await ensureHomeResource(squadId, accountId, resourceName, resourceType, email, hours, tx);
+    }
+
+    if (email) {
+      await tx.user.updateMany({
+        where: { email },
+        data: { squadId, noHome: false },
       });
     }
-  } else if (existing && fromSquad === squadId && oldName !== resourceName) {
-    await prisma.resource.updateMany({
-      where: { squadId, name: oldName },
-      data: { name: resourceName },
-    });
-    await prisma.jiraAssigneeMap.updateMany({
-      where: { squadId, resourceName: oldName },
-      data: { resourceName },
-    });
-  }
-
-  await prisma.personHome.upsert({
-    where: { jiraAccountId: accountId },
-    create: { jiraAccountId: accountId, squadId, resourceName },
-    update: { squadId, resourceName },
+    return resource;
   });
-
-  let resource: SetPersonHomeResult["resource"] = null;
-  if (ensureResource) {
-    resource = await ensureHomeResource(squadId, accountId, resourceName, resourceType, email);
-  }
-
-  if (email) {
-    await prisma.user.updateMany({
-      where: { email },
-      data: { squadId, noHome: false },
-    });
-  }
 
   // Resource rows changed outside a board save: stale tabs must reload instead of overwriting.
   if (isMove && fromSquad) await bumpBoardVersion(fromSquad);

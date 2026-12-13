@@ -673,14 +673,14 @@ Status: ✅ done · 🔜 next · ⏳ later. Nothing below changes behaviour with
 | ID | Priority | Issue | Fix |
 | --- | --- | --- | --- |
 | D-1 | **Critical** | ✅ Squads and people can no longer be permanently deleted. Squads are hidden (Hide / Restore) and people removed (Remove / Restore); history and stories are kept. A registry save soft-deletes people missing from it instead of erasing them | Permanent-delete routes, buttons and helpers removed |
-| D-2 | **Critical** | ✅ Removing a person from their home squad keeps them (with no home squad), so their vacations and borrows survive | `releaseMembership` in `src/lib/planner/personRoster.ts` |
+| D-2 | **Critical** | ✅ Removing a person never deletes their home record, so their vacations and borrows survive. People leave a squad through Access (soft remove) or a home move; the unused `releaseMembership` helper was removed with its old route | `src/lib/planner/personRoster.ts` |
 | D-3 | **High** | ✅ The board save relinks the Jira assignee map and Access users in one statement each (this also removed a per-person query loop) | Done |
 | D-4 | **High** | ✅ Server-side people changes (borrow, add person, home moves, Jira renames) now bump the board version, so a stale tab gets 409 instead of overwriting them. The tab that made the change keeps working without a false conflict | `src/lib/planner/boardVersion.ts` |
 | D-5 | **High** | ✅ (part 1) Archiving the same board twice (a retried Start New Sprint, or a second Restore) returns the existing archive instead of a duplicate. Part 2, moving Start New Sprint to one server transaction, needs the schedule engine on the server and stays open | `src/lib/history/sameSnapshot.ts` |
 | D-6 | Medium | ✅ Board saves take a per-squad lock first (`pg_advisory_xact_lock`), so two first saves of a new squad no longer race: the second waits and gets 409 | `writeSquadPlannerState` |
 | D-7 | Medium | ✅ Tasks and people keep their board order through an explicit `position` column | Migration `20261213210000_board_positions` |
 | D-8 | Medium | ✅ `GET /api/user-management` returns `registryVersion`; the Access save sends it back and gets 409 if someone else changed Access in between. Both reads skip the 30 s cache. Saves without a version still work | `src/lib/access/registryVersion.ts` |
-| D-9 | Medium | Several multi-step writes are outside a transaction (`personRoster`, `createAccessPerson`, `grantReviewerAccess`, ...) | Wrap in transactions |
+| D-9 | Medium | ✅ (database steps) Choosing a home squad and moving a person's home now run in one transaction each (home, borrows, roster rows, assignee map, Access user). Flows that call Jira between database steps (add person, grant access) are not wrapped, because a transaction must not stay open during a Jira call; they already undo their own partial writes on failure | `personRoster.ts`, `setPersonHomeSquad.ts` |
 | D-10 | Low | Some ids have no foreign key (`DashboardTaskOrder.taskId`, ...) | Add FKs after cleaning orphans |
 
 ### Performance

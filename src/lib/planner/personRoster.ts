@@ -6,7 +6,7 @@ import { placementForAccess } from "./personAccess";
 import { borrowedHomeSquadLabel, canBorrowHomeOntoSquad } from "./noHomeBorrow";
 import { personIsTracked } from "./personPlacement";
 import { duplicateHomeAccounts, expandDateRange } from "./personCapacity";
-import { mirrorAccessUserHome, resolveAccessEmailForAccount } from "./setPersonHomeSquad";
+import { mirrorAccessUserHome } from "./setPersonHomeSquad";
 
 export class PersonMembershipError extends PublicError {
   constructor(message: string, status = 409) {
@@ -72,26 +72,29 @@ export const choosePersonHome = async (accountId: string, squadId: string) => {
   if (!chosen) {
     throw new PersonMembershipError("That person is not on the squad you picked.", 404);
   }
-  await prisma.personHome.upsert({
-    where: { jiraAccountId: account },
-    create: { jiraAccountId: account, squadId: safe, resourceName: chosen.resourceName },
-    update: { squadId: safe, resourceName: chosen.resourceName },
-  });
-  for (const other of maps) {
-    if (other.squadId === safe) continue;
-    await prisma.personBorrow.upsert({
-      where: {
-        homeAccountId_borrowingSquadId: { homeAccountId: account, borrowingSquadId: other.squadId },
-      },
-      create: {
-        homeAccountId: account,
-        borrowingSquadId: other.squadId,
-        resourceName: other.resourceName,
-      },
-      update: { resourceName: other.resourceName },
+  // Home, borrows and the Access mirror change together or not at all.
+  await prisma.$transaction(async (tx) => {
+    await tx.personHome.upsert({
+      where: { jiraAccountId: account },
+      create: { jiraAccountId: account, squadId: safe, resourceName: chosen.resourceName },
+      update: { squadId: safe, resourceName: chosen.resourceName },
     });
-  }
-  await mirrorAccessUserHome(account);
+    for (const other of maps) {
+      if (other.squadId === safe) continue;
+      await tx.personBorrow.upsert({
+        where: {
+          homeAccountId_borrowingSquadId: { homeAccountId: account, borrowingSquadId: other.squadId },
+        },
+        create: {
+          homeAccountId: account,
+          borrowingSquadId: other.squadId,
+          resourceName: other.resourceName,
+        },
+        update: { resourceName: other.resourceName },
+      });
+    }
+    await mirrorAccessUserHome(account, null, tx);
+  });
 };
 
 /**
@@ -175,39 +178,6 @@ export const recordMembershipOnAdd = async (
   });
   await mirrorAccessUserHome(account);
   return { typeFromHome: null };
-};
-
-/**
- * Drop home membership or a borrow when the person is removed from this squad.
- * The person is kept with no home squad, so their vacations and borrows elsewhere survive.
- * @param squadId - Squad that is open.
- * @param accountIds - Jira accounts whose roster rows were removed.
- */
-export const releaseMembership = async (squadId: string, accountIds: string[]) => {
-  const safe = sanitizeSquadKey(squadId);
-  const ids = accountIds.map((id) => id.trim()).filter(Boolean);
-  if (!safe || ids.length === 0) return;
-  await prisma.personBorrow.deleteMany({
-    where: { borrowingSquadId: safe, homeAccountId: { in: ids } },
-  });
-  const removedHomes = await prisma.personHome.findMany({
-    where: { squadId: safe, jiraAccountId: { in: ids } },
-    select: { jiraAccountId: true },
-  });
-  // Keep the PersonHome row (it owns vacations and borrows); only clear the home squad.
-  await prisma.personHome.updateMany({
-    where: { squadId: safe, jiraAccountId: { in: ids } },
-    data: { squadId: null },
-  });
-  // Clear Access sit squad when home membership on this squad is dropped.
-  for (const row of removedHomes) {
-    const email = await resolveAccessEmailForAccount(row.jiraAccountId);
-    if (!email) continue;
-    await prisma.user.updateMany({
-      where: { email },
-      data: { squadId: null, noHome: false },
-    });
-  }
 };
 
 /**

@@ -617,7 +617,7 @@ export async function writeSquadPlannerState(
 
     // A person whose home or borrow is this squad keeps their capacity row even when this save does not list it:
     // Access / Borrow add rows on the server, and a board opened before that must not erase them.
-    // Removing someone from a squad goes through releaseMembership, which drops the home/borrow first.
+    // People leave a squad through Access (soft remove) or a home move, which update the home/borrow first.
     const [homeRows, borrowRows] = await Promise.all([
       tx.personHome.findMany({ where: { squadId: safe }, select: { jiraAccountId: true } }),
       tx.personBorrow.findMany({ where: { borrowingSquadId: safe }, select: { homeAccountId: true } }),

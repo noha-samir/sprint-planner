@@ -6,8 +6,8 @@ vi.mock("@/lib/planner/sprintSettingsStore", () => ({
 
 vi.mock("@/lib/planner/boardVersion", () => ({ bumpBoardVersion: vi.fn(async () => null) }));
 
-vi.mock("@/lib/db/prisma", () => ({
-  prisma: {
+vi.mock("@/lib/db/prisma", () => {
+  const prisma: Record<string, unknown> = {
     personHome: {
       findUnique: vi.fn(),
       upsert: vi.fn(),
@@ -41,8 +41,11 @@ vi.mock("@/lib/db/prisma", () => ({
       findFirst: vi.fn(async () => null),
       updateMany: vi.fn(),
     },
-  },
-}));
+  };
+  // The home move runs in one transaction; the fake runs it on the same mocks.
+  prisma.$transaction = vi.fn(async (run: (tx: unknown) => Promise<unknown>) => run(prisma));
+  return { prisma };
+});
 
 import { prisma } from "@/lib/db/prisma";
 import { bumpBoardVersion } from "@/lib/planner/boardVersion";
@@ -151,6 +154,7 @@ describe("setPersonHomeSquad", () => {
       where: { email: "ada@example.com" },
       data: { squadId: "ventures", noHome: false },
     });
+    expect(prisma.$transaction).toHaveBeenCalled();
     // Both boards changed on the server, so stale tabs on either squad must reload.
     expect(vi.mocked(bumpBoardVersion).mock.calls.map(([squad]) => squad)).toEqual(
       expect.arrayContaining(["edge", "ventures"]),

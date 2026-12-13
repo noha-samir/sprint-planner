@@ -1,3 +1,4 @@
+import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
 
 /**
@@ -12,7 +13,7 @@ export const linkPersonKeys = async (input: {
   /** When set with squadId, stamp capacity rows by display name (case-insensitive). */
   resourceName?: string | null;
   squadId?: string | null;
-}): Promise<{ userId: string | null }> => {
+}, db: Prisma.TransactionClient | typeof prisma = prisma): Promise<{ userId: string | null }> => {
   const accountId = input.accountId.trim();
   if (!accountId) return { userId: null };
 
@@ -20,12 +21,12 @@ export const linkPersonKeys = async (input: {
   let userId: string | null = null;
 
   if (email) {
-    const updated = await prisma.user.updateMany({
+    const updated = await db.user.updateMany({
       where: { email },
       data: { jiraAccountId: accountId },
     });
     if (updated.count > 0) {
-      const user = await prisma.user.findUnique({
+      const user = await db.user.findUnique({
         where: { email },
         select: { id: true },
       });
@@ -34,7 +35,7 @@ export const linkPersonKeys = async (input: {
   }
 
   if (!userId) {
-    const byAccount = await prisma.user.findFirst({
+    const byAccount = await db.user.findFirst({
       where: { jiraAccountId: accountId },
       select: { id: true },
     });
@@ -47,7 +48,7 @@ export const linkPersonKeys = async (input: {
   };
 
   if (input.resourceIds?.length) {
-    await prisma.resource.updateMany({
+    await db.resource.updateMany({
       where: { id: { in: input.resourceIds } },
       data: resourceData,
     });
@@ -56,12 +57,12 @@ export const linkPersonKeys = async (input: {
   const squadId = input.squadId?.trim() || null;
   const resourceName = input.resourceName?.trim() || null;
   if (squadId && resourceName) {
-    const rows = await prisma.resource.findMany({
+    const rows = await db.resource.findMany({
       where: { squadId, name: { equals: resourceName, mode: "insensitive" } },
       select: { id: true },
     });
     if (rows.length > 0) {
-      await prisma.resource.updateMany({
+      await db.resource.updateMany({
         where: { id: { in: rows.map((row) => row.id) } },
         data: resourceData,
       });
@@ -69,7 +70,7 @@ export const linkPersonKeys = async (input: {
   }
 
   if (userId) {
-    await prisma.resource.updateMany({
+    await db.resource.updateMany({
       where: { jiraAccountId: accountId, userId: null },
       data: { userId },
     });
