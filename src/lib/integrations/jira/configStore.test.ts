@@ -4,7 +4,7 @@ vi.mock("@/lib/db/prisma", () => ({
   prisma: {
     squadJiraConfig: {
       findUnique: vi.fn().mockResolvedValue({
-        squadId: "ventures",
+        squadId: "north",
         siteUrl: "https://example.atlassian.net",
         projectKey: "DEMO",
         issueTypeSubTask: "Sub-task",
@@ -29,20 +29,20 @@ vi.mock("@/lib/db/prisma", () => ({
       findFirst: vi.fn(),
     },
     squad: {
-      findUnique: vi.fn().mockResolvedValue({ id: "ventures" }),
+      findUnique: vi.fn().mockResolvedValue({ id: "north" }),
     },
   },
 }));
 
 import { readSquadJiraConfig, resolveJiraSiteUrl } from "./configStore";
 
-describe("readSquadJiraConfig ventures", () => {
+describe("readSquadJiraConfig north", () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
   it("reads product settings from DB only (no env merge)", async () => {
-    const config = await readSquadJiraConfig("ventures");
+    const config = await readSquadJiraConfig("north");
     expect(config.siteUrl).toBe("https://example.atlassian.net");
     expect(config.subtaskSquadOptionId).toBe("10001");
     expect(config.projectKey).toBe("DEMO");
@@ -56,7 +56,7 @@ describe("readSquadJiraConfig ventures", () => {
 
 describe("resolveJiraSiteUrl", () => {
   it("returns the preferred squad site URL", async () => {
-    const url = await resolveJiraSiteUrl("ventures");
+    const url = await resolveJiraSiteUrl("north");
     expect(url).toBe("https://example.atlassian.net");
   });
 });

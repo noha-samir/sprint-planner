@@ -9,18 +9,18 @@ import {
 
 const registry = (): AccessRegistry => ({
   squads: [
-    { id: "ventures", name: "Alpha", emEmail: "em@example.com", pmEmails: ["pm@example.com"] },
-    { id: "ship", name: "Beta", emEmail: "lead@example.com", pmEmails: [] },
+    { id: "north", name: "Alpha", emEmail: "em@example.com", pmEmails: ["pm@example.com"] },
+    { id: "south", name: "Beta", emEmail: "lead@example.com", pmEmails: [] },
   ],
   users: [
-    { email: "em@example.com", role: "em", squadId: "ventures" },
-    { email: "dev@example.com", role: "editor", squadId: "ventures" },
-    { email: "lead@example.com", role: "em", squadId: "ship" },
-    { email: "admin@example.com", role: "super_admin", squadId: "ventures" },
-    { email: "shared@example.com", role: "reviewer", squadId: "ventures" },
+    { email: "em@example.com", role: "em", squadId: "north" },
+    { email: "dev@example.com", role: "editor", squadId: "north" },
+    { email: "lead@example.com", role: "em", squadId: "south" },
+    { email: "admin@example.com", role: "super_admin", squadId: "north" },
+    { email: "shared@example.com", role: "reviewer", squadId: "north" },
     { email: "pm@example.com", role: "reviewer", squadId: null, title: "Product Manager" },
   ],
-  squadAccounts: [{ email: "shared@example.com", role: "reviewer", squadId: "ship" }],
+  squadAccounts: [{ email: "shared@example.com", role: "reviewer", squadId: "south" }],
 });
 
 describe("allowedSquadIdsForUserManagement", () => {
@@ -29,8 +29,8 @@ describe("allowedSquadIdsForUserManagement", () => {
       allowedSquadIdsForUserManagement({
         globalAdmin: true,
         role: "super_admin",
-        squadId: "ventures",
-        allowedSquads: ["ventures", "ship"],
+        squadId: "north",
+        allowedSquads: ["north", "south"],
       }),
     ).toBeNull();
   });
@@ -39,35 +39,35 @@ describe("allowedSquadIdsForUserManagement", () => {
     expect(
       allowedSquadIdsForUserManagement({
         role: "em",
-        squadId: "ship",
-        allowedSquads: ["ship"],
+        squadId: "south",
+        allowedSquads: ["south"],
       }),
-    ).toEqual(["ship"]);
+    ).toEqual(["south"]);
   });
 
   it("unions primary squad with extra allowed squads for non-admins", () => {
     expect(
       allowedSquadIdsForUserManagement({
         role: "editor",
-        squadId: "ventures",
-        allowedSquads: ["ship"],
+        squadId: "north",
+        allowedSquads: ["south"],
       })?.sort(),
-    ).toEqual(["ship", "ventures"]);
+    ).toEqual(["north", "south"]);
   });
 });
 
 describe("scopeAccessRegistry", () => {
   it("keeps only squad lead users and extra memberships", () => {
-    const scoped = scopeAccessRegistry(registry(), ["ship"]);
-    expect(scoped.squads.map((squad) => squad.id)).toEqual(["ship"]);
+    const scoped = scopeAccessRegistry(registry(), ["south"]);
+    expect(scoped.squads.map((squad) => squad.id)).toEqual(["south"]);
     expect(scoped.users.map((user) => user.email).sort()).toEqual(["lead@example.com", "shared@example.com"]);
     expect(scoped.squadAccounts).toEqual([
-      { email: "shared@example.com", role: "reviewer", squadId: "ship" },
+      { email: "shared@example.com", role: "reviewer", squadId: "south" },
     ]);
   });
 
   it("includes a super admin on the squad they sit on", () => {
-    const scoped = scopeAccessRegistry(registry(), ["ventures"]);
+    const scoped = scopeAccessRegistry(registry(), ["north"]);
     expect(scoped.users.map((user) => user.email)).toContain("admin@example.com");
   });
 
@@ -80,7 +80,7 @@ describe("userMatchesSquadFilter", () => {
   it("passes every row when the filter is all squads", () => {
     expect(
       userMatchesSquadFilter(
-        { email: "em@example.com", squadId: "ventures" },
+        { email: "em@example.com", squadId: "north" },
         "all",
         { squadAccounts: [], squads: registry().squads },
       ),
@@ -90,16 +90,16 @@ describe("userMatchesSquadFilter", () => {
   it("matches primary squad and extra membership", () => {
     const extra = { squadAccounts: registry().squadAccounts, squads: registry().squads };
     expect(
-      userMatchesSquadFilter({ email: "lead@example.com", squadId: "ship" }, "ship", extra),
+      userMatchesSquadFilter({ email: "lead@example.com", squadId: "south" }, "south", extra),
     ).toBe(true);
     expect(
-      userMatchesSquadFilter({ email: "em@example.com", squadId: "ventures" }, "ship", extra),
+      userMatchesSquadFilter({ email: "em@example.com", squadId: "north" }, "south", extra),
     ).toBe(false);
     expect(
-      userMatchesSquadFilter({ email: "shared@example.com", squadId: "ventures" }, "ship", extra),
+      userMatchesSquadFilter({ email: "shared@example.com", squadId: "north" }, "south", extra),
     ).toBe(true);
     expect(
-      userMatchesSquadFilter({ email: "", squadId: null, savedEmail: null }, "ship", extra),
+      userMatchesSquadFilter({ email: "", squadId: null, savedEmail: null }, "south", extra),
     ).toBe(true);
   });
 
@@ -108,17 +108,17 @@ describe("userMatchesSquadFilter", () => {
     const amira = {
       email: "amira@example.com",
       squadId: "squad-1",
-      homeSquadId: "ventures",
+      homeSquadId: "north",
     };
-    expect(userMatchesSquadFilter(amira, "ventures", extra)).toBe(true);
+    expect(userMatchesSquadFilter(amira, "north", extra)).toBe(true);
     expect(userMatchesSquadFilter(amira, "squad-1", extra)).toBe(false);
   });
 
   it("matches an EM with null sit squad via Squad.emEmail", () => {
     const extra = { squadAccounts: [], squads: registry().squads };
     const drifted = { email: "em@example.com", role: "em" as const, squadId: null, homeSquadId: null };
-    expect(userMatchesSquadFilter(drifted, "ventures", extra)).toBe(true);
-    expect(userMatchesSquadFilter(drifted, "ship", extra)).toBe(false);
+    expect(userMatchesSquadFilter(drifted, "north", extra)).toBe(true);
+    expect(userMatchesSquadFilter(drifted, "south", extra)).toBe(false);
   });
 
   it("matches a PM via Squad.pmEmails", () => {
@@ -126,7 +126,7 @@ describe("userMatchesSquadFilter", () => {
     expect(
       userMatchesSquadFilter(
         { email: "pm@example.com", role: "reviewer", squadId: null, homeSquadId: null },
-        "ventures",
+        "north",
         extra,
       ),
     ).toBe(true);
@@ -134,13 +134,13 @@ describe("userMatchesSquadFilter", () => {
 
   it("lists super admins on All, Super admins, and their home squad", () => {
     const extra = { squadAccounts: [], squads: registry().squads };
-    const admin = { email: "admin@example.com", role: "super_admin" as const, squadId: "ventures" };
-    expect(userMatchesSquadFilter(admin, "ship", extra)).toBe(false);
-    expect(userMatchesSquadFilter(admin, "ventures", extra)).toBe(true);
+    const admin = { email: "admin@example.com", role: "super_admin" as const, squadId: "north" };
+    expect(userMatchesSquadFilter(admin, "south", extra)).toBe(false);
+    expect(userMatchesSquadFilter(admin, "north", extra)).toBe(true);
     expect(userMatchesSquadFilter(admin, "all", extra)).toBe(true);
     expect(userMatchesSquadFilter(admin, "super_admins", extra)).toBe(true);
     expect(
-      userMatchesSquadFilter({ email: "lead@example.com", role: "em", squadId: "ship" }, "super_admins", extra),
+      userMatchesSquadFilter({ email: "lead@example.com", role: "em", squadId: "south" }, "super_admins", extra),
     ).toBe(false);
   });
 
@@ -149,12 +149,12 @@ describe("userMatchesSquadFilter", () => {
     const removed = {
       email: "gone@example.com",
       role: "editor" as const,
-      squadId: "ship",
+      squadId: "south",
       deletedAt: "2026-12-11T00:00:00.000Z",
     };
     expect(userMatchesSquadFilter(removed, "removed", extra)).toBe(true);
     expect(userMatchesSquadFilter(removed, "all", extra)).toBe(false);
-    expect(userMatchesSquadFilter(removed, "ship", extra)).toBe(false);
+    expect(userMatchesSquadFilter(removed, "south", extra)).toBe(false);
     expect(userMatchesSquadFilter({ ...removed, deletedAt: null }, "all", extra)).toBe(true);
     expect(userMatchesSquadFilter({ ...removed, deletedAt: null, removed: true }, "all", extra)).toBe(false);
     expect(userMatchesSquadFilter({ ...removed, deletedAt: null, removed: true }, "removed", extra)).toBe(true);
@@ -169,13 +169,13 @@ describe("userMatchesSquadFilter", () => {
         {
           email: "gone@example.com",
           role: "editor",
-          squadId: "ship",
+          squadId: "south",
           deletedAt: "2026-12-11T00:00:00.000Z",
         },
       ],
     };
-    expect([...emailsOnSquad(withRemoved, "ship")].sort()).toEqual(["lead@example.com", "shared@example.com"]);
-    const scoped = scopeAccessRegistry(withRemoved, ["ship"]);
+    expect([...emailsOnSquad(withRemoved, "south")].sort()).toEqual(["lead@example.com", "shared@example.com"]);
+    const scoped = scopeAccessRegistry(withRemoved, ["south"]);
     expect(scoped.users.map((user) => user.email).sort()).toEqual([
       "gone@example.com",
       "lead@example.com",

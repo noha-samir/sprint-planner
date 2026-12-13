@@ -19,8 +19,8 @@ describe("storyCommentsCache", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     const [first, second] = await Promise.all([
-      fetchStoryComments("BR-1", "ventures"),
-      fetchStoryComments("BR-1", "ventures"),
+      fetchStoryComments("BR-1", "north"),
+      fetchStoryComments("BR-1", "north"),
     ]);
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -33,9 +33,9 @@ describe("storyCommentsCache", () => {
   it("skips prefetching a story fetched moments ago", async () => {
     const fetchMock = vi.fn(async () => new Response(JSON.stringify(list), { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
-    await fetchStoryComments("BR-2", "ventures");
+    await fetchStoryComments("BR-2", "north");
 
-    prefetchStoryComments("BR-2", "ventures");
+    prefetchStoryComments("BR-2", "north");
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
@@ -46,7 +46,7 @@ describe("storyCommentsCache", () => {
       vi.fn(async () => new Response(JSON.stringify({ error: "No Jira token." }), { status: 401 })),
     );
 
-    const result = await fetchStoryComments("BR-3", "ventures");
+    const result = await fetchStoryComments("BR-3", "north");
 
     expect(result).toEqual({ error: expect.stringContaining("sign in again") });
     expect(cachedStoryComments("BR-3")).toBeNull();

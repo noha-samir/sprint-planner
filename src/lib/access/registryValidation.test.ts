@@ -4,8 +4,8 @@ import { parseUserManagementWriteBody } from "./registryValidation";
 describe("parseUserManagementWriteBody pmEmails", () => {
   it("defaults missing pmEmails to [] and normalizes emails", () => {
     const parsed = parseUserManagementWriteBody({
-      squads: [{ id: "ventures", name: "Alpha", emEmail: "em@example.com" }],
-      users: [{ email: "admin@example.com", role: "super_admin", squadId: "ventures" }],
+      squads: [{ id: "north", name: "Alpha", emEmail: "em@example.com" }],
+      users: [{ email: "admin@example.com", role: "super_admin", squadId: "north" }],
       squadAccounts: [],
     });
     expect(parsed.squads[0]?.pmEmails).toEqual([]);
@@ -15,13 +15,13 @@ describe("parseUserManagementWriteBody pmEmails", () => {
     const parsed = parseUserManagementWriteBody({
       squads: [
         {
-          id: "ventures",
+          id: "north",
           name: "Alpha",
           emEmail: "em@example.com",
           pmEmails: ["  PM@Example.com ", "other@example.com"],
         },
       ],
-      users: [{ email: "admin@example.com", role: "super_admin", squadId: "ventures" }],
+      users: [{ email: "admin@example.com", role: "super_admin", squadId: "north" }],
       squadAccounts: [],
     });
     expect(parsed.squads[0]?.pmEmails).toEqual(["pm@example.com", "other@example.com"]);

@@ -39,7 +39,7 @@ describe("pruneAssigneeMapToRoster", () => {
     vi.mocked(prisma.resource.findMany).mockResolvedValue([{ name: "OnRoster" }] as never);
     writeSquadJiraConfig.mockImplementation(async (_squad: string, next: unknown) => next);
 
-    const config = await pruneAssigneeMapToRoster("ventures");
+    const config = await pruneAssigneeMapToRoster("north");
     expect(config.assigneeMap).toEqual({
       OnRoster: "acct-1",
     });

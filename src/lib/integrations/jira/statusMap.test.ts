@@ -13,7 +13,7 @@ describe("statusMap", () => {
     const picked = pickTransitionForTargetStatus(
       [
         { id: "1", name: "Start", toStatusName: "In Progress" },
-        { id: "2", name: "Ship", toStatusName: "Production" },
+        { id: "2", name: "South", toStatusName: "Production" },
       ],
       "Production",
     );
@@ -241,7 +241,7 @@ describe("pushPlannerStatusToJira", () => {
       .mockResolvedValueOnce([{ id: "te", name: "Test", toStatusName: "Testing" }])
       .mockResolvedValueOnce([{ id: "uat", name: "UAT", toStatusName: "UAT" }])
       .mockResolvedValueOnce([{ id: "rfp", name: "Release", toStatusName: "Ready for Production" }])
-      .mockResolvedValueOnce([{ id: "pr", name: "Ship", toStatusName: "Production" }]);
+      .mockResolvedValueOnce([{ id: "pr", name: "South", toStatusName: "Production" }]);
     const transition = vi.spyOn(client, "transitionJiraIssue").mockResolvedValue(undefined);
 
     const result = await pushPlannerStatusToJira(credentials, "BR-80249", "Production");
@@ -259,7 +259,7 @@ describe("pushPlannerStatusToJira", () => {
         { id: "td", name: "To Do", toStatusName: "To Do" },
       ])
       .mockResolvedValueOnce([{ id: "rfp2", name: "Release", toStatusName: "Ready for Production" }])
-      .mockResolvedValueOnce([{ id: "pr", name: "Ship", toStatusName: "Production" }]);
+      .mockResolvedValueOnce([{ id: "pr", name: "South", toStatusName: "Production" }]);
     const transition = vi.spyOn(client, "transitionJiraIssue").mockResolvedValue(undefined);
 
     const result = await pushPlannerStatusToJira(credentials, "BR-80249", "Production");

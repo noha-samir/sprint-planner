@@ -124,7 +124,7 @@ describe("createMappedResource", () => {
   });
 
   it("creates resource and maps accountId", async () => {
-    const result = await createMappedResource("ventures", {
+    const result = await createMappedResource("north", {
       type: "BE",
       accountId: "acct-new",
       displayName: "New Person",
@@ -133,7 +133,7 @@ describe("createMappedResource", () => {
 
     expect(prisma.resource.create).toHaveBeenCalledWith({
       data: expect.objectContaining({
-        squadId: "ventures",
+        squadId: "north",
         name: "New Person",
         type: "BE",
         jiraAccountId: "acct-new",
@@ -141,30 +141,30 @@ describe("createMappedResource", () => {
       select: { id: true },
     });
     expect(linkPersonKeys).toHaveBeenCalledWith(
-      expect.objectContaining({ accountId: "acct-new", squadId: "ventures", resourceName: "New Person" }),
+      expect.objectContaining({ accountId: "acct-new", squadId: "north", resourceName: "New Person" }),
     );
     expect(writeSquadJiraConfig).toHaveBeenCalled();
     expect(result.resource.name).toBe("New Person");
     expect(result.config.assigneeMap["New Person"]).toBe("acct-new");
-    expect(grantReviewerAccess).toHaveBeenCalledWith("ventures", "acct-new", "Backend", null);
-    expect(syncPersonFromAccount).toHaveBeenCalledWith("ventures", "New Person", "acct-new", null);
+    expect(grantReviewerAccess).toHaveBeenCalledWith("north", "acct-new", "Backend", null);
+    expect(syncPersonFromAccount).toHaveBeenCalledWith("north", "New Person", "acct-new", null);
   });
 
   it("caps hours at the squad's sprint total (hours per day × working days)", async () => {
-    const result = await createMappedResource("ventures", {
+    const result = await createMappedResource("north", {
       type: "BE",
       accountId: "acct-new",
       displayName: "New Person",
       capacityHours: 80,
     });
 
-    expect(squadSprintCapacityHours).toHaveBeenCalledWith("ventures");
+    expect(squadSprintCapacityHours).toHaveBeenCalledWith("north");
     expect(result.resource.capacityHours).toBe(72);
     expect(result.resource.ourSquadHours).toBe(72);
   });
 
   it("passes the email from the add dialog into Access and sync", async () => {
-    await createMappedResource("ventures", {
+    await createMappedResource("north", {
       type: "BE",
       accountId: "acct-new",
       displayName: "New Person",
@@ -173,13 +173,13 @@ describe("createMappedResource", () => {
     });
 
     expect(grantReviewerAccess).toHaveBeenCalledWith(
-      "ventures",
+      "north",
       "acct-new",
       "Backend",
       "new.person@example.com",
     );
     expect(syncPersonFromAccount).toHaveBeenCalledWith(
-      "ventures",
+      "north",
       "New Person",
       "acct-new",
       "new.person@example.com",
@@ -189,7 +189,7 @@ describe("createMappedResource", () => {
   it("keeps the person when the Jira lookup fails", async () => {
     syncPersonFromAccount.mockRejectedValueOnce(new Error("Jira has no user named \"New Person\"."));
 
-    const result = await createMappedResource("ventures", {
+    const result = await createMappedResource("north", {
       type: "BE",
       accountId: "acct-new",
       displayName: "New Person",
@@ -201,7 +201,7 @@ describe("createMappedResource", () => {
   });
 
   it("adds an Access profile with no squad when the person is borrowed", async () => {
-    await createMappedResource("ventures", {
+    await createMappedResource("north", {
       type: "BE",
       accountId: "acct-new",
       displayName: "New Person",
@@ -210,7 +210,7 @@ describe("createMappedResource", () => {
     });
 
     expect(grantReviewerAccess).not.toHaveBeenCalled();
-    expect(ensureBorrowedAccessProfile).toHaveBeenCalledWith("ventures", "acct-new", "New Person", null);
+    expect(ensureBorrowedAccessProfile).toHaveBeenCalledWith("north", "acct-new", "New Person", null);
     expect(prisma.personBorrow.deleteMany).not.toHaveBeenCalled();
   });
 
@@ -222,7 +222,7 @@ describe("createMappedResource", () => {
     );
 
     await expect(
-      createMappedResource("ventures", {
+      createMappedResource("north", {
         type: "BE",
         accountId: "acct-new",
         displayName: "New Person",
@@ -231,14 +231,14 @@ describe("createMappedResource", () => {
       }),
     ).rejects.toMatchObject({ status: 400 });
     expect(prisma.personBorrow.deleteMany).toHaveBeenCalledWith({
-      where: { homeAccountId: "acct-new", borrowingSquadId: "ventures" },
+      where: { homeAccountId: "acct-new", borrowingSquadId: "north" },
     });
     expect(prisma.resource.create).not.toHaveBeenCalled();
   });
 
   it("rejects duplicate accountId", async () => {
     await expect(
-      createMappedResource("ventures", {
+      createMappedResource("north", {
         type: "FE",
         accountId: "acct-existing",
         displayName: "Someone Else",
@@ -253,7 +253,7 @@ describe("createMappedResource", () => {
 
   it("rejects duplicate displayName case-insensitively", async () => {
     await expect(
-      createMappedResource("ventures", {
+      createMappedResource("north", {
         type: "FE",
         accountId: "acct-other",
         displayName: "existing",

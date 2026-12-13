@@ -58,7 +58,7 @@ describe("resolveSquadPmRosterNames", () => {
       productManagerJiraAccountId: "acct-quinn",
     } as never);
 
-    const result = await resolveSquadPmRosterNames("ventures");
+    const result = await resolveSquadPmRosterNames("north");
 
     expect(result.pmEmails).toEqual([]);
     expect(result.pmNames).toEqual(expect.arrayContaining(["Morgan Price", "Taylor Brooks"]));
@@ -85,7 +85,7 @@ describe("resolveSquadPmRosterNames", () => {
       { accountId: "acct-taylor", displayName: "Taylor Lee" },
     ]);
 
-    const result = await resolveSquadPmRosterNames("ventures");
+    const result = await resolveSquadPmRosterNames("north");
 
     expect(result.pmEmails).toEqual(["pm@example.com"]);
     expect(result.pmAccountIds).toContain("acct-taylor");

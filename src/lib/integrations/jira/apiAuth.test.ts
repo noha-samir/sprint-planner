@@ -9,7 +9,7 @@ vi.mock("@/lib/access/server", async () => {
   return {
     ...actual,
     getSessionAccess: vi.fn(),
-    resolveRequestedSquadId: vi.fn(async (_access: unknown, requested: string | null) => requested ?? "ventures"),
+    resolveRequestedSquadId: vi.fn(async (_access: unknown, requested: string | null) => requested ?? "north"),
     canWriteFromSession: vi.fn(() => true),
     canReadFromSession: vi.fn(() => true),
   };
@@ -29,17 +29,17 @@ describe("jira apiAuth", () => {
     vi.mocked(getSessionAccess).mockReturnValue({
       email: "a@b.co",
       role: "super_admin",
-      squadId: "ventures",
+      squadId: "north",
       globalAdmin: true,
-      allowedSquads: ["ventures"],
+      allowedSquads: ["north"],
       squadRoles: {},
     });
     const result = await requireSuperAdminAccess(
-      new Request("http://localhost/api", { headers: { "x-squad-id": "ventures" } }),
+      new Request("http://localhost/api", { headers: { "x-squad-id": "north" } }),
     );
     expect("error" in result).toBe(false);
     if (!("error" in result)) {
-      expect(result.squadId).toBe("ventures");
+      expect(result.squadId).toBe("north");
     }
   });
 
@@ -47,13 +47,13 @@ describe("jira apiAuth", () => {
     vi.mocked(getSessionAccess).mockReturnValue({
       email: "em@b.co",
       role: "em",
-      squadId: "ventures",
+      squadId: "north",
       globalAdmin: false,
-      allowedSquads: ["ventures"],
-      squadRoles: { ventures: "em" },
+      allowedSquads: ["north"],
+      squadRoles: { north: "em" },
     });
     const result = await requireSuperAdminAccess(
-      new Request("http://localhost/api", { headers: { "x-squad-id": "ventures" } }),
+      new Request("http://localhost/api", { headers: { "x-squad-id": "north" } }),
     );
     expect("error" in result).toBe(true);
   });
@@ -62,13 +62,13 @@ describe("jira apiAuth", () => {
     vi.mocked(getSessionAccess).mockReturnValue({
       email: "em@b.co",
       role: "em",
-      squadId: "ventures",
+      squadId: "north",
       globalAdmin: false,
-      allowedSquads: ["ventures"],
-      squadRoles: { ventures: "em" },
+      allowedSquads: ["north"],
+      squadRoles: { north: "em" },
     });
     const result = await requireWriteAccess(
-      new Request("http://localhost/api", { headers: { "x-squad-id": "ventures" } }),
+      new Request("http://localhost/api", { headers: { "x-squad-id": "north" } }),
     );
     expect("error" in result).toBe(false);
   });

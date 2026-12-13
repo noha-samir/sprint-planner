@@ -17,10 +17,10 @@ describe("normalizeUserRole", () => {
 const base = (role: AccessContext["role"], squadRole?: "em" | "editor" | "reviewer"): AccessContext => ({
   email: `${role}@example.com`,
   role,
-  squadId: "ventures",
-  activeSquadId: "ventures",
-  squadRoles: squadRole ? { ventures: squadRole } : {},
-  allowedSquads: ["ventures"],
+  squadId: "north",
+  activeSquadId: "north",
+  squadRoles: squadRole ? { north: squadRole } : {},
+  allowedSquads: ["north"],
 });
 
 describe("getCapabilities role matrix", () => {
@@ -50,8 +50,8 @@ describe("getCapabilities role matrix", () => {
     const caps = getCapabilities(base("editor", "editor"));
     expect(caps.canWrite).toBe(true);
     expect(caps.canManageSprintLifecycle).toBe(false);
-    expect(caps.canAccessSquad("ventures")).toBe(true);
-    expect(caps.canAccessSquad("ship")).toBe(false);
+    expect(caps.canAccessSquad("north")).toBe(true);
+    expect(caps.canAccessSquad("south")).toBe(false);
     expect(caps.canManageUsers).toBe(false);
     expect(caps.canViewUserManagement).toBe(true);
     expect(caps.canAccessOpsTabs).toBe(true);
@@ -60,11 +60,11 @@ describe("getCapabilities role matrix", () => {
 
     const otherSquad = getCapabilities({
       ...base("editor", "editor"),
-      activeSquadId: "ship",
-      allowedSquads: ["ventures", "ship"],
+      activeSquadId: "south",
+      allowedSquads: ["north", "south"],
     });
     expect(otherSquad.canWrite).toBe(false);
-    expect(otherSquad.canAccessSquad("ship")).toBe(false);
+    expect(otherSquad.canAccessSquad("south")).toBe(false);
   });
 
   it("EM can write planner and run sprint lifecycle actions", () => {
@@ -82,13 +82,13 @@ describe("getCapabilities role matrix", () => {
     const caps = getCapabilities({
       email: "em@example.com",
       role: "" as AccessContext["role"],
-      squadId: "ventures",
+      squadId: "north",
     });
     expect(caps.canWrite).toBe(false);
     expect(caps.canViewUserManagement).toBe(false);
     expect(caps.canAccessOpsTabs).toBe(false);
     expect(caps.canAccessDelivery).toBe(false);
-    expect(caps.canAccessSquad("ventures")).toBe(false);
+    expect(caps.canAccessSquad("north")).toBe(false);
   });
 });
 
@@ -97,13 +97,13 @@ describe("plannerAccessContext / sessionCapabilities", () => {
     expect(
       plannerAccessContext(
         { error: "SessionRevoked", user: { email: "a@example.com", role: undefined } },
-        "ventures",
+        "north",
       ),
     ).toBeNull();
     expect(
-      plannerAccessContext({ user: { email: "a@example.com", role: undefined } }, "ventures"),
+      plannerAccessContext({ user: { email: "a@example.com", role: undefined } }, "north"),
     ).toBeNull();
-    expect(sessionCapabilities({ user: { email: "a@example.com" } }, "ventures")).toBeNull();
+    expect(sessionCapabilities({ user: { email: "a@example.com" } }, "north")).toBeNull();
   });
 
   it("builds capabilities for a valid EM session", () => {
@@ -112,12 +112,12 @@ describe("plannerAccessContext / sessionCapabilities", () => {
         user: {
           email: "em@example.com",
           role: "em",
-          squadId: "ventures",
-          squadRoles: { ventures: "em" },
-          allowedSquads: ["ventures"],
+          squadId: "north",
+          squadRoles: { north: "em" },
+          allowedSquads: ["north"],
         },
       },
-      "ventures",
+      "north",
     );
     expect(caps?.canWrite).toBe(true);
     expect(caps?.canManageSprintLifecycle).toBe(true);

@@ -35,7 +35,7 @@ describe("personIdentity", () => {
     const result = await linkPersonKeys({
       accountId: "acc-1",
       email: "a@example.com",
-      squadId: "edge",
+      squadId: "east",
       resourceName: "Ada",
     });
 
@@ -49,7 +49,7 @@ describe("personIdentity", () => {
 
   it("resolveAccountIdForResourceName prefers Resource.jiraAccountId", async () => {
     vi.mocked(prisma.resource.findFirst).mockResolvedValue({ jiraAccountId: "acc-9" } as never);
-    await expect(resolveAccountIdForResourceName("edge", "Ada")).resolves.toBe("acc-9");
+    await expect(resolveAccountIdForResourceName("east", "Ada")).resolves.toBe("acc-9");
     expect(prisma.jiraAssigneeMap.findFirst).not.toHaveBeenCalled();
   });
 });

@@ -33,7 +33,7 @@ describe("applyAssigneeMappings dedupe", () => {
 
   it("rejects mapping an accountId already used by another name", async () => {
     await expect(
-      applyAssigneeMappings("ventures", [
+      applyAssigneeMappings("north", [
         { plannerName: "Bob", accountId: "acct-alice", displayName: "Bob" },
       ]),
     ).rejects.toMatchObject({

@@ -57,10 +57,10 @@ describe("getSessionVersion cache", () => {
 });
 
 const base = (): AccessRegistry => ({
-  squads: [{ id: "ventures", name: "Alpha", emEmail: "admin@example.com", pmEmails: [], hidden: false }],
+  squads: [{ id: "north", name: "Alpha", emEmail: "admin@example.com", pmEmails: [], hidden: false }],
   users: [
-    { email: "admin@example.com", role: "super_admin", squadId: "ventures" },
-    { email: "user@example.com", role: "reviewer", squadId: "ventures" },
+    { email: "admin@example.com", role: "super_admin", squadId: "north" },
+    { email: "user@example.com", role: "reviewer", squadId: "north" },
   ],
   squadAccounts: [],
 });
@@ -76,7 +76,7 @@ describe("emailsNeedingSessionRevoke", () => {
   it("revokes when squad changes", () => {
     const previous = base();
     const next = base();
-    next.users[1] = { ...next.users[1], squadId: "ship" };
+    next.users[1] = { ...next.users[1], squadId: "south" };
     expect(emailsNeedingSessionRevoke(previous, next)).toEqual(["user@example.com"]);
   });
 
@@ -96,7 +96,7 @@ describe("emailsNeedingSessionRevoke", () => {
 
   it("revokes when squadAccount is removed", () => {
     const previous = base();
-    previous.squadAccounts = [{ email: "viewer@example.com", role: "reviewer", squadId: "ventures" }];
+    previous.squadAccounts = [{ email: "viewer@example.com", role: "reviewer", squadId: "north" }];
     const next = base();
     expect(emailsNeedingSessionRevoke(previous, next)).toEqual(["viewer@example.com"]);
   });

@@ -29,8 +29,8 @@ vi.mock("@/lib/planner/setPersonHomeSquad", () => ({
   realignAccessUsersFromPersonHomes: vi.fn(async () => 0),
 }));
 
-const squadRow = { id: "ventures", name: "Alpha", emEmail: "em@x.co", pmEmails: [], hidden: false };
-const userRow = (email: string) => ({ email, role: "super_admin", squadId: "ventures" });
+const squadRow = { id: "north", name: "Alpha", emEmail: "em@x.co", pmEmails: [], hidden: false };
+const userRow = (email: string) => ({ email, role: "super_admin", squadId: "north" });
 
 const mockDb = (email: string) => {
   vi.mocked(prisma.squad.findMany).mockResolvedValue([squadRow] as never);
@@ -61,7 +61,7 @@ describe("readAccessRegistry cache", () => {
     mockDb("a@x.co");
 
     const first = await readAccessRegistry();
-    first.users.push({ email: "intruder@x.co", role: "reviewer", squadId: "ventures" });
+    first.users.push({ email: "intruder@x.co", role: "reviewer", squadId: "north" });
 
     expect((await readAccessRegistry()).users).toHaveLength(1);
   });
@@ -91,7 +91,7 @@ describe("readAccessRegistry cache", () => {
     const priorUser = (email: string, overrides: Record<string, unknown> = {}) => ({
       email,
       role: "reviewer",
-      squadId: "ventures",
+      squadId: "north",
       title: "Backend",
       jiraDisplayName: null,
       plannerAccess: true,
@@ -123,7 +123,7 @@ describe("readAccessRegistry cache", () => {
         (run as (value: typeof tx) => Promise<void>)(tx),
       );
       await writeAccessRegistry({
-        squads: [{ id: "ventures", name: "Alpha", emEmail: "em@x.co", pmEmails: [] }],
+        squads: [{ id: "north", name: "Alpha", emEmail: "em@x.co", pmEmails: [] }],
         users,
         squadAccounts: [],
       });
@@ -132,7 +132,7 @@ describe("readAccessRegistry cache", () => {
 
     it("writes squads only when they are new or changed", async () => {
       const admin = { email: "admin@x.co", role: "super_admin" as const, squadId: null, plannerAccess: true };
-      const same = { id: "ventures", name: "Alpha", emEmail: "em@x.co", pmEmails: [], hidden: false };
+      const same = { id: "north", name: "Alpha", emEmail: "em@x.co", pmEmails: [], hidden: false };
       const unchanged = await runWrite([priorUser("admin@x.co", { role: "super_admin", squadId: null })], [admin], [same]);
       expect(unchanged.squad.update).not.toHaveBeenCalled();
       expect(unchanged.squad.createMany).not.toHaveBeenCalled();
@@ -152,7 +152,7 @@ describe("readAccessRegistry cache", () => {
           {
             email: "a@x.co",
             role: "reviewer",
-            squadId: "ventures",
+            squadId: "north",
             title: "Backend",
             plannerAccess: false,
             jiraSyncedAt: null,
@@ -164,7 +164,7 @@ describe("readAccessRegistry cache", () => {
       expect(tx.user.update).toHaveBeenCalledTimes(1);
       const call = tx.user.update.mock.calls[0][0];
       expect(call.where).toEqual({ email: "a@x.co" });
-      expect(call.data).toMatchObject({ plannerAccess: false, role: "reviewer", squadId: "ventures" });
+      expect(call.data).toMatchObject({ plannerAccess: false, role: "reviewer", squadId: "north" });
       expect(call.data).not.toHaveProperty("jiraAccountId");
       expect(call.data).not.toHaveProperty("jiraSyncedAt");
       expect(call.data).not.toHaveProperty("jiraSyncError");
@@ -177,12 +177,12 @@ describe("readAccessRegistry cache", () => {
         [priorUser("admin@x.co", { role: "super_admin", squadId: null, title: null }), priorUser("gone@x.co")],
         [
           { email: "admin@x.co", role: "super_admin", squadId: null, plannerAccess: true },
-          { email: "new@x.co", role: "editor", squadId: "ventures", plannerAccess: true },
+          { email: "new@x.co", role: "editor", squadId: "north", plannerAccess: true },
         ],
       );
 
       expect(tx.user.createMany).toHaveBeenCalledWith({
-        data: [expect.objectContaining({ email: "new@x.co", role: "editor", squadId: "ventures" })],
+        data: [expect.objectContaining({ email: "new@x.co", role: "editor", squadId: "north" })],
       });
       expect(tx.user.updateMany).toHaveBeenCalledWith({
         where: { email: { in: ["gone@x.co"] }, deletedAt: null },
@@ -201,7 +201,7 @@ describe("readAccessRegistry cache", () => {
         ],
         [
           { email: "admin@x.co", role: "super_admin", squadId: null, plannerAccess: true },
-          { email: "a@x.co", role: "reviewer", squadId: "ventures", title: "Backend", plannerAccess: false },
+          { email: "a@x.co", role: "reviewer", squadId: "north", title: "Backend", plannerAccess: false },
         ],
       );
 

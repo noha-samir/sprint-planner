@@ -53,7 +53,7 @@ describe("grantReviewerAccess", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     findJiraAccount.mockResolvedValue(null);
-    findPersonHome.mockResolvedValue({ squadId: "ship" });
+    findPersonHome.mockResolvedValue({ squadId: "south" });
     requireJiraApiCredentials.mockResolvedValue({ email: "admin@example.com", apiToken: "tok", siteUrl: "https://example.atlassian.net" });
     fetchJiraUserByAccountId.mockResolvedValue({ accountId: "acct-1", displayName: "Ada", email: "ada@example.com" });
     findUser.mockResolvedValue(null);
@@ -63,13 +63,13 @@ describe("grantReviewerAccess", () => {
   });
 
   it("creates a reviewer on the PersonHome squad when Access has no user yet", async () => {
-    await grantReviewerAccess("ship", "acct-1", "Backend");
+    await grantReviewerAccess("south", "acct-1", "Backend");
 
     expect(createUser).toHaveBeenCalledWith({
       data: {
         email: "ada@example.com",
         role: "reviewer",
-        squadId: "ship",
+        squadId: "south",
         noHome: false,
         title: "Backend",
         plannerAccess: false,
@@ -82,14 +82,14 @@ describe("grantReviewerAccess", () => {
 
   it("mirrors PersonHome onto an existing Access user", async () => {
     findUser.mockResolvedValue({ title: "FE" });
-    findPersonHome.mockResolvedValue({ squadId: "ventures" });
+    findPersonHome.mockResolvedValue({ squadId: "north" });
 
-    await grantReviewerAccess("ship", "acct-1", "Backend");
+    await grantReviewerAccess("south", "acct-1", "Backend");
 
     expect(createUser).not.toHaveBeenCalled();
     expect(updateUser).toHaveBeenCalledWith({
       where: { email: "ada@example.com" },
-      data: { squadId: "ventures", noHome: false, jiraAccountId: "acct-1" },
+      data: { squadId: "north", noHome: false, jiraAccountId: "acct-1" },
     });
   });
 
@@ -97,19 +97,19 @@ describe("grantReviewerAccess", () => {
     findJiraAccount.mockResolvedValue({ email: "ada@example.com" });
     findUser.mockResolvedValue({ title: null });
 
-    await grantReviewerAccess("ship", "acct-1", "Quality Control");
+    await grantReviewerAccess("south", "acct-1", "Quality Control");
 
     expect(createUser).not.toHaveBeenCalled();
     expect(updateUser).toHaveBeenCalledWith({
       where: { email: "ada@example.com" },
-      data: { squadId: "ship", noHome: false, title: "Quality Control", jiraAccountId: "acct-1" },
+      data: { squadId: "south", noHome: false, title: "Quality Control", jiraAccountId: "acct-1" },
     });
   });
 
   it("refuses to add a person when Jira has no email", async () => {
     fetchJiraUserByAccountId.mockResolvedValue({ accountId: "acct-1", displayName: "Ada", email: null });
 
-    await expect(grantReviewerAccess("ship", "acct-1", "Backend")).rejects.toMatchObject({
+    await expect(grantReviewerAccess("south", "acct-1", "Backend")).rejects.toMatchObject({
       message: expect.stringContaining("email"),
       status: 400,
     });
@@ -119,7 +119,7 @@ describe("grantReviewerAccess", () => {
   it("uses the email from the add dialog when Jira hides it", async () => {
     fetchJiraUserByAccountId.mockResolvedValue({ accountId: "acct-1", displayName: "Ada", email: null });
 
-    await grantReviewerAccess("ship", "acct-1", "Backend", "ada@example.com");
+    await grantReviewerAccess("south", "acct-1", "Backend", "ada@example.com");
 
     expect(upsertJiraAccount).toHaveBeenCalledWith("ada@example.com", "acct-1");
     expect(createUser).toHaveBeenCalledWith({
@@ -154,7 +154,7 @@ describe("ensureBorrowedAccessProfile", () => {
   });
 
   it("creates an Access profile with an empty squad, empty title, and the Jira email", async () => {
-    await ensureBorrowedAccessProfile("ventures", "acct-1", "Ada Lovelace");
+    await ensureBorrowedAccessProfile("north", "acct-1", "Ada Lovelace");
 
     expect(createUser).toHaveBeenCalledWith({
       data: {
@@ -172,14 +172,14 @@ describe("ensureBorrowedAccessProfile", () => {
 
   it("mirrors PersonHome onto an existing Access user", async () => {
     findUser.mockResolvedValue({ role: "reviewer" });
-    findPersonHome.mockResolvedValue({ squadId: "ship" });
+    findPersonHome.mockResolvedValue({ squadId: "south" });
 
-    await ensureBorrowedAccessProfile("ventures", "acct-1", "Ada Lovelace");
+    await ensureBorrowedAccessProfile("north", "acct-1", "Ada Lovelace");
 
     expect(createUser).not.toHaveBeenCalled();
     expect(updateManyUsers).toHaveBeenCalledWith({
       where: { email: "ada@example.com" },
-      data: { squadId: "ship", noHome: false, jiraAccountId: "acct-1" },
+      data: { squadId: "south", noHome: false, jiraAccountId: "acct-1" },
     });
   });
 
@@ -187,7 +187,7 @@ describe("ensureBorrowedAccessProfile", () => {
     findJiraAccount.mockResolvedValue({ email: "ada.acct1@sprint-planner.local" });
     findUser.mockResolvedValueOnce(null).mockResolvedValueOnce({ role: "reviewer" });
 
-    await ensureBorrowedAccessProfile("ventures", "acct-1", "Ada Lovelace");
+    await ensureBorrowedAccessProfile("north", "acct-1", "Ada Lovelace");
 
     expect(updateUser).toHaveBeenCalledWith({
       where: { email: "ada.acct1@sprint-planner.local" },
@@ -199,7 +199,7 @@ describe("ensureBorrowedAccessProfile", () => {
   it("refuses to add a profile when Jira has no email", async () => {
     fetchJiraUserByAccountId.mockResolvedValue({ accountId: "acct-1", displayName: "Ada", email: null });
 
-    await expect(ensureBorrowedAccessProfile("ventures", "acct-1", "Ada Lovelace")).rejects.toMatchObject({
+    await expect(ensureBorrowedAccessProfile("north", "acct-1", "Ada Lovelace")).rejects.toMatchObject({
       message: expect.stringContaining("email"),
       status: 400,
     });
@@ -210,7 +210,7 @@ describe("ensureBorrowedAccessProfile", () => {
   it("stores the email from the borrow dialog when Jira hides it", async () => {
     fetchJiraUserByAccountId.mockResolvedValue({ accountId: "acct-1", displayName: "Ada", email: null });
 
-    await ensureBorrowedAccessProfile("ventures", "acct-1", "Ada Lovelace", "ada@example.com");
+    await ensureBorrowedAccessProfile("north", "acct-1", "Ada Lovelace", "ada@example.com");
 
     expect(upsertJiraAccount).toHaveBeenCalledWith("ada@example.com", "acct-1");
     expect(createUser).toHaveBeenCalledWith({

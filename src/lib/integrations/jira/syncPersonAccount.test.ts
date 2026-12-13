@@ -91,7 +91,7 @@ describe("syncPersonFromAccount", () => {
   });
 
   it("links the Jira email and the roster account for one matching name", async () => {
-    await expect(syncPersonFromAccount("ventures", "Avery Stone", "acct-1")).resolves.toMatchObject({
+    await expect(syncPersonFromAccount("north", "Avery Stone", "acct-1")).resolves.toMatchObject({
       accountId: "acct-1",
       displayName: "Avery Stone",
       email: "owner@example.com",
@@ -103,7 +103,7 @@ describe("syncPersonFromAccount", () => {
       where: { email: { in: ["owner@example.com"] } },
       data: expect.objectContaining({ jiraSyncedAt: expect.any(Date), jiraSyncError: null }),
     });
-    expect(applyAssigneeMappings).toHaveBeenCalledWith("ventures", [
+    expect(applyAssigneeMappings).toHaveBeenCalledWith("north", [
       { plannerName: "Avery Stone", accountId: "acct-1", displayName: "Avery Stone" },
     ]);
     expect(upsertJiraAccount).toHaveBeenCalledWith("owner@example.com", "acct-1");
@@ -113,16 +113,16 @@ describe("syncPersonFromAccount", () => {
     findHomes.mockResolvedValue([{ jiraAccountId: "old-acct", resourceName: "Avery Stone" }]);
     findHome.mockResolvedValue({
       jiraAccountId: "old-acct",
-      squadId: "ventures",
+      squadId: "north",
       resourceName: "Avery Stone",
       vacations: [{ id: "vac-1" }],
       borrows: [],
     });
 
-    await syncPersonFromAccount("ventures", "Avery Stone", "acct-1");
+    await syncPersonFromAccount("north", "Avery Stone", "acct-1");
 
     expect(createHome).toHaveBeenCalledWith({
-      data: { jiraAccountId: "acct-1", squadId: "ventures", resourceName: "Avery Stone" },
+      data: { jiraAccountId: "acct-1", squadId: "north", resourceName: "Avery Stone" },
     });
     expect(updateVacations).toHaveBeenCalledWith({
       where: { jiraAccountId: "old-acct" },
@@ -138,7 +138,7 @@ describe("syncPersonFromAccount", () => {
     );
 
     await expect(
-      syncPersonFromAccount("ventures", "Avery Stone", "acct-1", "noha.oldacct@sprint-planner.local"),
+      syncPersonFromAccount("north", "Avery Stone", "acct-1", "noha.oldacct@sprint-planner.local"),
     ).resolves.toMatchObject({ accessLinked: true, email: "owner@example.com" });
 
     expect(updateUser).toHaveBeenCalledWith({
@@ -149,7 +149,7 @@ describe("syncPersonFromAccount", () => {
   });
 
   it("does not attach a different Access email to the Jira account", async () => {
-    const result = await syncPersonFromAccount("ventures", "Avery Stone", "acct-1", "other@example.com");
+    const result = await syncPersonFromAccount("north", "Avery Stone", "acct-1", "other@example.com");
 
     expect(result.accessLinked).toBe(false);
     expect(upsertJiraAccount).toHaveBeenCalledTimes(1);
@@ -163,7 +163,7 @@ describe("syncPersonFromAccount", () => {
       email: null,
     });
 
-    await expect(syncPersonFromAccount("ventures", "Avery Stone", "acct-1", "owner@example.com")).resolves.toMatchObject({
+    await expect(syncPersonFromAccount("north", "Avery Stone", "acct-1", "owner@example.com")).resolves.toMatchObject({
       jiraSynced: true,
       email: "owner@example.com",
     });
@@ -181,7 +181,7 @@ describe("syncPersonFromAccount", () => {
     });
     findAccounts.mockResolvedValue([{ email: "person@example.com" }]);
 
-    await expect(syncPersonFromAccount("ventures", "Casey Blake", "acct-1")).resolves.toMatchObject({
+    await expect(syncPersonFromAccount("north", "Casey Blake", "acct-1")).resolves.toMatchObject({
       jiraSynced: true,
       email: "person@example.com",
     });
@@ -199,7 +199,7 @@ describe("syncPersonFromAccount", () => {
     });
     findAccounts.mockResolvedValue([]);
 
-    await expect(syncPersonFromAccount("ventures", "Casey Blake", "acct-1")).resolves.toMatchObject({
+    await expect(syncPersonFromAccount("north", "Casey Blake", "acct-1")).resolves.toMatchObject({
       jiraSynced: false,
       error: expect.stringContaining("email"),
     });

@@ -5,8 +5,8 @@ import { getSessionAccess, canReadFromSession, canWriteFromSession } from "./ser
 vi.mock("@/lib/access/registry", () => ({
   readAccessRegistry: vi.fn(async () => ({
     squads: [
-      { id: "ventures", name: "V", emEmail: "a@example.com", pmEmails: [], hidden: false },
-      { id: "ship", name: "S", emEmail: "b@example.com", pmEmails: [], hidden: false },
+      { id: "north", name: "V", emEmail: "a@example.com", pmEmails: [], hidden: false },
+      { id: "south", name: "S", emEmail: "b@example.com", pmEmails: [], hidden: false },
     ],
     users: [],
     squadAccounts: [],
@@ -20,15 +20,15 @@ describe("getSessionAccess", () => {
       user: {
         email: "u@example.com",
         role: "em",
-        squadId: "ship",
+        squadId: "south",
         globalAdmin: false,
-        allowedSquads: ["ship"],
-        squadRoles: { ship: "em" as const },
+        allowedSquads: ["south"],
+        squadRoles: { south: "em" as const },
       },
     } as Session;
     const access = getSessionAccess(session);
-    expect(access?.allowedSquads).toEqual(["ship"]);
-    expect(access?.squadRoles.ship).toBe("em");
+    expect(access?.allowedSquads).toEqual(["south"]);
+    expect(access?.squadRoles.south).toBe("em");
   });
 
   it("keeps an engineering manager on their own squad", () => {
@@ -37,15 +37,15 @@ describe("getSessionAccess", () => {
       user: {
         email: "em@example.com",
         role: "em",
-        squadId: "ship",
+        squadId: "south",
         globalAdmin: false,
-        allowedSquads: ["ship", "ventures"],
-        squadRoles: { ship: "em", ventures: "editor" },
+        allowedSquads: ["south", "north"],
+        squadRoles: { south: "em", north: "editor" },
       },
     } as Session);
-    expect(access?.allowedSquads).toEqual(["ship"]);
-    expect(access?.squadRoles).toEqual({ ship: "em" });
-    expect(canReadFromSession(access, "ventures")).toBe(false);
+    expect(access?.allowedSquads).toEqual(["south"]);
+    expect(access?.squadRoles).toEqual({ south: "em" });
+    expect(canReadFromSession(access, "north")).toBe(false);
   });
 });
 
@@ -56,13 +56,13 @@ describe("canReadFromSession / canWriteFromSession", () => {
       user: {
         email: "u@example.com",
         role: "reviewer",
-        squadId: "ventures",
-        allowedSquads: ["ventures"],
-        squadRoles: { ventures: "reviewer" },
+        squadId: "north",
+        allowedSquads: ["north"],
+        squadRoles: { north: "reviewer" },
       },
     } as Session);
-    expect(canReadFromSession(access, "ventures")).toBe(true);
-    expect(canWriteFromSession(access, "ventures")).toBe(false);
+    expect(canReadFromSession(access, "north")).toBe(true);
+    expect(canWriteFromSession(access, "north")).toBe(false);
   });
 
   it("editor can read and write own squad only", () => {
@@ -71,15 +71,15 @@ describe("canReadFromSession / canWriteFromSession", () => {
       user: {
         email: "editor@example.com",
         role: "editor",
-        squadId: "ventures",
-        allowedSquads: ["ventures", "ship"],
-        squadRoles: { ventures: "editor", ship: "reviewer" },
+        squadId: "north",
+        allowedSquads: ["north", "south"],
+        squadRoles: { north: "editor", south: "reviewer" },
       },
     } as Session);
-    expect(access?.allowedSquads).toEqual(["ventures"]);
-    expect(canReadFromSession(access, "ventures")).toBe(true);
-    expect(canWriteFromSession(access, "ventures")).toBe(true);
-    expect(canReadFromSession(access, "ship")).toBe(false);
-    expect(canWriteFromSession(access, "ship")).toBe(false);
+    expect(access?.allowedSquads).toEqual(["north"]);
+    expect(canReadFromSession(access, "north")).toBe(true);
+    expect(canWriteFromSession(access, "north")).toBe(true);
+    expect(canReadFromSession(access, "south")).toBe(false);
+    expect(canWriteFromSession(access, "south")).toBe(false);
   });
 });

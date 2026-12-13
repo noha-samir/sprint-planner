@@ -28,33 +28,33 @@ beforeEach(() => {
 
 describe("requireJiraApiCredentials", () => {
   it("uses the given session email without loading the session again, and looks up the site once", async () => {
-    await expect(requireJiraApiCredentials("ventures", "me@example.com")).resolves.toEqual({
+    await expect(requireJiraApiCredentials("north", "me@example.com")).resolves.toEqual({
       siteUrl: "https://example.atlassian.net",
       email: "me@example.com",
       apiToken: "token",
     });
     expect(authMock).not.toHaveBeenCalled();
     expect(resolveJiraSiteUrlMock).toHaveBeenCalledTimes(1);
-    expect(resolveJiraSiteUrlMock).toHaveBeenCalledWith("ventures");
+    expect(resolveJiraSiteUrlMock).toHaveBeenCalledWith("north");
   });
 
   it("falls back to the session email when none is given", async () => {
-    await expect(requireJiraApiCredentials("ventures")).resolves.toMatchObject({ email: "me@example.com" });
+    await expect(requireJiraApiCredentials("north")).resolves.toMatchObject({ email: "me@example.com" });
     expect(authMock).toHaveBeenCalledTimes(1);
   });
 
   it("throws 503 when no Jira site is configured", async () => {
     resolveJiraSiteUrlMock.mockResolvedValue("");
-    await expect(requireJiraApiCredentials("ventures", "me@example.com")).rejects.toMatchObject({ status: 503 });
+    await expect(requireJiraApiCredentials("north", "me@example.com")).rejects.toMatchObject({ status: 503 });
   });
 
   it("throws 401 when the user has no Jira token or the session is revoked", async () => {
     getJiraApiTokenMock.mockResolvedValue(null);
-    await expect(requireJiraApiCredentials("ventures", "me@example.com")).rejects.toMatchObject({ status: 401 });
+    await expect(requireJiraApiCredentials("north", "me@example.com")).rejects.toMatchObject({ status: 401 });
 
     getJiraApiTokenMock.mockResolvedValue("token");
     authMock.mockResolvedValue({ error: "SessionRevoked", user: { email: "me@example.com" } });
-    await expect(requireJiraApiCredentials("ventures")).rejects.toMatchObject({ status: 401 });
+    await expect(requireJiraApiCredentials("north")).rejects.toMatchObject({ status: 401 });
     expect(getJiraApiTokenMock).toHaveBeenCalledTimes(1);
   });
 });
@@ -62,7 +62,7 @@ describe("requireJiraApiCredentials", () => {
 describe("getSessionJiraCredentials", () => {
   it("returns null instead of throwing when credentials are missing", async () => {
     resolveJiraSiteUrlMock.mockResolvedValue("");
-    await expect(getSessionJiraCredentials("ventures")).resolves.toBeNull();
+    await expect(getSessionJiraCredentials("north")).resolves.toBeNull();
   });
 });
 

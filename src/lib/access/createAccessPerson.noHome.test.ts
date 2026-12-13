@@ -97,7 +97,7 @@ describe("createOrUpdateAccessPerson noHome", () => {
       jiraDisplayName: "Float Dev",
       title: "Backend",
       noHome: true,
-      credentialSquadId: "ship",
+      credentialSquadId: "south",
     });
 
     expect(result).toMatchObject({
@@ -140,7 +140,7 @@ describe("createOrUpdateAccessPerson noHome", () => {
         jiraDisplayName: "Sem Lead",
         title: "Senior Engineering Manager",
         noHome: true,
-        credentialSquadId: "ship",
+        credentialSquadId: "south",
       }),
     ).rejects.toMatchObject({ message: expect.stringContaining("follow-up") });
 
@@ -149,8 +149,8 @@ describe("createOrUpdateAccessPerson noHome", () => {
       email: "sem@example.com",
       jiraDisplayName: "Sem Lead",
       title: "Senior Engineering Manager",
-      followSquadIds: ["ship"],
-      credentialSquadId: "ship",
+      followSquadIds: ["south"],
+      credentialSquadId: "south",
     });
 
     expect(result.homeSquadId).toBeNull();
@@ -165,7 +165,7 @@ describe("createOrUpdateAccessPerson noHome", () => {
     );
     expect(prisma.personHome.upsert).not.toHaveBeenCalled();
     expect(prisma.squadAccount.createMany).toHaveBeenCalledWith({
-      data: [{ email: "sem@example.com", role: "em", squadId: "ship" }],
+      data: [{ email: "sem@example.com", role: "em", squadId: "south" }],
       skipDuplicates: true,
     });
   });

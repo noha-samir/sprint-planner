@@ -23,13 +23,13 @@ describe("ensureRosterAccessProfiles", () => {
     vi.mocked(prisma.personHome.findMany).mockResolvedValue([
       {
         jiraAccountId: "acct-marina",
-        squadId: "ventures",
+        squadId: "north",
         resourceName: "Marina Ihab",
       },
     ] as never);
     vi.mocked(prisma.jiraAccount.findMany).mockResolvedValue([]);
     vi.mocked(prisma.resource.findMany).mockResolvedValue([
-      { squadId: "ventures", name: "Marina Ihab", type: "BE" },
+      { squadId: "north", name: "Marina Ihab", type: "BE" },
     ] as never);
     vi.mocked(prisma.user.findUnique).mockResolvedValue(null);
     vi.mocked(prisma.user.create).mockResolvedValue({} as never);
@@ -43,7 +43,7 @@ describe("ensureRosterAccessProfiles", () => {
     expect(prisma.user.create).toHaveBeenCalledWith({
       data: expect.objectContaining({
         role: "editor",
-        squadId: "ventures",
+        squadId: "north",
         title: "Backend",
         jiraDisplayName: "Marina Ihab",
         plannerAccess: false,

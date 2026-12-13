@@ -97,13 +97,13 @@ describe("setPersonHomeSquad", () => {
     const result = await setPersonHomeSquad({
       accountId: "acct-1",
       email: "ada@example.com",
-      squadId: "ship",
+      squadId: "south",
       resourceName: "Ada",
       mode: "assign",
       resourceType: "FE",
     });
 
-    expect(result.homeSquadId).toBe("ship");
+    expect(result.homeSquadId).toBe("south");
     expect(result.resource).toMatchObject({
       name: "Ada",
       type: "FE",
@@ -111,53 +111,53 @@ describe("setPersonHomeSquad", () => {
     });
     expect(prisma.personHome.upsert).toHaveBeenCalledWith({
       where: { jiraAccountId: "acct-1" },
-      create: { jiraAccountId: "acct-1", squadId: "ship", resourceName: "Ada" },
-      update: { squadId: "ship", resourceName: "Ada" },
+      create: { jiraAccountId: "acct-1", squadId: "south", resourceName: "Ada" },
+      update: { squadId: "south", resourceName: "Ada" },
     });
     expect(prisma.user.updateMany).toHaveBeenCalledWith({
       where: { email: "ada@example.com" },
-      data: { squadId: "ship", noHome: false },
+      data: { squadId: "south", noHome: false },
     });
   });
 
   it("moves home and turns the old squad into a borrow", async () => {
     vi.mocked(prisma.personHome.findUnique).mockResolvedValue({
       jiraAccountId: "acct-1",
-      squadId: "edge",
+      squadId: "east",
       resourceName: "Ada",
     } as never);
 
     const result = await setPersonHomeSquad({
       accountId: "acct-1",
       email: "ada@example.com",
-      squadId: "ventures",
+      squadId: "north",
       resourceName: "Ada",
       mode: "move",
     });
 
-    expect(result.homeSquadId).toBe("ventures");
+    expect(result.homeSquadId).toBe("north");
     expect(prisma.personBorrow.upsert).toHaveBeenCalledWith(
       expect.objectContaining({
         where: {
           homeAccountId_borrowingSquadId: {
             homeAccountId: "acct-1",
-            borrowingSquadId: "edge",
+            borrowingSquadId: "east",
           },
         },
       }),
     );
     expect(prisma.resource.updateMany).toHaveBeenCalledWith({
-      where: { squadId: "edge", name: "Ada" },
+      where: { squadId: "east", name: "Ada" },
       data: { ownershipMode: "shared", ourSquadHours: 0, capacityHours: 0 },
     });
     expect(prisma.user.updateMany).toHaveBeenCalledWith({
       where: { email: "ada@example.com" },
-      data: { squadId: "ventures", noHome: false },
+      data: { squadId: "north", noHome: false },
     });
     expect(prisma.$transaction).toHaveBeenCalled();
     // Both boards changed on the server, so stale tabs on either squad must reload.
     expect(vi.mocked(bumpBoardVersion).mock.calls.map(([squad]) => squad)).toEqual(
-      expect.arrayContaining(["edge", "ventures"]),
+      expect.arrayContaining(["east", "north"]),
     );
   });
 });
@@ -169,13 +169,13 @@ describe("mirrorAccessUserHome", () => {
   });
 
   it("copies PersonHome onto the Access user", async () => {
-    vi.mocked(prisma.personHome.findUnique).mockResolvedValue({ squadId: "ventures" } as never);
+    vi.mocked(prisma.personHome.findUnique).mockResolvedValue({ squadId: "north" } as never);
     vi.mocked(prisma.jiraAccount.findFirst).mockResolvedValue({ email: "amira@example.com" } as never);
 
-    await expect(mirrorAccessUserHome("acct-amira")).resolves.toBe("ventures");
+    await expect(mirrorAccessUserHome("acct-amira")).resolves.toBe("north");
     expect(prisma.user.updateMany).toHaveBeenCalledWith({
       where: { email: "amira@example.com" },
-      data: { squadId: "ventures", noHome: false, jiraAccountId: "acct-amira" },
+      data: { squadId: "north", noHome: false, jiraAccountId: "acct-amira" },
     });
   });
 
@@ -201,7 +201,7 @@ describe("realignAccessUsersFromPersonHomes", () => {
     ] as never);
     vi.mocked(prisma.personHome.findMany).mockResolvedValue([]);
     vi.mocked(prisma.squad.findMany).mockResolvedValue([
-      { id: "ventures", emEmail: "em@example.com", pmEmails: [] },
+      { id: "north", emEmail: "em@example.com", pmEmails: [] },
     ] as never);
     vi.mocked(prisma.user.findMany).mockResolvedValue([
       { email: "em@example.com", squadId: null },
@@ -211,7 +211,7 @@ describe("realignAccessUsersFromPersonHomes", () => {
     await expect(realignAccessUsersFromPersonHomes(["em@example.com"])).resolves.toBe(1);
     expect(prisma.user.updateMany).toHaveBeenCalledWith({
       where: { email: "em@example.com" },
-      data: { squadId: "ventures", noHome: false },
+      data: { squadId: "north", noHome: false },
     });
   });
 });

@@ -15,11 +15,11 @@ const config: Config = {
 
 const person = (overrides: Partial<SquadPersonRecord> & Pick<SquadPersonRecord, "accountId" | "name">): SquadPersonRecord => ({
   borrowed: false,
-  homeSquadId: "ventures",
-  homeSquadName: "Ventures",
+  homeSquadId: "north",
+  homeSquadName: "North",
   onSquadAccess: true,
-  accessSquadName: "Ventures",
-  accessSquadId: "ventures",
+  accessSquadName: "North",
+  accessSquadId: "north",
   accessRole: "reviewer",
   hasAccessProfile: true,
   accessTitle: "Backend",

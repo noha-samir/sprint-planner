@@ -34,7 +34,7 @@ describe("ensureSquadLeadAccessProfiles", () => {
 
   it("creates an Access EM profile when emEmail has no User", async () => {
     const result = await ensureSquadLeadAccessProfiles([
-      { id: "ventures", emEmail: "em@example.com", pmEmails: [] },
+      { id: "north", emEmail: "em@example.com", pmEmails: [] },
     ]);
 
     expect(result).toEqual({ created: 1, homeAssigned: 1 });
@@ -42,7 +42,7 @@ describe("ensureSquadLeadAccessProfiles", () => {
       data: {
         email: "em@example.com",
         role: "em",
-        squadId: "ventures",
+        squadId: "north",
         jiraAccountId: null,
         title: "Engineering Manager",
         plannerAccess: false,
@@ -61,27 +61,27 @@ describe("ensureSquadLeadAccessProfiles", () => {
     } as never);
 
     const result = await ensureSquadLeadAccessProfiles([
-      { id: "ventures", emEmail: "em@example.com", pmEmails: [] },
+      { id: "north", emEmail: "em@example.com", pmEmails: [] },
     ]);
 
     expect(result.homeAssigned).toBe(1);
     expect(prisma.user.update).toHaveBeenCalledWith({
       where: { email: "em@example.com" },
-      data: expect.objectContaining({ squadId: "ventures", noHome: false }),
+      data: expect.objectContaining({ squadId: "north", noHome: false }),
     });
   });
 
   it("does not steal an existing different home", async () => {
     vi.mocked(prisma.user.findUnique).mockResolvedValue({
       email: "em@example.com",
-      squadId: "ship",
+      squadId: "south",
       title: "Engineering Manager",
       role: "em",
       noHome: false,
     } as never);
 
     const result = await ensureSquadLeadAccessProfiles([
-      { id: "ventures", emEmail: "em@example.com", pmEmails: [] },
+      { id: "north", emEmail: "em@example.com", pmEmails: [] },
     ]);
 
     expect(result).toEqual({ created: 0, homeAssigned: 0 });
@@ -92,12 +92,12 @@ describe("ensureSquadLeadAccessProfiles", () => {
   it("creates PersonHome when a Jira link exists and home is missing", async () => {
     vi.mocked(prisma.jiraAccount.findUnique).mockResolvedValue({ accountId: "acct-em" } as never);
 
-    await ensureSquadLeadAccessProfiles([{ id: "ventures", emEmail: "em@example.com", pmEmails: [] }]);
+    await ensureSquadLeadAccessProfiles([{ id: "north", emEmail: "em@example.com", pmEmails: [] }]);
 
     expect(prisma.personHome.create).toHaveBeenCalledWith({
       data: {
         jiraAccountId: "acct-em",
-        squadId: "ventures",
+        squadId: "north",
         resourceName: "em",
       },
     });

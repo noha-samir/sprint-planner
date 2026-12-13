@@ -28,7 +28,7 @@ import { assertPlannerAccessMatchesJira } from "./verifyPlannerAccess";
 
 const nextUser = {
   email: "ada@example.com",
-  squadId: "ship",
+  squadId: "south",
   plannerAccess: true,
 };
 
@@ -51,14 +51,14 @@ describe("assertPlannerAccessMatchesJira", () => {
     await assertPlannerAccessMatchesJira(
       [{ email: "ada@example.com", plannerAccess: false }],
       [{ ...nextUser, plannerAccess: false }],
-      ["ship"],
+      ["south"],
     );
     expect(findAccounts).not.toHaveBeenCalled();
   });
 
   it("accepts an email and roster name that match Jira", async () => {
     await expect(
-      assertPlannerAccessMatchesJira([{ email: "ada@example.com", plannerAccess: false }], [nextUser], ["ship"]),
+      assertPlannerAccessMatchesJira([{ email: "ada@example.com", plannerAccess: false }], [nextUser], ["south"]),
     ).resolves.toBeUndefined();
   });
 
@@ -69,21 +69,21 @@ describe("assertPlannerAccessMatchesJira", () => {
       email: "other@example.com",
     });
     await expect(
-      assertPlannerAccessMatchesJira([{ email: "ada@example.com", plannerAccess: false }], [nextUser], ["ship"]),
+      assertPlannerAccessMatchesJira([{ email: "ada@example.com", plannerAccess: false }], [nextUser], ["south"]),
     ).rejects.toThrow(/other@example.com/);
   });
 
   it("rejects a roster name that is not the Jira name", async () => {
     findHomes.mockResolvedValue([{ jiraAccountId: "acct-1", resourceName: "Ada" }]);
     await expect(
-      assertPlannerAccessMatchesJira([{ email: "ada@example.com", plannerAccess: false }], [nextUser], ["ship"]),
+      assertPlannerAccessMatchesJira([{ email: "ada@example.com", plannerAccess: false }], [nextUser], ["south"]),
     ).rejects.toThrow(/Ada Lovelace/);
   });
 
   it("rejects an email that is not linked to Jira", async () => {
     findAccounts.mockResolvedValue([]);
     await expect(
-      assertPlannerAccessMatchesJira([{ email: "ada@example.com", plannerAccess: false }], [nextUser], ["ship"]),
+      assertPlannerAccessMatchesJira([{ email: "ada@example.com", plannerAccess: false }], [nextUser], ["south"]),
     ).rejects.toThrow(/not linked to a Jira account/);
   });
 });
