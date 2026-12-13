@@ -3,8 +3,8 @@ import { upsertJiraAccount } from "@/lib/authz/jiraAccountsStore";
 import { requireJiraApiCredentials } from "@/lib/authz/sessionJiraCredentials";
 import { sanitizeSquadKey } from "@/lib/authz/permissions";
 import { prisma } from "@/lib/db/prisma";
-import { createMappedResource } from "@/lib/integrations/jira/createMappedResource";
-import { searchJiraUsers, type JiraUserRef } from "@/lib/integrations/jira/userSearch";
+import { createMappedResource, searchJiraUsers } from "@/lib/tracker";
+import type { JiraUserRef } from "@/lib/tracker/shared";
 import { squadSprintCapacityHours } from "@/lib/planner/sprintSettingsStore";
 import { setPersonHomeSquad } from "@/lib/planner/setPersonHomeSquad";
 import {

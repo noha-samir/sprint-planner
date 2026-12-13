@@ -1,12 +1,11 @@
 import { readJsonBody } from "@/lib/http/readJsonBody";
 import { NextResponse } from "next/server";
-import { requireReadAccess, requireWriteAccess } from "@/lib/integrations/jira/apiAuth";
+import { getTracker, requireReadAccess, requireWriteAccess } from "@/lib/tracker";
+import { parseJiraIssueKey } from "@/lib/tracker/shared";
 import { toErrorResponse, validationError } from "@/lib/http/apiError";
 import { requireJiraApiCredentials } from "@/lib/authz/sessionJiraCredentials";
-import { parseJiraIssueKey } from "@/lib/integrations/jira/issueKey";
 import { jiraCommentWriteSchema } from "@/lib/validation/apiBodies";
 import { withRoute } from "@/lib/http/apiError";
-import { getTracker } from "@/lib/tracker";
 
 type CommentsContext = { params: Promise<{ issueKey: string }> };
 

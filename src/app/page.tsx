@@ -9,7 +9,7 @@ import { StartNewSprintModal } from "@/components/tasks/StartNewSprintModal";
 import { TaskTable } from "@/components/tasks/TaskTable";
 import { sessionCapabilities } from "@/lib/access/control";
 import { daysPastSprintWindowEnd, getSprintWindowEnd, parseCalendarDate } from "@/lib/scheduler/calendar";
-import { listBoardOpenSprints } from "@/lib/integrations/jira/jiraSprint";
+import { listBoardOpenSprints } from "@/lib/tracker/shared";
 import { usePlannerStore } from "@/store/usePlannerStore";
 
 function SprintWindowSummary() {

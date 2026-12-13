@@ -2,28 +2,9 @@
 
 /** Delivery report view for the open squad. */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { buildJiraIssueBrowseUrl, parseJiraIssueKey } from "@/lib/integrations/jira/issueKey";
+import { buildJiraIssueBrowseUrl, parseJiraIssueKey, applyDeliveryDetails, addHours, DELIVERY_DURATION_NOTE, DELIVERY_ESTIMATE_NOTE, compareDeliveryList, compareDeliveryRecords, PRODUCTION_ROLLOUT_LABEL, settleDeliveryRows, formatDeliveryReleaseDate, shareOfTotal, scheduleShareCounts, sprintScheduleLabel, summarizeDeliveryRecords, type DeliveryDetailPatch, type DeliveryPreset, type DeliveryRecord, type DeliveryReport } from "@/lib/tracker/shared";
 import { safeStoryHref } from "@/lib/ui/safeStoryHref";
 import { usePlannerStore } from "@/store/usePlannerStore";
-import {
-  applyDeliveryDetails,
-  addHours,
-  DELIVERY_DURATION_NOTE,
-  DELIVERY_ESTIMATE_NOTE,
-  compareDeliveryList,
-  compareDeliveryRecords,
-  PRODUCTION_ROLLOUT_LABEL,
-  settleDeliveryRows,
-  formatDeliveryReleaseDate,
-  shareOfTotal,
-  scheduleShareCounts,
-  sprintScheduleLabel,
-  summarizeDeliveryRecords,
-  type DeliveryDetailPatch,
-  type DeliveryPreset,
-  type DeliveryRecord,
-  type DeliveryReport,
-} from "@/lib/integrations/jira/deliveryReport";
 import { DETAIL_BATCH_GUESS_MS, deliveryRemaining, formatClock, formatRemaining, listEstimateMs } from "./deliveryLoadClock";
 
 const PRESETS: Array<{ id: DeliveryPreset; label: string; hint: string }> = [

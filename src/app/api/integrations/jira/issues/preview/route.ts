@@ -1,10 +1,9 @@
 /** GET /api/integrations/jira/issues/preview: short preview of one Jira issue by key or link. Anyone who can read the squad. */
 import { NextResponse } from "next/server";
-import { requireReadAccess } from "@/lib/integrations/jira/apiAuth";
+import { getTracker, requireReadAccess } from "@/lib/tracker";
+import { parseJiraIssueKey } from "@/lib/tracker/shared";
 import { requireJiraApiCredentials } from "@/lib/authz/sessionJiraCredentials";
-import { parseJiraIssueKey } from "@/lib/integrations/jira/issueKey";
 import { withRoute, toErrorResponse } from "@/lib/http/apiError";
-import { getTracker } from "@/lib/tracker";
 
 async function handleGET(request: Request) {
   const authResult = await requireReadAccess(request);

@@ -6,17 +6,11 @@ import { readJsonBody, unreadableBodyResponse } from "@/lib/http/readJsonBody";
 import { NextResponse } from "next/server";
 import { ZodError } from "zod";
 import { z } from "zod";
-import { requireWriteAccess } from "@/lib/integrations/jira/apiAuth";
+import { getTracker, requireWriteAccess, readSquadJiraConfig, existingIssueKeySet, resolveHoursForDiscoveredTask, resolveIsEmStory, resolveSquadEmAccountId, resolveSquadPmAccountIds } from "@/lib/tracker";
+import type { DiscoveredEmStory } from "@/lib/tracker/shared";
 import { requireJiraApiCredentials } from "@/lib/authz/sessionJiraCredentials";
-import { readSquadJiraConfig } from "@/lib/integrations/jira/configStore";
-import { existingIssueKeySet, type DiscoveredEmStory } from "@/lib/integrations/jira/discoverEmStories";
-import { resolveHoursForDiscoveredTask } from "@/lib/integrations/jira/pullFromJira";
-import { resolveIsEmStory } from "@/lib/integrations/jira/emStoryFlag";
 import { resolveIsPmStory } from "@/lib/planner/pmStoryFlag";
-import { resolveSquadEmAccountId } from "@/lib/integrations/jira/squadEmAccount";
-import { resolveSquadPmAccountIds } from "@/lib/integrations/jira/squadPmNames";
 import { withRoute, validationError, toErrorResponse } from "@/lib/http/apiError";
-import { getTracker } from "@/lib/tracker";
 
 const discoverEmStoriesSchema = z.object({
   existingIssueKeys: z.array(z.string().max(80)).max(500).optional(),

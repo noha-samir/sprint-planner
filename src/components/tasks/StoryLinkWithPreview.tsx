@@ -3,8 +3,7 @@
 /** Story link that shows a Jira issue preview on hover. */
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { parseJiraIssueKey } from "@/lib/integrations/jira/issueKey";
-import type { JiraIssuePreview } from "@/lib/integrations/jira/issuePreview";
+import { parseJiraIssueKey, type JiraIssuePreview } from "@/lib/tracker/shared";
 import { safeStoryHref } from "@/lib/ui/safeStoryHref";
 
 const PREVIEW_OPEN_DELAY_MS = 400;

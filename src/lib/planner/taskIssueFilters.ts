@@ -1,8 +1,4 @@
-import {
-  DEFAULT_PLANNER_ISSUE_TYPE,
-  PLANNER_ISSUE_TYPES,
-  STANDALONE_TASK_ISSUE_TYPES,
-} from "@/lib/integrations/jira/issueTypes";
+import { DEFAULT_PLANNER_ISSUE_TYPE, PLANNER_ISSUE_TYPES, STANDALONE_TASK_ISSUE_TYPES } from "@/lib/tracker/shared";
 import type { Task } from "@/lib/scheduler/types";
 
 const standaloneTypeSet = new Set(

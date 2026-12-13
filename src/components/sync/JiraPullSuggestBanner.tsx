@@ -1,6 +1,6 @@
 "use client";
 
-import type { PullSuggestStory } from "@/lib/integrations/jira/suggestPull";
+import type { PullSuggestStory } from "@/lib/tracker/shared";
 
 type NewStory = {
   key: string;

@@ -2,7 +2,7 @@
  * Zod schemas and parsers for API request bodies. Each parser throws when the body is invalid.
  */
 import { z } from "zod";
-import { JIRA_COMMENT_MAX_CHARS, JIRA_COMMENT_MAX_MENTIONS } from "@/lib/integrations/jira/commentText";
+import { JIRA_COMMENT_MAX_CHARS, JIRA_COMMENT_MAX_MENTIONS } from "@/lib/tracker/shared";
 
 const maxTasks = 500;
 const maxResources = 200;

@@ -2,7 +2,7 @@ import { PublicError } from "@/lib/http/publicError";
 import { upsertJiraAccount } from "@/lib/authz/jiraAccountsStore";
 import { prisma } from "@/lib/db/prisma";
 import { requireJiraApiCredentials } from "@/lib/authz/sessionJiraCredentials";
-import { fetchJiraUserByAccountId } from "@/lib/integrations/jira/userSearch";
+import { fetchJiraUserByAccountId } from "@/lib/tracker";
 import { mirrorAccessUserHome } from "@/lib/planner/setPersonHomeSquad";
 import { invalidateAccessRegistryCache } from "./registry";
 import type { PersonTitle } from "./personTitle";

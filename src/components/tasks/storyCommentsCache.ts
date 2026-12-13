@@ -1,4 +1,4 @@
-import type { JiraIssueCommentList } from "@/lib/integrations/jira/comments";
+import type { JiraIssueCommentList } from "@/lib/tracker/shared";
 
 const FRESH_FOR_MS = 30_000;
 const AUTH_HINT = "If this keeps failing, sign out and sign in again with your Jira email and API key.";

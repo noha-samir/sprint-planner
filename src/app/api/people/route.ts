@@ -2,7 +2,7 @@ import { readJsonBody } from "@/lib/http/readJsonBody";
 import { NextResponse } from "next/server";
 import { ZodError, z } from "zod";
 import { canWriteFromSession, type SessionAccess, isSuperAdminAccess } from "@/lib/access/server";
-import { requireReadAccess, requireSuperAdminAccess, requireWriteAccess } from "@/lib/integrations/jira/apiAuth";
+import { requireReadAccess, requireSuperAdminAccess, requireWriteAccess } from "@/lib/tracker";
 import {
   addPersonVacation,
   choosePersonHome,

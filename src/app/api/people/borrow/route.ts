@@ -4,8 +4,7 @@ import { ZodError, z } from "zod";
 import { resourceTypeFromPersonTitle, personTitleOrNull } from "@/lib/access/personTitle";
 import { sanitizeSquadKey } from "@/lib/authz/permissions";
 import { prisma } from "@/lib/db/prisma";
-import { requireWriteAccess } from "@/lib/integrations/jira/apiAuth";
-import { createMappedResource } from "@/lib/integrations/jira/createMappedResource";
+import { requireWriteAccess, createMappedResource } from "@/lib/tracker";
 import {
   borrowedHomeSquadLabel,
   filterNoHomeBorrowPeople,

@@ -1,9 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import { findActiveMentionQuery, uniqueMentions } from "@/lib/integrations/jira/commentText";
-import type { MentionSuggestion } from "@/lib/integrations/jira/mentionUsers";
-import type { JiraUserRef } from "@/lib/integrations/jira/userSearch";
+import { findActiveMentionQuery, uniqueMentions, type MentionSuggestion, type JiraUserRef } from "@/lib/tracker/shared";
 
 const SEARCH_DEBOUNCE_MS = 250;
 

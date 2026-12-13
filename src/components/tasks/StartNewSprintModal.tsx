@@ -13,7 +13,7 @@ import {
   type CarryWizardRow,
 } from "@/lib/planner/sprintCarryOver";
 import type { CarryOverRemainingByTaskId } from "@/store/taskRules";
-import { listJiraPendingChanges } from "@/lib/integrations/jira/syncedFields";
+import { listJiraPendingChanges } from "@/lib/tracker/shared";
 import { parseCalendarDate, todayDateKey } from "@/lib/scheduler/calendar";
 
 type Props = {

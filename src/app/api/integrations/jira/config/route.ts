@@ -1,11 +1,9 @@
 /** GET and PUT /api/integrations/jira/config: read and save a squad's Jira settings. Super admin only. */
 import { readJsonBody, unreadableBodyResponse } from "@/lib/http/readJsonBody";
-import { normalizeJiraSiteUrl } from "@/lib/integrations/jira/credentials";
+import { normalizeJiraSiteUrl, requireSuperAdminAccess, readSquadJiraConfig, writeSquadJiraConfig } from "@/lib/tracker";
+import { defaultParentStoryFieldIds, type SquadJiraConfig } from "@/lib/tracker/shared";
 import { NextResponse } from "next/server";
 import { ZodError } from "zod";
-import { requireSuperAdminAccess } from "@/lib/integrations/jira/apiAuth";
-import { readSquadJiraConfig, writeSquadJiraConfig } from "@/lib/integrations/jira/configStore";
-import { defaultParentStoryFieldIds, type SquadJiraConfig } from "@/lib/integrations/jira/types";
 import { parseSquadJiraConfigWriteBody } from "@/lib/validation/apiBodies";
 import { withRoute, validationError } from "@/lib/http/apiError";
 

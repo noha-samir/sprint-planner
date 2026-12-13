@@ -4,13 +4,10 @@ import { NextResponse } from "next/server";
 import { requireJiraApiCredentials } from "@/lib/authz/sessionJiraCredentials";
 import { getCapabilities } from "@/lib/access/control";
 import { forbidden, type SessionAccess } from "@/lib/access/server";
-import { normalizeJiraSiteUrl } from "@/lib/integrations/jira/credentials";
-import { requireReadAccess } from "@/lib/integrations/jira/apiAuth";
+import { getTracker, normalizeJiraSiteUrl, requireReadAccess, readSquadJiraConfig } from "@/lib/tracker";
+import type { DeliveryMode, DeliveryPreset, DeliveryReport } from "@/lib/tracker/shared";
 import { toErrorResponse } from "@/lib/http/apiError";
-import { readSquadJiraConfig } from "@/lib/integrations/jira/configStore";
-import type { DeliveryMode, DeliveryPreset, DeliveryReport } from "@/lib/integrations/jira/deliveryReport";
 import { withRoute } from "@/lib/http/apiError";
-import { getTracker } from "@/lib/tracker";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
@@ -100,7 +97,7 @@ async function handleGET(request: Request) {
       listOnly: url.searchParams.get("format") !== "xlsx",
     });
     if (url.searchParams.get("format") === "xlsx") {
-      const { buildDeliveryWorkbook } = await import("@/lib/integrations/jira/deliveryReportExcel");
+      const buildDeliveryWorkbook = getTracker().delivery.buildWorkbook;
       const body = await buildDeliveryWorkbook(report);
       const filename = `delivery-${report.from}-to-${report.to}.xlsx`;
       return new NextResponse(new Uint8Array(body), {
@@ -144,7 +141,7 @@ async function handlePOST(request: Request) {
   }
   const body = parsed.data as unknown as DeliveryReport;
   try {
-    const { buildDeliveryWorkbook } = await import("@/lib/integrations/jira/deliveryReportExcel");
+    const buildDeliveryWorkbook = getTracker().delivery.buildWorkbook;
     const file = await buildDeliveryWorkbook(body);
     // Dates are checked as YYYY-MM-DD above, so the filename cannot carry quotes or paths.
     const filename = `delivery-${parsed.data.from}-to-${parsed.data.to}.xlsx`;

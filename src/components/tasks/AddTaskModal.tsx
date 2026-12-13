@@ -1,9 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { PLANNER_ISSUE_TYPES, type PlannerIssueType } from "@/lib/integrations/jira/issueTypes";
+import { PLANNER_ISSUE_TYPES, type PlannerIssueType, type OpenJiraSprint } from "@/lib/tracker/shared";
 import { ADD_TASK_INTRO, ADD_TASK_NO_OPEN_SPRINT } from "@/lib/planner/jiraTaskFlowCopy";
-import type { OpenJiraSprint } from "@/lib/integrations/jira/jiraSprint";
 
 type Props = {
   sprints: OpenJiraSprint[];

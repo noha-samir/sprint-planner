@@ -1,4 +1,4 @@
-import type { DeliveryPreset } from "@/lib/integrations/jira/deliveryReport";
+import type { DeliveryPreset } from "@/lib/tracker/shared";
 
 /** First guess for one flags-and-dates batch, before a batch has finished. */
 export const DETAIL_BATCH_GUESS_MS = 6_000;

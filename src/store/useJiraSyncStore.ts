@@ -1,7 +1,7 @@
 "use client";
 
 import { create } from "zustand";
-import type { BulkNotificationSummary } from "@/lib/integrations/jira/bulkNotificationFormat";
+import type { BulkNotificationSummary } from "@/lib/tracker/shared";
 
 export type JiraSyncMode = "push" | "pull" | "sprint";
 

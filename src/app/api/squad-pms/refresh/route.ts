@@ -4,7 +4,7 @@ import { ZodError } from "zod";
 import { z } from "zod";
 import { auth } from "@/auth";
 import { canReadFromSession, forbidden, getSessionAccess, resolveRequestedSquadId, getSquadIdFromRequest } from "@/lib/access/server";
-import { resolvePmStoryFlagsByIssueKeys } from "@/lib/integrations/jira/squadPmNames";
+import { resolvePmStoryFlagsByIssueKeys } from "@/lib/tracker";
 import { withRoute, validationError, toErrorResponse } from "@/lib/http/apiError";
 
 const refreshBodySchema = z.object({

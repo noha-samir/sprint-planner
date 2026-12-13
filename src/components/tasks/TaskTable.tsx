@@ -9,9 +9,7 @@ import {
   getProductionReleaseDateFrom,
 } from "@/lib/scheduler/calendar";
 import { sessionCapabilities } from "@/lib/access/control";
-import { isJiraStoryLink, buildJiraIssueBrowseUrl, parseJiraIssueKey } from "@/lib/integrations/jira/issueKey";
-import { listBoardOpenSprints, partitionJiraSprintAdd, partitionJiraSprintClear, taskMatchesJiraSprintFilter, type JiraSprintFilter } from "@/lib/integrations/jira/jiraSprint";
-import { buildSubtaskStatusChips } from "@/lib/integrations/jira/subtaskStatusChips";
+import { isJiraStoryLink, buildJiraIssueBrowseUrl, parseJiraIssueKey, listBoardOpenSprints, partitionJiraSprintAdd, partitionJiraSprintClear, taskMatchesJiraSprintFilter, type JiraSprintFilter, buildSubtaskStatusChips, isTaskEligibleForJiraPull, isTaskEligibleForJiraSync, listBulkSyncLeftOutStories, resolveTaskForJiraSync, JIRA_NEEDS_PUSH_TAG, JIRA_SYNC_ADDED_TAG, withoutLegacyNeedsPushTag, buildRevertToJiraPatch, formatJiraPendingChangesHint, formatRevertToJiraHint, listJiraPendingChanges, type JiraPendingChange, type RemoteChangedTask, PULL_SUGGEST_INTERVAL_MS, storiesSafeToSuggestPull, tasksEligibleForPullSuggestion, tasksForSuggestedPull, type PullSuggestStory, formatBulkSyncConfirmMessage, formatBulkSyncSummaryModel, bulkSyncHasActionErrors, type BulkSyncTaskResult, formatJiraStatusJumpWarning, jiraStatusJump, formatBulkPullConfirmMessage, formatBulkPullSummaryModel, withDiscoverWarning, bulkPullHasActionErrors, type BulkPullTaskResult, isActionFailureMessage, appendSummaryGroups, buildBulkSummaryResult, emphasizeMessage } from "@/lib/tracker/shared";
 import { safeStoryHref } from "@/lib/ui/safeStoryHref";
 import { issueTypeChipClass } from "@/lib/ui/issueTypeChip";
 import {
@@ -21,38 +19,7 @@ import {
   isStandaloneIssueType,
   taskMatchesIssueTypeFilter,
 } from "@/lib/planner/taskIssueFilters";
-import { isTaskEligibleForJiraPull, isTaskEligibleForJiraSync, listBulkSyncLeftOutStories, resolveTaskForJiraSync } from "@/lib/integrations/jira/syncEligibility";
-import {
-  JIRA_NEEDS_PUSH_TAG,
-  JIRA_SYNC_ADDED_TAG,
-  withoutLegacyNeedsPushTag,
-} from "@/lib/integrations/jira/jiraSyncTag";
-import {
-  buildRevertToJiraPatch,
-  formatJiraPendingChangesHint,
-  formatRevertToJiraHint,
-  listJiraPendingChanges,
-  type JiraPendingChange,
-} from "@/lib/integrations/jira/syncedFields";
-import type { RemoteChangedTask } from "@/lib/integrations/jira/remoteChanges";
-import {
-  PULL_SUGGEST_INTERVAL_MS,
-  storiesSafeToSuggestPull,
-  tasksEligibleForPullSuggestion,
-  tasksForSuggestedPull,
-  type PullSuggestStory,
-} from "@/lib/integrations/jira/suggestPull";
 import { getPlannerServerReadySquadId, subscribePlannerServerReady } from "@/lib/planner/plannerServerReady";
-import { formatBulkSyncConfirmMessage, formatBulkSyncSummaryModel, bulkSyncHasActionErrors, type BulkSyncTaskResult } from "@/lib/integrations/jira/bulkSyncMessages";
-import { formatJiraStatusJumpWarning, jiraStatusJump } from "@/lib/integrations/jira/statusWalk";
-import {
-  formatBulkPullConfirmMessage,
-  formatBulkPullSummaryModel,
-  withDiscoverWarning,
-  bulkPullHasActionErrors,
-  type BulkPullTaskResult,
-} from "@/lib/integrations/jira/bulkPullMessages";
-import { isActionFailureMessage, appendSummaryGroups, buildBulkSummaryResult, emphasizeMessage } from "@/lib/integrations/jira/bulkNotificationFormat";
 import { getCurrentStoryPhase, getStatusPhase, type StoryPhase } from "@/lib/scheduler/currentPhase";
 import { effectiveMobileHours, mobileAppLabel } from "@/lib/scheduler/mobilePlatform";
 import { storyPhasePlanFromTask } from "@/lib/scheduler/storyTimelineEntries";

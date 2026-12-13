@@ -8,12 +8,12 @@ import { isSignInAllowedEmail } from "@/constants/signIn";
 import { getAllowedEmailDomain } from "@/lib/config/appConfig";
 import { readAccessRegistry } from "@/lib/access/registry";
 import { clearExpiredJiraApiTokens, upsertJiraAccount } from "@/lib/authz/jiraAccountsStore";
-import { verifyJiraEmailAndApiKey } from "@/lib/authz/jiraSignIn";
 import { sanitizeSquadKey } from "@/lib/authz/permissions";
 import { resolveEntitlements } from "@/lib/authz/resolveEntitlements";
 import { signInSquadsForMemberships } from "@/lib/authz/sessionScope";
 import { clientIpFromRequest, consumeSharedRateLimit } from "@/lib/security/rateLimit";
 import { withRoute, toErrorResponse } from "@/lib/http/apiError";
+import { getTracker } from "@/lib/tracker";
 
 async function handlePOST(request: Request) {
   const ip = clientIpFromRequest(request);
@@ -54,9 +54,10 @@ async function handlePOST(request: Request) {
     );
   }
 
-  const jiraProfile = await verifyJiraEmailAndApiKey(email, apiKey);
+  const tracker = getTracker();
+  const jiraProfile = await tracker.verifySignIn(email, apiKey);
   if (!jiraProfile) {
-    return NextResponse.json({ error: "Invalid Jira email or API key" }, { status: 401 });
+    return NextResponse.json({ error: `Invalid ${tracker.name} email or API key` }, { status: 401 });
   }
 
   let registry;

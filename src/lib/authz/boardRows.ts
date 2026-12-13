@@ -4,7 +4,7 @@
  * No database access here, so every rule can be unit-tested.
  */
 import type { AssigneeRole, OwnershipMode, ResourceType, TaskReplanStep } from "@prisma/client";
-import { normalizeJiraSyncedFields } from "@/lib/integrations/jira/syncedFields";
+import { normalizeJiraSyncedFields } from "@/lib/tracker/shared";
 import { stableStringify } from "@/lib/history/sameSnapshot";
 import { normalizeMobileAppFlag } from "@/lib/scheduler/mobilePlatform";
 

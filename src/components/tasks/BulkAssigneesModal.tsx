@@ -22,7 +22,7 @@ import {
   readClipboardPayload,
   type BulkGridSelection,
 } from "@/lib/planner/bulkTaskPaste";
-import { parseJiraIssueKey } from "@/lib/integrations/jira/issueKey";
+import { parseJiraIssueKey } from "@/lib/tracker/shared";
 import { DEFAULT_JIRA_STORY_STATUSES, statusChipClass } from "@/lib/scheduler/taskStatus";
 import type { Resource, ResourceType, Task } from "@/lib/scheduler/types";
 

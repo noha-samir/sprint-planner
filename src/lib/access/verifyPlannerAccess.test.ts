@@ -20,7 +20,8 @@ vi.mock("@/lib/authz/sessionJiraCredentials", () => ({
   requireJiraApiCredentials: (...args: unknown[]) => requireJiraApiCredentials(...args),
 }));
 
-vi.mock("@/lib/integrations/jira/userSearch", () => ({
+vi.mock("@/lib/integrations/jira/userSearch", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/integrations/jira/userSearch")>()),
   fetchJiraUserByAccountId: (...args: unknown[]) => fetchJiraUserByAccountId(...args),
 }));
 

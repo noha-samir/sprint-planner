@@ -5,13 +5,10 @@
 import { readJsonBody, unreadableBodyResponse } from "@/lib/http/readJsonBody";
 import { NextResponse } from "next/server";
 import { ZodError, z } from "zod";
-import { requireWriteAccess } from "@/lib/integrations/jira/apiAuth";
-import { JiraApiError } from "@/lib/integrations/jira/client";
-import { projectKeyFromIssueKey } from "@/lib/integrations/jira/issueKey";
-import { partitionJiraSprintAdd, type OpenJiraSprint } from "@/lib/integrations/jira/jiraSprint";
+import { getTracker, requireWriteAccess, JiraApiError } from "@/lib/tracker";
+import { projectKeyFromIssueKey, partitionJiraSprintAdd, type OpenJiraSprint } from "@/lib/tracker/shared";
 import { requireJiraApiCredentials } from "@/lib/authz/sessionJiraCredentials";
 import { withRoute, validationError, toErrorResponse } from "@/lib/http/apiError";
-import { getTracker } from "@/lib/tracker";
 
 const addSprintSchema = z.object({
   tasks: z

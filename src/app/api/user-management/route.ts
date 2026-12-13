@@ -18,7 +18,7 @@ import {
   bumpSessionVersions,
   emailsNeedingSessionRevoke,
 } from "@/lib/authz/sessionRevocation";
-import { provisionMissingSquadJiraConfigs } from "@/lib/integrations/jira/provisionSquadJira";
+import { provisionMissingSquadJiraConfigs } from "@/lib/tracker";
 import { sanitizeSquadKey } from "@/lib/authz/permissions";
 import {
   allowedSquadIdsForUserManagement,

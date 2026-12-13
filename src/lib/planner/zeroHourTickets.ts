@@ -1,4 +1,4 @@
-import { buildJiraIssueBrowseUrl, parseJiraIssueKey } from "@/lib/integrations/jira/issueKey";
+import { buildJiraIssueBrowseUrl, parseJiraIssueKey } from "@/lib/tracker/shared";
 import { effectiveIssueType } from "@/lib/planner/taskIssueFilters";
 import { isExcludedFromSchedule } from "@/lib/scheduler/taskStatus";
 import type { Task } from "@/lib/scheduler/types";

@@ -5,7 +5,6 @@ import { isSignInAllowedEmail } from "@/constants/signIn";
 import { getAllowedEmailDomain } from "@/lib/config/appConfig";
 import { readAccessRegistry } from "@/lib/access/registry";
 import { clearJiraApiToken, upsertJiraAccount } from "@/lib/authz/jiraAccountsStore";
-import { verifyJiraEmailAndApiKey } from "@/lib/authz/jiraSignIn";
 import { sanitizeSquadKey } from "@/lib/authz/permissions";
 import { resolveEntitlements } from "@/lib/authz/resolveEntitlements";
 import { forgetSessionJiraCredentials } from "@/lib/authz/sessionJiraCredentials";
@@ -13,6 +12,7 @@ import { getSessionVersion, lastKnownSessionVersion, revokedWhenCheckFails } fro
 import { memberSessionScope, signInSquadsForMemberships } from "@/lib/authz/sessionScope";
 import { resolveAuthCryptoSecret } from "@/lib/crypto/secretBox";
 import { logger } from "@/lib/logging/logger";
+import { getTracker } from "@/lib/tracker";
 import type { SquadMembershipRole } from "@/lib/authz/types";
 
 const authSecret = (() => {
@@ -172,7 +172,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           return null;
         }
 
-        const jiraProfile = await verifyJiraEmailAndApiKey(email, apiKey);
+        const jiraProfile = await getTracker().verifySignIn(email, apiKey);
         if (!jiraProfile) {
           return null;
         }

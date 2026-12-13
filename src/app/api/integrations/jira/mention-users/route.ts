@@ -1,11 +1,9 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { requireWriteAccess } from "@/lib/integrations/jira/apiAuth";
+import { getTracker, requireWriteAccess, readSquadJiraConfig } from "@/lib/tracker";
 import { toErrorResponse } from "@/lib/http/apiError";
 import { requireJiraApiCredentials } from "@/lib/authz/sessionJiraCredentials";
-import { readSquadJiraConfig } from "@/lib/integrations/jira/configStore";
 import { withRoute } from "@/lib/http/apiError";
-import { getTracker } from "@/lib/tracker";
 
 const querySchema = z.object({
   q: z.string().trim().max(200),

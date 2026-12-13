@@ -8,6 +8,7 @@ import type {
   updateIssueComment,
 } from "@/lib/integrations/jira/comments";
 import type { loadDeliveryDetails, loadDeliveryReport } from "@/lib/integrations/jira/deliveryReportFetch";
+import type { buildDeliveryWorkbook } from "@/lib/integrations/jira/deliveryReportExcel";
 import type {
   discoverEmStoriesFromJira,
   discoverStandaloneTasksFromJira,
@@ -20,6 +21,7 @@ import type {
   moveJiraIssuesToSprint,
 } from "@/lib/integrations/jira/jiraSprintRemote";
 import type { suggestMentionUsers } from "@/lib/integrations/jira/mentionUsers";
+import type { verifyJiraEmailAndApiKey } from "@/lib/integrations/jira/signIn";
 import type { syncTaskFromJira } from "@/lib/integrations/jira/pullFromJira";
 import type { syncTaskToJira } from "@/lib/integrations/jira/pushSubtasks";
 import type { findRemoteJiraChanges } from "@/lib/integrations/jira/remoteChanges";
@@ -39,6 +41,16 @@ export interface Tracker {
   readonly name: string;
   /** Check a person's credentials; null when the tracker refuses them. */
   verifyConnection: typeof verifyJiraConnection;
+  /**
+   * Sign-in: check an email and that person's API key for this tracker. Returns the tracker
+   * account (id, email, name), or null when the tracker refuses them. The key is then stored
+   * encrypted and used for that person's tracker calls.
+   *
+   * TODO(tracker): with Jira this is the Jira API key. A new tracker signs people in the same
+   * way, with an API key (or personal access token) from that tool, checked here against its
+   * "current user" endpoint. If the new tool has no such key, sign-in needs another method.
+   */
+  verifySignIn: typeof verifyJiraEmailAndApiKey;
   stories: {
     /** Read one story (and its sub-tasks) into a board patch. */
     pull: typeof syncTaskFromJira;
@@ -79,5 +91,7 @@ export interface Tracker {
     loadReport: typeof loadDeliveryReport;
     /** Worked / completed / released flags for some of the listed tickets. */
     loadDetails: typeof loadDeliveryDetails;
+    /** The report as an Excel file. Loaded on demand, so the Excel library stays out of other requests. */
+    buildWorkbook: typeof buildDeliveryWorkbook;
   };
 }

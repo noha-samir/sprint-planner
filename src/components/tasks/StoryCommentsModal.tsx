@@ -9,15 +9,7 @@ import {
   readCommentsApiError,
   storeStoryComments,
 } from "@/components/tasks/storyCommentsCache";
-import type { JiraIssueComment } from "@/lib/integrations/jira/comments";
-import {
-  formatCommentTime,
-  JIRA_COMMENT_MAX_CHARS,
-  mentionsUsedInText,
-  splitTextByMentions,
-} from "@/lib/integrations/jira/commentText";
-import { buildJiraIssueBrowseUrl } from "@/lib/integrations/jira/issueKey";
-import type { JiraUserRef } from "@/lib/integrations/jira/userSearch";
+import { type JiraIssueComment, formatCommentTime, JIRA_COMMENT_MAX_CHARS, mentionsUsedInText, splitTextByMentions, buildJiraIssueBrowseUrl, type JiraUserRef } from "@/lib/tracker/shared";
 
 type Props = {
   issueKey: string;

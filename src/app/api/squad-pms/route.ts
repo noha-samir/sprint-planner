@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { canReadFromSession, forbidden, getSessionAccess, resolveRequestedSquadId, getSquadIdFromRequest } from "@/lib/access/server";
-import { resolveSquadPmRosterNames } from "@/lib/integrations/jira/squadPmNames";
+import { resolveSquadPmRosterNames } from "@/lib/tracker";
 import { withRoute, toErrorResponse } from "@/lib/http/apiError";
 
 /** Return squad PM emails and resolved roster names for the Owner PM filter. */

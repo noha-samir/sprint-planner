@@ -2,7 +2,7 @@ import { PublicError } from "@/lib/http/publicError";
 import { prisma } from "@/lib/db/prisma";
 import { upsertJiraAccount } from "@/lib/authz/jiraAccountsStore";
 import { requireJiraApiCredentials } from "@/lib/authz/sessionJiraCredentials";
-import { fetchJiraUserByAccountId } from "@/lib/integrations/jira/userSearch";
+import { fetchJiraUserByAccountId } from "@/lib/tracker";
 import { isPendingAccessEmail } from "./pendingAccessEmail";
 
 export class PlannerAccessCheckError extends PublicError {

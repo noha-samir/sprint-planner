@@ -1,7 +1,6 @@
 import { auth } from "@/auth";
-import { normalizeJiraSiteUrl, type JiraApiCredentials } from "@/lib/integrations/jira/credentials";
-import { resolveJiraSiteUrl } from "@/lib/integrations/jira/configStore";
-import { JiraApiError } from "@/lib/integrations/jira/jiraErrors";
+import { normalizeJiraSiteUrl, resolveJiraSiteUrl, JiraApiError } from "@/lib/tracker";
+import type { JiraApiCredentials } from "@/lib/tracker/shared";
 import { getJiraApiToken } from "@/lib/authz/jiraAccountsStore";
 
 /** Email of the signed-in (not revoked) session, lower-cased; "" when there is none. */

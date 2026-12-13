@@ -38,8 +38,7 @@ import {
   TASK_PATCH_KEYS_IGNORED_FOR_REMARK,
 } from "@/lib/planner/pendingMarkProgress";
 import { markProgressTaskIds, mergeMarkProgressSchedule, type MarkProgressScope } from "@/lib/planner/markProgressScope";
-import { markSubtasksDone } from "@/lib/integrations/jira/subtaskDone";
-import { normalizeJiraSyncedFields } from "@/lib/integrations/jira/syncedFields";
+import { markSubtasksDone, normalizeJiraSyncedFields } from "@/lib/tracker/shared";
 import {
   deserializeScheduleResult,
   mergeFrozenScheduleWithFresh,

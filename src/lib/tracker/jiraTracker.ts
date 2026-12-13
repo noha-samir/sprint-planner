@@ -21,6 +21,7 @@ import {
   moveJiraIssuesToSprint,
 } from "@/lib/integrations/jira/jiraSprintRemote";
 import { suggestMentionUsers } from "@/lib/integrations/jira/mentionUsers";
+import { verifyJiraEmailAndApiKey } from "@/lib/integrations/jira/signIn";
 import { syncTaskFromJira } from "@/lib/integrations/jira/pullFromJira";
 import { syncTaskToJira } from "@/lib/integrations/jira/pushSubtasks";
 import { findRemoteJiraChanges } from "@/lib/integrations/jira/remoteChanges";
@@ -31,6 +32,7 @@ import type { Tracker } from "./tracker";
 export const jiraTracker: Tracker = {
   name: "Jira",
   verifyConnection: verifyJiraConnection,
+  verifySignIn: verifyJiraEmailAndApiKey,
   stories: {
     pull: syncTaskFromJira,
     push: syncTaskToJira,
@@ -60,5 +62,7 @@ export const jiraTracker: Tracker = {
   delivery: {
     loadReport: loadDeliveryReport,
     loadDetails: loadDeliveryDetails,
+    buildWorkbook: async (report) =>
+      (await import("@/lib/integrations/jira/deliveryReportExcel")).buildDeliveryWorkbook(report),
   },
 };

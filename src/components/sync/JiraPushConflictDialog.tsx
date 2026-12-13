@@ -1,7 +1,7 @@
 "use client";
 
 import { format } from "date-fns";
-import type { BulkSyncLeftOutStory } from "@/lib/integrations/jira/syncEligibility";
+import type { BulkSyncLeftOutStory } from "@/lib/tracker/shared";
 import { PUSH_CREATES_NOTE } from "@/lib/planner/jiraTaskFlowCopy";
 
 export type JiraPushConflictChoice = "pull" | "push" | "cancel";

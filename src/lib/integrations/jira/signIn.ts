@@ -1,6 +1,7 @@
-import { normalizeJiraSiteUrl } from "@/lib/integrations/jira/credentials";
-import { jiraFetch } from "@/lib/integrations/jira/client";
-import { resolveJiraSiteUrl } from "@/lib/integrations/jira/configStore";
+/** Jira sign-in check: a person signs in with their email and their own Jira API key. */
+import { normalizeJiraSiteUrl } from "./credentials";
+import { jiraFetch } from "./client";
+import { resolveJiraSiteUrl } from "./configStore";
 
 export type JiraMyselfProfile = {
   accountId: string;

@@ -1,4 +1,4 @@
-import { parseJiraIssueKey } from "@/lib/integrations/jira/issueKey";
+import { parseJiraIssueKey } from "@/lib/tracker/shared";
 import { normalizeReleaseGroup } from "@/lib/scheduler/releaseGroups";
 import type { Task } from "@/lib/scheduler/types";
 

@@ -12,7 +12,7 @@ import {
 } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
 import { normalizeMobileAppFlag } from "@/lib/scheduler/mobilePlatform";
-import { buildJiraSyncedFields, normalizeJiraSyncedFields } from "@/lib/integrations/jira/syncedFields";
+import { buildJiraSyncedFields, normalizeJiraSyncedFields } from "@/lib/tracker/shared";
 import { sharedSettingsViolations, sprintLifecycleViolations } from "@/lib/planner/sprintLifecycleGuard";
 import { sanitizeSquadKey } from "./permissions";
 import {

@@ -2,11 +2,7 @@
 
 /** Banner with the result of a Jira push or pull. */
 import { useEffect } from "react";
-import type {
-  BulkNotificationSummary,
-  NotificationGroup,
-  TextSegment,
-} from "@/lib/integrations/jira/bulkNotificationFormat";
+import type { BulkNotificationSummary, NotificationGroup, TextSegment } from "@/lib/tracker/shared";
 import { useJiraSyncStore } from "@/store/useJiraSyncStore";
 
 const SUCCESS_BANNER_DISMISS_MS = 10_000;

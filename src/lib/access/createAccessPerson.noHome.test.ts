@@ -10,7 +10,8 @@ vi.mock("@/lib/authz/sessionJiraCredentials", () => ({
   requireJiraApiCredentials: (...args: unknown[]) => requireJiraApiCredentials(...args),
 }));
 
-vi.mock("@/lib/integrations/jira/userSearch", () => ({
+vi.mock("@/lib/integrations/jira/userSearch", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/integrations/jira/userSearch")>()),
   searchJiraUsers: (...args: unknown[]) => searchJiraUsers(...args),
 }));
 
@@ -18,7 +19,8 @@ vi.mock("@/lib/authz/jiraAccountsStore", () => ({
   upsertJiraAccount: (...args: unknown[]) => upsertJiraAccount(...args),
 }));
 
-vi.mock("@/lib/integrations/jira/createMappedResource", () => ({
+vi.mock("@/lib/integrations/jira/createMappedResource", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/integrations/jira/createMappedResource")>()),
   createMappedResource: (...args: unknown[]) => createMappedResource(...args),
 }));
 

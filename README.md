@@ -592,17 +592,27 @@ All Jira calls live in [src/lib/integrations/jira/](src/lib/integrations/jira/) 
 | Sprints | Jira Agile: open sprint, move issues |
 | Comments, @mentions | Issue comments, user search |
 
-**The Tracker seam.** API routes call the tracker through the `Tracker` interface in [src/lib/tracker/](src/lib/tracker/) (`getTracker()`), never a Jira module directly. Jira is the one implementation (`jiraTracker.ts`), and every Jira request goes through one client (`jiraFetch` / `jiraAgileFetch`). To use another tool, write a second implementation of `Tracker` that returns the same shapes, and return it from `getTracker()`.
+**The Tracker seam.** Jira is wrapped so it can be replaced:
 
-**Fully swappable?** Not yet. Besides the API calls, Jira is still tied into:
+| Where | What |
+| --- | --- |
+| [src/lib/tracker/tracker.ts](src/lib/tracker/tracker.ts) | The `Tracker` interface: sign-in check, stories (pull, push, remote changes, discovery, preview), comments, sprints, users, delivery report |
+| [src/lib/tracker/jiraTracker.ts](src/lib/tracker/jiraTracker.ts) | The Jira implementation; `getTracker()` in [index.ts](src/lib/tracker/index.ts) returns it |
+| `@/lib/tracker` | Server helpers next to `getTracker()`: access checks that load the caller's tracker key, the squad's tracker settings, tracker people lookups |
+| `@/lib/tracker/shared` | Browser-safe helpers: story links, sync tags, sprint filters, comment text, bulk messages, delivery rules |
+| [src/lib/integrations/jira/](src/lib/integrations/jira/) | The Jira code itself. All requests go through one client (`jiraFetch` / `jiraAgileFetch`) |
 
-- people's identity (the Jira account id is the person key);
-- sign-in (Jira API key);
-- database columns (`jira*`);
-- core types;
-- 46 files outside the Jira folder.
+An ESLint rule (`no-restricted-imports` in `eslint.config.mjs`) stops any code outside `src/lib/tracker` and the Jira folder from importing Jira modules directly.
 
-The steps to make it swappable are item A-1 in the improvement plan.
+**Sign-in.** While Jira is the tracker, people sign in with their email and their own **Jira API key**, as today (`Tracker.verifySignIn`).
+
+**TODO when switching to another tool:**
+
+1. Write `src/lib/tracker/<tool>Tracker.ts` implementing `Tracker`, and return it from `getTracker()`.
+2. Sign-in: use the same method with the new tool's **API key or personal access token**, checked against its "current user" endpoint in `verifySignIn`. If the tool has no such key, choose another sign-in method then.
+3. Re-point `@/lib/tracker` and `@/lib/tracker/shared` to the new tool's helpers (story-link format, sync tags, delivery rules).
+4. Data still uses Jira names: `JiraAccount`, `SquadJiraConfig` and the `jira*` columns. Rename them with Prisma `@map` (code names change, database columns stay) or a migration.
+5. The API paths and some UI text still say "Jira" (see E-5).
 
 ---
 
@@ -610,7 +620,7 @@ The steps to make it swappable are item A-1 in the improvement plan.
 
 | Check | Command | Status |
 | --- | --- | --- |
-| Unit tests | `npm test` | 113 files, 787 tests passing |
+| Unit tests | `npm test` | 127 files, 860 tests passing |
 | Types | `npm run typecheck` | Clean |
 | Build | `npm run build` (also run by the pre-commit hook) | Passing |
 | Lint | `npm run lint` | Errors remain in files not yet cleaned (mostly `TaskTable.tsx`) |
@@ -733,7 +743,7 @@ Proposed endpoint layout (E-5):
 
 | ID | Priority | Issue | Fix |
 | --- | --- | --- | --- |
-| A-1 | Medium | Jira is not swappable (see section 14) | (step 3 ✅: `Tracker` interface, routes call `getTracker()`; one Jira client) Still open, need owner decisions: 1) a neutral person id; 2) sign-in not tied to a Jira API key; 4) neutral `external*` columns (renames data columns); 5) neutral UI wording |
+| A-1 | Medium | Jira is not swappable (see section 14) | ✅ Wrapped: `Tracker` interface (sign-in included), `@/lib/tracker` and `@/lib/tracker/shared` are the only way in, enforced by ESLint; one Jira client. Sign-in stays Jira API key while Jira is used. The steps for another tool are the TODO list in section 14 |
 | A-2 | Medium | (part 1 ✅) No squad id is built into the code: the default comes from `DEFAULT_SQUAD_ID` or the first visible squad, and an empty squad id falls back to the caller's own squad instead of a fixed one. Still open (needs an owner decision on the design): the two mobile app names (stored on tasks and used in Jira sub-task titles), Friday/Saturday weekend, 16:00 cutoff, statuses, squad ids from names | Settings edited by the super admin |
 | A-3 | Medium | (Jira client ✅) Every Jira request, sign-in included, goes through `jiraFetch` / `jiraAgileFetch` in `client.ts` (one auth header, retry on 429/502/503). Still open: seven places create users, homes or Jira accounts | One person service |
 | A-4 | Medium | Big files: `TaskTable.tsx` (6,000 lines), `deliveryReport.ts` (2,000), `usePlannerStore.ts` (1,500), `bulkTaskPaste.ts` (1,400), `squadStorage.ts` (1,000) | Split by feature |

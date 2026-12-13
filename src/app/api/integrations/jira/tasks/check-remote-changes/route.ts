@@ -1,11 +1,10 @@
 import { readJsonBody, unreadableBodyResponse } from "@/lib/http/readJsonBody";
 import { NextResponse } from "next/server";
 import { ZodError } from "zod";
-import { requireWriteAccess } from "@/lib/integrations/jira/apiAuth";
+import { getTracker, requireWriteAccess } from "@/lib/tracker";
 import { requireJiraApiCredentials } from "@/lib/authz/sessionJiraCredentials";
 import { parseJiraRemoteChangesBody } from "@/lib/validation/apiBodies";
 import { withRoute, validationError, toErrorResponse } from "@/lib/http/apiError";
-import { getTracker } from "@/lib/tracker";
 
 /**
  * Before push: report stories whose Jira parent or subtasks changed after our last pull/push.

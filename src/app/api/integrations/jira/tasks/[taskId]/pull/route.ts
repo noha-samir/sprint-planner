@@ -3,11 +3,9 @@ import { readJsonBody, unreadableBodyResponse } from "@/lib/http/readJsonBody";
 import { NextResponse } from "next/server";
 import { ZodError } from "zod";
 import type { Task } from "@/lib/scheduler/types";
-import { requireWriteAccess } from "@/lib/integrations/jira/apiAuth";
-import { loadPullContext, pullFailureResponse } from "@/lib/integrations/jira/pullContext";
+import { getTracker, requireWriteAccess, loadPullContext, pullFailureResponse } from "@/lib/tracker";
 import { parseJiraSingleTaskBody } from "@/lib/validation/apiBodies";
 import { withRoute, validationError } from "@/lib/http/apiError";
-import { getTracker } from "@/lib/tracker";
 
 async function handlePOST(request: Request, context: { params: Promise<{ taskId: string }> }) {
   try {

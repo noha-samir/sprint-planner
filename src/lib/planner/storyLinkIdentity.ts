@@ -1,4 +1,4 @@
-import { parseJiraIssueKey } from "@/lib/integrations/jira/issueKey";
+import { parseJiraIssueKey } from "@/lib/tracker/shared";
 import type { Task } from "@/lib/scheduler/types";
 
 /**
