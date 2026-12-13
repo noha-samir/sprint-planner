@@ -2,8 +2,8 @@ import { NextResponse } from "next/server";
 import { requireReadAccess } from "@/lib/integrations/jira/apiAuth";
 import { requireJiraApiCredentials } from "@/lib/authz/sessionJiraCredentials";
 import { parseJiraIssueKey } from "@/lib/integrations/jira/issueKey";
-import { fetchJiraIssuePreview } from "@/lib/integrations/jira/issuePreview";
 import { withRoute, toErrorResponse } from "@/lib/http/apiError";
+import { getTracker } from "@/lib/tracker";
 
 async function handleGET(request: Request) {
   const authResult = await requireReadAccess(request);
@@ -21,7 +21,7 @@ async function handleGET(request: Request) {
 
   try {
     const credentials = await requireJiraApiCredentials(authResult.squadId, authResult.access.email);
-    const preview = await fetchJiraIssuePreview(credentials, issueKey);
+    const preview = await getTracker().stories.preview(credentials, issueKey);
     return NextResponse.json(preview);
   } catch (error) {
     return toErrorResponse(error, "Failed to load Jira issue preview.", "api.integrations.jira.issues.preview.get");

@@ -3,9 +3,9 @@ import { NextResponse } from "next/server";
 import { ZodError } from "zod";
 import { requireWriteAccess } from "@/lib/integrations/jira/apiAuth";
 import { requireJiraApiCredentials } from "@/lib/authz/sessionJiraCredentials";
-import { findRemoteJiraChanges } from "@/lib/integrations/jira/remoteChanges";
 import { parseJiraRemoteChangesBody } from "@/lib/validation/apiBodies";
 import { withRoute, validationError, toErrorResponse } from "@/lib/http/apiError";
+import { getTracker } from "@/lib/tracker";
 
 /**
  * Before push: report stories whose Jira parent or subtasks changed after our last pull/push.
@@ -30,7 +30,7 @@ async function handlePOST(request: Request) {
 
   try {
     const credentials = await requireJiraApiCredentials(authResult.squadId, authResult.access.email);
-    const changed = await findRemoteJiraChanges(credentials, body.tasks);
+    const changed = await getTracker().stories.findRemoteChanges(credentials, body.tasks);
     if (!changed) {
       return NextResponse.json({ error: "Could not check Jira for newer changes" }, { status: 502 });
     }

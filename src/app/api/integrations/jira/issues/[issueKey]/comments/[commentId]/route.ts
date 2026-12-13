@@ -4,9 +4,9 @@ import { requireWriteAccess } from "@/lib/integrations/jira/apiAuth";
 import { toErrorResponse, validationError } from "@/lib/http/apiError";
 import { requireJiraApiCredentials } from "@/lib/authz/sessionJiraCredentials";
 import { parseJiraIssueKey } from "@/lib/integrations/jira/issueKey";
-import { deleteIssueComment, updateIssueComment } from "@/lib/integrations/jira/comments";
 import { jiraCommentIdSchema, jiraCommentWriteSchema } from "@/lib/validation/apiBodies";
 import { withRoute } from "@/lib/http/apiError";
+import { getTracker } from "@/lib/tracker";
 
 type CommentContext = { params: Promise<{ issueKey: string; commentId: string }> };
 
@@ -41,7 +41,7 @@ async function handlePUT(request: Request, context: CommentContext) {
 
   try {
     const credentials = await requireJiraApiCredentials(authResult.squadId, authResult.access.email);
-    const comment = await updateIssueComment(credentials, target.issueKey, target.commentId, parsed.data);
+    const comment = await getTracker().comments.update(credentials, target.issueKey, target.commentId, parsed.data);
     return NextResponse.json({ comment });
   } catch (error) {
     return toErrorResponse(error, "Failed to update the Jira comment.", "api.jira");
@@ -61,7 +61,7 @@ async function handleDELETE(request: Request, context: CommentContext) {
 
   try {
     const credentials = await requireJiraApiCredentials(authResult.squadId, authResult.access.email);
-    await deleteIssueComment(credentials, target.issueKey, target.commentId);
+    await getTracker().comments.remove(credentials, target.issueKey, target.commentId);
     return NextResponse.json({ ok: true });
   } catch (error) {
     return toErrorResponse(error, "Failed to delete the Jira comment.", "api.jira");

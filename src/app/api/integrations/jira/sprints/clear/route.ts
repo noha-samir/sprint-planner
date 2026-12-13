@@ -4,9 +4,9 @@ import { ZodError, z } from "zod";
 import { requireWriteAccess } from "@/lib/integrations/jira/apiAuth";
 import { JiraApiError } from "@/lib/integrations/jira/client";
 import { partitionJiraSprintClear } from "@/lib/integrations/jira/jiraSprint";
-import { moveJiraIssueToBacklog } from "@/lib/integrations/jira/jiraSprintRemote";
 import { requireJiraApiCredentials } from "@/lib/authz/sessionJiraCredentials";
 import { withRoute, validationError, toErrorResponse } from "@/lib/http/apiError";
+import { getTracker } from "@/lib/tracker";
 
 const clearSprintSchema = z.object({
   tasks: z
@@ -62,7 +62,7 @@ async function handlePOST(request: Request) {
 
   for (const row of eligible) {
     try {
-      await moveJiraIssueToBacklog(credentials, row.issueKey);
+      await getTracker().sprints.moveToBacklog(credentials, row.issueKey);
       cleared.push({ taskId: row.taskId, storyName: row.storyName });
     } catch (error) {
       const reason = error instanceof JiraApiError ? error.message : "Could not remove the Jira sprint";

@@ -5,18 +5,14 @@ import { z } from "zod";
 import { requireWriteAccess } from "@/lib/integrations/jira/apiAuth";
 import { requireJiraApiCredentials } from "@/lib/authz/sessionJiraCredentials";
 import { readSquadJiraConfig } from "@/lib/integrations/jira/configStore";
-import {
-  discoverEmStoriesFromJira,
-  discoverStandaloneTasksFromJira,
-  existingIssueKeySet,
-  type DiscoveredEmStory,
-} from "@/lib/integrations/jira/discoverEmStories";
+import { existingIssueKeySet, type DiscoveredEmStory } from "@/lib/integrations/jira/discoverEmStories";
 import { resolveHoursForDiscoveredTask } from "@/lib/integrations/jira/pullFromJira";
 import { resolveIsEmStory } from "@/lib/integrations/jira/emStoryFlag";
 import { resolveIsPmStory } from "@/lib/planner/pmStoryFlag";
 import { resolveSquadEmAccountId } from "@/lib/integrations/jira/squadEmAccount";
 import { resolveSquadPmAccountIds } from "@/lib/integrations/jira/squadPmNames";
 import { withRoute, validationError, toErrorResponse } from "@/lib/http/apiError";
+import { getTracker } from "@/lib/tracker";
 
 const discoverEmStoriesSchema = z.object({
   existingIssueKeys: z.array(z.string().max(80)).max(500).optional(),
@@ -57,8 +53,8 @@ async function handlePOST(request: Request) {
     ]);
 
     const [storiesResult, standaloneTasks] = await Promise.all([
-      discoverEmStoriesFromJira(credentials, squadConfig, existingKeys, emAccountId),
-      discoverStandaloneTasksFromJira(credentials, squadConfig, existingKeys, emAccountId),
+      getTracker().stories.discoverEmStories(credentials, squadConfig, existingKeys, emAccountId),
+      getTracker().stories.discoverStandaloneTasks(credentials, squadConfig, existingKeys, emAccountId),
     ]);
 
     const seenKeys = new Set(storiesResult.stories.map((s) => s.key));

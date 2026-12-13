@@ -8,9 +8,9 @@ import { normalizeJiraSiteUrl } from "@/lib/integrations/jira/credentials";
 import { requireReadAccess } from "@/lib/integrations/jira/apiAuth";
 import { toErrorResponse } from "@/lib/http/apiError";
 import { readSquadJiraConfig } from "@/lib/integrations/jira/configStore";
-import { loadDeliveryDetails, loadDeliveryReport } from "@/lib/integrations/jira/deliveryReportFetch";
 import type { DeliveryMode, DeliveryPreset, DeliveryReport } from "@/lib/integrations/jira/deliveryReport";
 import { withRoute } from "@/lib/http/apiError";
+import { getTracker } from "@/lib/tracker";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
@@ -89,10 +89,10 @@ async function handleGET(request: Request) {
         .split(",")
         .map((value) => Number(value))
         .filter((value) => Number.isInteger(value) && value > 0);
-      const patches = await loadDeliveryDetails(credentials, config, keys, from, to, sprintIds);
+      const patches = await getTracker().delivery.loadDetails(credentials, config, keys, from, to, sprintIds);
       return NextResponse.json({ patches });
     }
-    const report = await loadDeliveryReport(credentials, config, {
+    const report = await getTracker().delivery.loadReport(credentials, config, {
       mode: modeValue as DeliveryMode,
       preset: presetValue as DeliveryPreset,
       from,

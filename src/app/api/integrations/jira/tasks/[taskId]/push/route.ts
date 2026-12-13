@@ -4,9 +4,9 @@ import { ZodError } from "zod";
 import type { Task } from "@/lib/scheduler/types";
 import { requireWriteAccess } from "@/lib/integrations/jira/apiAuth";
 import { readSquadJiraConfig } from "@/lib/integrations/jira/configStore";
-import { syncTaskToJira } from "@/lib/integrations/jira/pushSubtasks";
 import { parseJiraSingleTaskBody } from "@/lib/validation/apiBodies";
 import { withRoute, validationError, toErrorResponse } from "@/lib/http/apiError";
+import { getTracker } from "@/lib/tracker";
 
 async function handlePOST(request: Request, context: { params: Promise<{ taskId: string }> }) {
   const authResult = await requireWriteAccess(request);
@@ -33,7 +33,7 @@ async function handlePOST(request: Request, context: { params: Promise<{ taskId:
   const squadConfig = await readSquadJiraConfig(authResult.squadId);
 
   try {
-    const result = await syncTaskToJira(task, squadConfig, {
+    const result = await getTracker().stories.push(task, squadConfig, {
       squadId: authResult.squadId,
       email: authResult.access.email,
     });

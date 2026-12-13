@@ -1,0 +1,64 @@
+import "server-only";
+
+import { verifyJiraConnection } from "@/lib/integrations/jira/client";
+import {
+  addIssueComment,
+  deleteIssueComment,
+  listIssueComments,
+  updateIssueComment,
+} from "@/lib/integrations/jira/comments";
+import { loadDeliveryDetails, loadDeliveryReport } from "@/lib/integrations/jira/deliveryReportFetch";
+import {
+  discoverEmStoriesFromJira,
+  discoverStandaloneTasksFromJira,
+} from "@/lib/integrations/jira/discoverEmStories";
+import { fetchJiraIssuePreview } from "@/lib/integrations/jira/issuePreview";
+import {
+  JIRA_SPRINT_MOVE_BATCH,
+  listOpenJiraSprints,
+  moveJiraIssueToBacklog,
+  moveJiraIssueToSprint,
+  moveJiraIssuesToSprint,
+} from "@/lib/integrations/jira/jiraSprintRemote";
+import { suggestMentionUsers } from "@/lib/integrations/jira/mentionUsers";
+import { syncTaskFromJira } from "@/lib/integrations/jira/pullFromJira";
+import { syncTaskToJira } from "@/lib/integrations/jira/pushSubtasks";
+import { findRemoteJiraChanges } from "@/lib/integrations/jira/remoteChanges";
+import { fetchJiraUserByAccountId, searchJiraUsers } from "@/lib/integrations/jira/userSearch";
+import type { Tracker } from "./tracker";
+
+/** The Jira Cloud tracker: REST v3 and Jira Software (Agile) through the shared Jira client. */
+export const jiraTracker: Tracker = {
+  name: "Jira",
+  verifyConnection: verifyJiraConnection,
+  stories: {
+    pull: syncTaskFromJira,
+    push: syncTaskToJira,
+    findRemoteChanges: findRemoteJiraChanges,
+    discoverEmStories: discoverEmStoriesFromJira,
+    discoverStandaloneTasks: discoverStandaloneTasksFromJira,
+    preview: fetchJiraIssuePreview,
+  },
+  comments: {
+    list: listIssueComments,
+    add: addIssueComment,
+    update: updateIssueComment,
+    remove: deleteIssueComment,
+  },
+  sprints: {
+    listOpen: listOpenJiraSprints,
+    moveBatchSize: JIRA_SPRINT_MOVE_BATCH,
+    moveIssues: moveJiraIssuesToSprint,
+    moveIssue: moveJiraIssueToSprint,
+    moveToBacklog: moveJiraIssueToBacklog,
+  },
+  users: {
+    suggestMentions: suggestMentionUsers,
+    search: searchJiraUsers,
+    byAccountId: fetchJiraUserByAccountId,
+  },
+  delivery: {
+    loadReport: loadDeliveryReport,
+    loadDetails: loadDeliveryDetails,
+  },
+};

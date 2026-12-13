@@ -4,9 +4,9 @@ import { ZodError } from "zod";
 import type { Task } from "@/lib/scheduler/types";
 import { requireWriteAccess } from "@/lib/integrations/jira/apiAuth";
 import { loadPullContext, pullFailureResponse } from "@/lib/integrations/jira/pullContext";
-import { syncTaskFromJira } from "@/lib/integrations/jira/pullFromJira";
 import { parseJiraSingleTaskBody } from "@/lib/validation/apiBodies";
 import { withRoute, validationError } from "@/lib/http/apiError";
+import { getTracker } from "@/lib/tracker";
 
 async function handlePOST(request: Request, context: { params: Promise<{ taskId: string }> }) {
   try {
@@ -33,7 +33,7 @@ async function handlePOST(request: Request, context: { params: Promise<{ taskId:
 
     const { squadConfig, emAccountId, pmAccountIds } = await loadPullContext(authResult.squadId);
     const plannerPeople = body.plannerPeople ?? body.plannerNames ?? [];
-    const result = await syncTaskFromJira(task, squadConfig, plannerPeople, emAccountId, pmAccountIds, {
+    const result = await getTracker().stories.pull(task, squadConfig, plannerPeople, emAccountId, pmAccountIds, {
       squadId: authResult.squadId,
       email: authResult.access.email,
     });

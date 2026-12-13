@@ -4,9 +4,9 @@ import { requireReadAccess, requireWriteAccess } from "@/lib/integrations/jira/a
 import { toErrorResponse, validationError } from "@/lib/http/apiError";
 import { requireJiraApiCredentials } from "@/lib/authz/sessionJiraCredentials";
 import { parseJiraIssueKey } from "@/lib/integrations/jira/issueKey";
-import { addIssueComment, listIssueComments } from "@/lib/integrations/jira/comments";
 import { jiraCommentWriteSchema } from "@/lib/validation/apiBodies";
 import { withRoute } from "@/lib/http/apiError";
+import { getTracker } from "@/lib/tracker";
 
 type CommentsContext = { params: Promise<{ issueKey: string }> };
 
@@ -28,7 +28,7 @@ async function handleGET(request: Request, context: CommentsContext) {
 
   try {
     const credentials = await requireJiraApiCredentials(authResult.squadId, authResult.access.email);
-    return NextResponse.json(await listIssueComments(credentials, issueKey, authResult.access.jiraAccountId));
+    return NextResponse.json(await getTracker().comments.list(credentials, issueKey, authResult.access.jiraAccountId));
   } catch (error) {
     return toErrorResponse(error, "Failed to load Jira comments.", "api.jira");
   }
@@ -54,7 +54,7 @@ async function handlePOST(request: Request, context: CommentsContext) {
 
   try {
     const credentials = await requireJiraApiCredentials(authResult.squadId, authResult.access.email);
-    const comment = await addIssueComment(credentials, issueKey, parsed.data);
+    const comment = await getTracker().comments.add(credentials, issueKey, parsed.data);
     return NextResponse.json({ comment }, { status: 201 });
   } catch (error) {
     return toErrorResponse(error, "Failed to add the Jira comment.", "api.jira");

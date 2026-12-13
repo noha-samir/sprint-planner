@@ -1,12 +1,12 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { getSessionAccess, resolveRequestedSquadId } from "@/lib/access/server";
-import { verifyJiraConnection } from "@/lib/integrations/jira/client";
 import { isJiraSiteConfigured, normalizeJiraSiteUrl } from "@/lib/integrations/jira/credentials";
 import { resolveJiraSiteUrl } from "@/lib/integrations/jira/configStore";
 import { getSessionJiraCredentials } from "@/lib/authz/sessionJiraCredentials";
 import { getSquadIdFromRequest } from "@/lib/integrations/jira/apiAuth";
 import { withRoute } from "@/lib/http/apiError";
+import { getTracker } from "@/lib/tracker";
 
 async function handleGET(request: Request) {
   const session = await auth();
@@ -19,7 +19,7 @@ async function handleGET(request: Request) {
   const siteUrl = normalizeJiraSiteUrl(await resolveJiraSiteUrl(squadId));
   const siteConfigured = Boolean(siteUrl) || (await isJiraSiteConfigured());
   const credentials = await getSessionJiraCredentials(squadId);
-  const verified = credentials ? await verifyJiraConnection(credentials) : null;
+  const verified = credentials ? await getTracker().verifyConnection(credentials) : null;
 
   return NextResponse.json({
     configured: siteConfigured,

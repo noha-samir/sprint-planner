@@ -1,0 +1,83 @@
+import "server-only";
+
+import type { verifyJiraConnection } from "@/lib/integrations/jira/client";
+import type {
+  addIssueComment,
+  deleteIssueComment,
+  listIssueComments,
+  updateIssueComment,
+} from "@/lib/integrations/jira/comments";
+import type { loadDeliveryDetails, loadDeliveryReport } from "@/lib/integrations/jira/deliveryReportFetch";
+import type {
+  discoverEmStoriesFromJira,
+  discoverStandaloneTasksFromJira,
+} from "@/lib/integrations/jira/discoverEmStories";
+import type { fetchJiraIssuePreview } from "@/lib/integrations/jira/issuePreview";
+import type {
+  listOpenJiraSprints,
+  moveJiraIssueToBacklog,
+  moveJiraIssueToSprint,
+  moveJiraIssuesToSprint,
+} from "@/lib/integrations/jira/jiraSprintRemote";
+import type { suggestMentionUsers } from "@/lib/integrations/jira/mentionUsers";
+import type { syncTaskFromJira } from "@/lib/integrations/jira/pullFromJira";
+import type { syncTaskToJira } from "@/lib/integrations/jira/pushSubtasks";
+import type { findRemoteJiraChanges } from "@/lib/integrations/jira/remoteChanges";
+import type { fetchJiraUserByAccountId, searchJiraUsers } from "@/lib/integrations/jira/userSearch";
+
+/**
+ * The issue tracker the planner talks to (Jira today). API routes call the tracker through this
+ * interface, never a tracker module directly, so another tool can be plugged in by writing one
+ * more implementation and returning it from `getTracker()`.
+ *
+ * The data shapes are the planner's own (stories, sub-task meta, delivery report); a new tracker
+ * maps its API to them. The shapes keep their Jira names until the data columns are renamed
+ * (improvement plan A-1, step 4).
+ */
+export interface Tracker {
+  /** Name shown to people, e.g. in error messages. */
+  readonly name: string;
+  /** Check a person's credentials; null when the tracker refuses them. */
+  verifyConnection: typeof verifyJiraConnection;
+  stories: {
+    /** Read one story (and its sub-tasks) into a board patch. */
+    pull: typeof syncTaskFromJira;
+    /** Write one story's estimates, people and status to the tracker. */
+    push: typeof syncTaskToJira;
+    /** Stories changed in the tracker since the board last synced them. */
+    findRemoteChanges: typeof findRemoteJiraChanges;
+    /** EM stories in the open sprint, leftovers and the EM's backlog that are not on the board. */
+    discoverEmStories: typeof discoverEmStoriesFromJira;
+    /** Standalone tasks (bugs, tasks, spikes) the board does not have yet. */
+    discoverStandaloneTasks: typeof discoverStandaloneTasksFromJira;
+    /** Short preview for the story-link hover card. */
+    preview: typeof fetchJiraIssuePreview;
+  };
+  comments: {
+    list: typeof listIssueComments;
+    add: typeof addIssueComment;
+    update: typeof updateIssueComment;
+    remove: typeof deleteIssueComment;
+  };
+  sprints: {
+    /** The project's open sprints. */
+    listOpen: typeof listOpenJiraSprints;
+    /** Largest number of issues `moveIssues` accepts in one call. */
+    readonly moveBatchSize: number;
+    moveIssues: typeof moveJiraIssuesToSprint;
+    moveIssue: typeof moveJiraIssueToSprint;
+    moveToBacklog: typeof moveJiraIssueToBacklog;
+  };
+  users: {
+    /** People to @mention: the squad roster first, then the tracker's user search. */
+    suggestMentions: typeof suggestMentionUsers;
+    search: typeof searchJiraUsers;
+    byAccountId: typeof fetchJiraUserByAccountId;
+  };
+  delivery: {
+    /** The delivery list for a date range. */
+    loadReport: typeof loadDeliveryReport;
+    /** Worked / completed / released flags for some of the listed tickets. */
+    loadDetails: typeof loadDeliveryDetails;
+  };
+}

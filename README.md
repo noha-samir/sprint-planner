@@ -591,7 +591,9 @@ All Jira calls live in [src/lib/integrations/jira/](src/lib/integrations/jira/) 
 | Sprints | Jira Agile: open sprint, move issues |
 | Comments, @mentions | Issue comments, user search |
 
-**Is it swappable?** Not yet. Jira is tied into:
+**The Tracker seam.** API routes call the tracker through the `Tracker` interface in [src/lib/tracker/](src/lib/tracker/) (`getTracker()`), never a Jira module directly. Jira is the one implementation (`jiraTracker.ts`), and every Jira request goes through one client (`jiraFetch` / `jiraAgileFetch`). To use another tool, write a second implementation of `Tracker` that returns the same shapes, and return it from `getTracker()`.
+
+**Fully swappable?** Not yet. Besides the API calls, Jira is still tied into:
 
 - people's identity (the Jira account id is the person key);
 - sign-in (Jira API key);
@@ -730,7 +732,7 @@ Proposed endpoint layout (E-5):
 
 | ID | Priority | Issue | Fix |
 | --- | --- | --- | --- |
-| A-1 | Medium | Jira is not swappable (see section 14) | 1) neutral person id; 2) sign-in not tied to Jira; 3) a `Tracker` interface with Jira as the first implementation; 4) neutral `external*` columns; 5) neutral UI wording |
+| A-1 | Medium | Jira is not swappable (see section 14) | (step 3 ✅: `Tracker` interface, routes call `getTracker()`; one Jira client) Still open, need owner decisions: 1) a neutral person id; 2) sign-in not tied to a Jira API key; 4) neutral `external*` columns (renames data columns); 5) neutral UI wording |
 | A-2 | Medium | (part 1 ✅) No squad id is built into the code: the default comes from `DEFAULT_SQUAD_ID` or the first visible squad, and an empty squad id falls back to the caller's own squad instead of a fixed one. Still open (needs an owner decision on the design): the two mobile app names (stored on tasks and used in Jira sub-task titles), Friday/Saturday weekend, 16:00 cutoff, statuses, squad ids from names | Settings edited by the super admin |
 | A-3 | Medium | (Jira client ✅) Every Jira request, sign-in included, goes through `jiraFetch` / `jiraAgileFetch` in `client.ts` (one auth header, retry on 429/502/503). Still open: seven places create users, homes or Jira accounts | One person service |
 | A-4 | Medium | Big files: `TaskTable.tsx` (6,000 lines), `deliveryReport.ts` (2,000), `usePlannerStore.ts` (1,500), `bulkTaskPaste.ts` (1,400), `squadStorage.ts` (1,000) | Split by feature |

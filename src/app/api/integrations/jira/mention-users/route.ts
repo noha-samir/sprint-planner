@@ -4,8 +4,8 @@ import { requireWriteAccess } from "@/lib/integrations/jira/apiAuth";
 import { toErrorResponse } from "@/lib/http/apiError";
 import { requireJiraApiCredentials } from "@/lib/authz/sessionJiraCredentials";
 import { readSquadJiraConfig } from "@/lib/integrations/jira/configStore";
-import { suggestMentionUsers } from "@/lib/integrations/jira/mentionUsers";
 import { withRoute } from "@/lib/http/apiError";
+import { getTracker } from "@/lib/tracker";
 
 const querySchema = z.object({
   q: z.string().trim().max(200),
@@ -30,7 +30,7 @@ async function handleGET(request: Request) {
       requireJiraApiCredentials(authResult.squadId, authResult.access.email),
       readSquadJiraConfig(authResult.squadId),
     ]);
-    const users = await suggestMentionUsers(credentials, squadConfig, parsed.data.q);
+    const users = await getTracker().users.suggestMentions(credentials, squadConfig, parsed.data.q);
     return NextResponse.json({ users });
   } catch (error) {
     return toErrorResponse(error, "Failed to search people to mention.", "api.jira");
