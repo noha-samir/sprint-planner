@@ -555,7 +555,7 @@ How it works:
 
 | Area | What is done | Where |
 | --- | --- | --- |
-| Sign-in | Email domain gate, Jira key checked against Jira, Jira email must match | `src/auth.ts`, `src/lib/authz/jiraSignIn.ts` |
+| Sign-in | Email domain gate, Jira key checked against Jira, Jira email must match | `src/auth.ts`, `src/lib/integrations/jira/signIn.ts` (via `Tracker.verifySignIn`) |
 | Sessions | JWT, httpOnly, Secure, SameSite=lax, `__Secure-`/`__Host-` cookies, 7-day sliding; required `AUTH_SECRET` in production | `src/auth.ts` |
 | Revocation | `SessionVersion` bump signs a person out; roles re-read every 5 minutes; sign-out clears the Jira token. If the database is down, a known revocation still applies and a session unchecked for 15 minutes is treated as revoked (fail closed) | `src/auth.ts`, `src/lib/authz/sessionRevocation.ts` |
 | Access control | Session locked to one squad and role; every route re-checks; squad id from the request must be in the allowed list (no IDOR) | `src/lib/access/server.ts`, `src/lib/integrations/jira/apiAuth.ts` |
