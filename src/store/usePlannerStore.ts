@@ -1,5 +1,9 @@
 "use client";
 
+/**
+ * Main planner store (Zustand): board tasks, people, sprint settings and the computed schedule.
+ * Saved to localStorage in the browser.
+ */
 import { nextKnownBoardVersion, type BoardVersionChanges } from "@/lib/planner/boardVersionRule";
 import { create } from "zustand";
 import {

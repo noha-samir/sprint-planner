@@ -63,6 +63,7 @@ export const computeHoverHintPosition = (
   return { x, y: clamp(target.bottom + HINT_GAP, HINT_EDGE, viewport.height - HINT_EDGE), placement: "below" };
 };
 
+/** Find the nearest element with a title or hint attribute, and its trimmed text. Null when none or empty. */
 export const readHoverHintTarget = (
   target: EventTarget | null,
 ): { element: HTMLElement; text: string } | null => {
@@ -80,6 +81,7 @@ export const readHoverHintTarget = (
   return { element, text };
 };
 
+/** Move the element's title into a stash attribute so the browser tooltip does not show, and set the hint text if missing. */
 export const stashNativeTitle = (element: HTMLElement, text: string): void => {
   const title = element.getAttribute("title");
   if (title != null) {
@@ -91,6 +93,7 @@ export const stashNativeTitle = (element: HTMLElement, text: string): void => {
   }
 };
 
+/** Remove the stashed title. Its text is kept as the hint when no hint is set; the title attribute is not put back. */
 export const restoreNativeTitle = (element: HTMLElement): void => {
   const stashed = element.getAttribute(STASHED_TITLE);
   if (stashed == null) return;

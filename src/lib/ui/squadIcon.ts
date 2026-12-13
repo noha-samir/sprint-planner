@@ -1,3 +1,6 @@
+/**
+ * Pick a stable emoji icon for each squad.
+ */
 const squadIcons = ["🧩", "🚀", "🛠️", "📦", "⚡", "🧠", "🌊", "🎯"];
 
 const hashString = (value: string): number => {
@@ -31,6 +34,9 @@ const resolveIconIndex = (targetId: string, allSquadIds: string[]): number => {
   return hashString(targetId) % squadIcons.length;
 };
 
+/**
+ * Emoji for a squad, from a hash of its id. When all squad ids are given, squads get different icons where possible.
+ */
 export const getSquadIcon = (
   squadId: string | null | undefined,
   allSquadIds: string[] = [],

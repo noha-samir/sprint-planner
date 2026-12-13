@@ -32,6 +32,7 @@ export type StoryPhasePlan = {
   qcs: string[];
 };
 
+/** Builds the phase plan from a task. iOS hours and devs count only when Needs iOS is on. */
 export const storyPhasePlanFromTask = (task: {
   beHours: number;
   feHours: number;

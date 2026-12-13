@@ -1,5 +1,6 @@
 "use client";
 
+/** My People tab: the open squad's people grouped by title. */
 import { useEffect, useMemo, useState, type KeyboardEvent, type ReactNode } from "react";
 import { useSession } from "next-auth/react";
 import { PersonTitleTag } from "@/components/common/PersonTitleTag";

@@ -1,3 +1,6 @@
+/**
+ * Fill Jira settings for new squads by copying them from a squad that is already connected.
+ */
 import { logHandledError } from "@/lib/logging/logger";
 import { prisma } from "@/lib/db/prisma";
 import { requireJiraApiCredentials } from "@/lib/authz/sessionJiraCredentials";

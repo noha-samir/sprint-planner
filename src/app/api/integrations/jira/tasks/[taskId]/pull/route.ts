@@ -1,3 +1,4 @@
+/** POST /api/integrations/jira/tasks/[taskId]/pull: refreshes one task from its Jira story. Needs write access to the squad. */
 import { readJsonBody, unreadableBodyResponse } from "@/lib/http/readJsonBody";
 import { NextResponse } from "next/server";
 import { ZodError } from "zod";

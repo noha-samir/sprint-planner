@@ -19,6 +19,7 @@ export interface PlannerMeta {
 
 export const PLANNER_META_RULES_VERSION = 2;
 
+/** Planner meta for a board with no snapshots, no pending remarks and UAT tracking off. */
 export const defaultPlannerMeta = (): PlannerMeta => ({
   snapshot1ReleaseByTaskId: {},
   snapshot1TakenAt: null,
@@ -32,6 +33,10 @@ export const defaultPlannerMeta = (): PlannerMeta => ({
   replanAsOf: null,
 });
 
+/**
+ * Build full planner meta from saved values. Each field falls back to its default when missing or the wrong type.
+ * Dashboard order falls back to the Cur snapshot's task order.
+ */
 export function mergePlannerMetaPatch(persisted: Partial<PlannerMeta> | null | undefined): PlannerMeta {
   const d = defaultPlannerMeta();
   if (!persisted || typeof persisted !== "object") return d;

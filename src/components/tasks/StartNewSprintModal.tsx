@@ -1,5 +1,6 @@
 "use client";
 
+/** Wizard shown before starting a new sprint. */
 import { useMemo, useState } from "react";
 import { format } from "date-fns";
 import type { Task } from "@/lib/scheduler/types";
@@ -42,6 +43,7 @@ const parseHourInput = (value: string): number => {
   return Number.isFinite(parsed) ? Math.max(0, parsed) : 0;
 };
 
+/** Two steps: pick the sprint start (and an end date for a short sprint), then set hours carried over to the new sprint. */
 export function StartNewSprintModal({
   open,
   tasks,

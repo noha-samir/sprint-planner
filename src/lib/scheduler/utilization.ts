@@ -1,3 +1,6 @@
+/**
+ * Per-person sprint utilization: hours taken versus hours each person has on the squad.
+ */
 import { technicalTaskDevOwners } from "@/lib/planner/resourceIdentity";
 import { totalWorkingHoursForSprint } from "./calendar";
 import { isUtilizationExcludedStatus, resolveUtilizationEffort } from "./utilizationEffort";
@@ -78,6 +81,7 @@ const addAllocatedHours = (
   allocatedMap.set(resourceKey(type, name), (allocatedMap.get(resourceKey(type, name)) ?? 0) + hours);
 };
 
+/** Per-person taken, remaining and utilization % from the hours booked in a schedule result. */
 export const computeUtilization = (
   resources: Resource[],
   scheduleResult: ScheduleResult,

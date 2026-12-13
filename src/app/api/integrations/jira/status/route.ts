@@ -1,3 +1,4 @@
+/** GET /api/integrations/jira/status: whether Jira is set up and the signed-in user's Jira token works. Any signed-in user. */
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { getSessionAccess, resolveRequestedSquadId } from "@/lib/access/server";

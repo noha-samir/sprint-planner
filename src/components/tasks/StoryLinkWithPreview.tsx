@@ -1,5 +1,6 @@
 "use client";
 
+/** Story link that shows a Jira issue preview on hover. */
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { parseJiraIssueKey } from "@/lib/integrations/jira/issueKey";
@@ -21,6 +22,7 @@ type StoryLinkWithPreviewProps = {
   className?: string;
 };
 
+/** Link to the story. For a Jira issue it loads and caches a preview panel shown after a short hover. */
 export function StoryLinkWithPreview({
   href,
   label,

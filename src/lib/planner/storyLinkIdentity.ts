@@ -17,6 +17,7 @@ export const storyLinkIdentityKey = (storyLink: string | null | undefined): stri
   return `link:${trimmed.toLowerCase().replace(/\/+$/, "")}`;
 };
 
+/** Story-link identity keys of the tasks. Tasks with no key are skipped. */
 export const storyLinkIdentityKeySet = (
   tasks: Array<Pick<Task, "storyLink">>,
 ): Set<string> => {

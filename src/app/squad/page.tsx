@@ -1,5 +1,6 @@
 "use client";
 
+/** Squad page with tabs for people, vacation, sprint settings, Jira and access. */
 import { Suspense, useEffect, useState, type CSSProperties } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useSession } from "next-auth/react";
@@ -118,6 +119,7 @@ function SquadPage() {
   );
 }
 
+/** Squad page wrapped in Suspense, with a loading message as fallback. */
 export default function SquadPageRoute() {
   return (
     <Suspense

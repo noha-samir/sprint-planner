@@ -77,6 +77,7 @@ export function emphasizeMessage(message: string): TextSegment[] {
   return segments.length > 0 ? segments : [{ text }];
 }
 
+/** Join segments back into one plain string. */
 export function segmentsToPlainText(segments: TextSegment[]): string {
   return segments.map((segment) => segment.text).join("");
 }
@@ -124,6 +125,9 @@ export function formatGroupedStoryMessages(entries: StoryMessage[]): string {
     .join("\n");
 }
 
+/**
+ * Split messages into action failures (errors) and soft warnings.
+ */
 export function partitionMessages(entries: StoryMessage[]): {
   actionFailures: StoryMessage[];
   softWarnings: StoryMessage[];
@@ -140,6 +144,9 @@ export function partitionMessages(entries: StoryMessage[]): {
   return { actionFailures, softWarnings };
 }
 
+/**
+ * "1 story" or "N stories".
+ */
 export const storyCountLabel = (count: number): string =>
   count === 1 ? "1 story" : `${count} stories`;
 
@@ -172,10 +179,16 @@ export function summaryToPlainText(model: BulkNotificationSummary): string {
   return lines.filter(Boolean).join("\n\n");
 }
 
+/**
+ * Pair a summary with its plain-text form.
+ */
 export function buildBulkSummaryResult(model: BulkNotificationSummary): BulkSummaryResult {
   return { model, text: summaryToPlainText(model) };
 }
 
+/**
+ * Return a copy of the summary with extra groups added at the end.
+ */
 export function appendSummaryGroups(
   base: BulkNotificationSummary,
   extra: NotificationGroup[],

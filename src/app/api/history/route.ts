@@ -1,3 +1,7 @@
+/**
+ * GET /api/history: lists a squad's archived sprints, or returns one archive by id. Anyone who can read the squad.
+ * POST /api/history: archives the current sprint. Squad EM or super admin only.
+ */
 import { LARGE_JSON_BODY_LIMIT, readJsonBody, unreadableBodyResponse } from "@/lib/http/readJsonBody";
 import { NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";

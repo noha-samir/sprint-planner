@@ -1,3 +1,7 @@
+/**
+ * Zod schemas that validate the access registry (squads, users, squad accounts)
+ * and User Management write requests.
+ */
 import { z } from "zod";
 import { personTitleOrNull } from "./personTitle";
 

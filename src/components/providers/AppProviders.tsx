@@ -55,6 +55,7 @@ function SessionRevocationWatcher() {
   return null;
 }
 
+/** Session provider plus color scheme boot, session revocation watcher and hover hints. */
 export function AppProviders({ children }: { children: React.ReactNode }) {
   return (
     <SessionProvider refetchInterval={300} refetchOnWindowFocus={false}>

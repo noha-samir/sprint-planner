@@ -84,6 +84,7 @@ const applyServerPlannerPayload = async (
   return true;
 };
 
+/** Keeps the planner store in step with the server board: loads it, saves edits, and polls on read-only tabs. Renders nothing. */
 export function PlannerServerSync() {
   const { data: session, status } = useSession();
   const debounceRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);

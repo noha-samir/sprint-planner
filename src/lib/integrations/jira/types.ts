@@ -73,6 +73,7 @@ export interface PlannedJiraParentUpdate {
   branchName: string;
 }
 
+/** Empty parent story field ids (none configured). */
 export const defaultParentStoryFieldIds = (): JiraParentStoryFieldIds => ({
   developmentEstimateHours: "",
   testingEstimateHours: "",

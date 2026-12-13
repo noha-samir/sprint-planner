@@ -95,6 +95,10 @@ const firstScheduledPhase = (
   return "None";
 };
 
+/**
+ * Phase a story is in now: from its status first, then the phase window that contains `now`,
+ * then the replan start step, then its first scheduled phase.
+ */
 export const getCurrentStoryPhase = (
   task: Pick<
     ScheduledTask,
@@ -159,4 +163,5 @@ export const getCurrentStoryPhase = (
   return firstScheduledPhase(task);
 };
 
+/** Same as `getStatusHighlightPhase`, typed for workflow statuses only. */
 export const getStatusPhase = (status: TaskWorkflowStatus): StoryPhase => getStatusHighlightPhase(status);

@@ -123,6 +123,7 @@ export const applyPlannerMetaForTaskPatch = (
   return meta;
 };
 
+/** Add task ids to the need-remark list. Does nothing when UAT tracking is off. */
 export const markTaskIdsNeedRemark = (meta: PlannerMeta, taskIds: string[]): PlannerMeta => {
   if (!meta.uatTrackingEnabled || taskIds.length === 0) {
     return meta;
@@ -132,11 +133,13 @@ export const markTaskIdsNeedRemark = (meta: PlannerMeta, taskIds: string[]): Pla
   return { ...meta, taskIdsNeedRemark: [...pending] };
 };
 
+/** Remove one task id from the need-remark list. Returns the same meta when it was not there. */
 export const removeTaskIdFromNeedRemark = (meta: PlannerMeta, taskId: string): PlannerMeta => {
   const pending = (meta.taskIdsNeedRemark ?? []).filter((id) => id !== taskId);
   return pending.length === (meta.taskIdsNeedRemark ?? []).length ? meta : { ...meta, taskIdsNeedRemark: pending };
 };
 
+/** Empty the need-remark list. */
 export const clearTasksNeedRemark = (meta: PlannerMeta): PlannerMeta => ({
   ...meta,
   taskIdsNeedRemark: [],

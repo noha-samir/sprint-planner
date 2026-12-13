@@ -1,3 +1,6 @@
+/**
+ * Low-level Jira REST calls: fetch with retry, and read/update/transition issues and subtasks.
+ */
 import {
   buildJiraBasicAuthHeader,
   jiraAgileApiBase,
@@ -129,6 +132,7 @@ export interface CreateSubtaskInput {
   developmentEstimateFieldId?: string;
 }
 
+/** Create a subtask under a parent issue, with hours, optional assignee and squad field; returns the new key. */
 export const createJiraSubtask = async (
   credentials: JiraApiCredentials,
   input: CreateSubtaskInput,
@@ -194,6 +198,7 @@ export const getJiraIssueFieldValue = async (
   return body.fields?.[id] ?? null;
 };
 
+/** Write the given fields to a parent issue. Does nothing when `fields` is empty. */
 export const updateJiraParentIssue = async (
   credentials: JiraApiCredentials,
   issueKey: string,
@@ -216,6 +221,7 @@ export const updateJiraParentIssue = async (
   }
 };
 
+/** Update a subtask's summary, hours and (when given) assignee. */
 export const updateJiraSubtask = async (
   credentials: JiraApiCredentials,
   issueKey: string,
@@ -242,6 +248,7 @@ export const updateJiraSubtask = async (
   }
 };
 
+/** Read an issue's current status name. Throws when Jira returns none. */
 export const getJiraIssueStatusName = async (
   credentials: JiraApiCredentials,
   issueKey: string,
@@ -271,6 +278,7 @@ export type JiraIssueTransition = {
   toStatusName: string;
 };
 
+/** List the transitions available on an issue now, skipping ones without an id or target status. */
 export const listJiraIssueTransitions = async (
   credentials: JiraApiCredentials,
   issueKey: string,
@@ -298,6 +306,7 @@ export const listJiraIssueTransitions = async (
     }));
 };
 
+/** Move an issue through the given transition id. */
 export const transitionJiraIssue = async (
   credentials: JiraApiCredentials,
   issueKey: string,

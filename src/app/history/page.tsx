@@ -1,5 +1,6 @@
 "use client";
 
+/** History page: the current sprint and archived sprints, with restore for those who may manage the sprint. */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { format } from "date-fns";
 import { useSession } from "next-auth/react";
@@ -44,6 +45,7 @@ const canCalculateRelease = (task: Task) =>
     (task.bufferHours ?? 0) > 0);
 const storyHref = safeStoryHref;
 
+/** Lists archived sprints for the open squad, shows the selected one, and can restore it to the live board. */
 export default function HistoryPage() {
   const { data: session } = useSession();
   const activeSquadId = usePlannerStore((state) => state.activeSquadId);

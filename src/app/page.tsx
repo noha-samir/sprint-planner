@@ -1,5 +1,6 @@
 "use client";
 
+/** Dashboard page: the sprint task table and the Start New Sprint action. */
 import { useEffect, useState } from "react";
 import { fetchSharedSprintSettings } from "@/lib/planner/sharedSprintSettingsClient";
 import { format } from "date-fns";
@@ -142,6 +143,7 @@ function NewSprintButton() {
   );
 }
 
+/** Dashboard with the sprint window, the New Sprint button and the task table. */
 export default function Home() {
   return (
     <main className="mx-auto flex h-full min-h-0 w-full min-w-0 max-w-full flex-1 flex-col gap-2 overflow-hidden md:gap-3">

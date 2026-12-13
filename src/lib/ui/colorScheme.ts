@@ -10,6 +10,7 @@ type PreferenceListener = (preference: ColorSchemePreference) => void;
 
 const preferenceListeners = new Set<PreferenceListener>();
 
+/** "light" or "dark", or null for any other value. */
 export const parseColorScheme = (value: string | null | undefined): ColorScheme | null =>
   value === "light" || value === "dark" ? value : null;
 
@@ -17,6 +18,7 @@ export const parseColorScheme = (value: string | null | undefined): ColorScheme 
 export const storedColorSchemePreference = (value: string | null | undefined): ColorSchemePreference =>
   parseColorScheme(value) ?? "system";
 
+/** The OS color scheme. Light on the server or when matchMedia is missing. */
 export const systemColorScheme = (): ColorScheme => {
   if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
     return "light";
@@ -24,6 +26,7 @@ export const systemColorScheme = (): ColorScheme => {
   return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 };
 
+/** Preference saved in localStorage. "system" on the server or when storage cannot be read. */
 export const readStoredColorSchemePreference = (): ColorSchemePreference => {
   if (typeof window === "undefined") {
     return "system";
@@ -35,6 +38,7 @@ export const readStoredColorSchemePreference = (): ColorSchemePreference => {
   }
 };
 
+/** Turn a preference into light or dark; "system" uses the OS scheme. */
 export const resolveAppliedColorScheme = (
   preference: ColorSchemePreference,
   systemScheme: ColorScheme = systemColorScheme(),
@@ -67,6 +71,7 @@ const writeAppliedColorSchemeCookie = (scheme: ColorScheme): void => {
   }
 };
 
+/** Set the dark class on the page root and save the scheme in a cookie. */
 export const applyColorScheme = (scheme: ColorScheme): void => {
   if (typeof document === "undefined") {
     return;
@@ -75,6 +80,7 @@ export const applyColorScheme = (scheme: ColorScheme): void => {
   writeAppliedColorSchemeCookie(scheme);
 };
 
+/** Listen for preference changes made through commitColorSchemePreference. Returns an unsubscribe function. */
 export const subscribeColorSchemePreference = (listener: PreferenceListener): (() => void) => {
   preferenceListeners.add(listener);
   return () => {
@@ -82,6 +88,10 @@ export const subscribeColorSchemePreference = (listener: PreferenceListener): ((
   };
 };
 
+/**
+ * Apply a preference to the page and tell listeners. Does not write localStorage.
+ * @returns The applied light or dark scheme.
+ */
 export const commitColorSchemePreference = (preference: ColorSchemePreference): ColorScheme => {
   const scheme = resolveAppliedColorScheme(preference);
   applyColorScheme(scheme);

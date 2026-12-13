@@ -19,6 +19,7 @@ export const normalizeEmailDomain = (value: string): string | null => {
   return domain;
 };
 
+/** True when the email has one name part and its domain is the allowed sign-in domain. */
 export function isSignInAllowedEmail(
   emailLowerTrimmed: string,
   domain: string = SIGN_IN_EMAIL_DOMAIN,

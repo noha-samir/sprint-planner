@@ -22,6 +22,7 @@ const requireSessionAccess = async (
   return { access, squadId };
 };
 
+/** Check that the signed-in user can edit the requested squad; returns the access and squad id, or a 403 response. */
 export const requireWriteAccess = async (request: Request): Promise<SquadAuthSuccess | SquadAuthError> => {
   const result = await requireSessionAccess(request);
   if ("error" in result) {
@@ -52,6 +53,7 @@ export const requireSuperAdminAccess = async (
   return { access: result.access, squadId };
 };
 
+/** Check that the signed-in user can view the requested squad; returns the access and squad id, or a 403 response. */
 export const requireReadAccess = async (request: Request): Promise<SquadAuthSuccess | SquadAuthError> => {
   const result = await requireSessionAccess(request);
   if ("error" in result) {

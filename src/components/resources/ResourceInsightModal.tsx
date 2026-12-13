@@ -130,6 +130,7 @@ const renderTaskSection = (
   );
 };
 
+/** Person card: profile, utilization and the stories assigned to one person. */
 export function ResourceInsightModal({ resourceName = null, accountId = null, onClose, hideResourcesLink }: Props) {
   const pathname = usePathname();
   const { data: session } = useSession();

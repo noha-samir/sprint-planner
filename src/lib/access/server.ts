@@ -122,6 +122,7 @@ export async function resolveRequestedSquadId(
   return sanitizeSquadKey(firstAllowed);
 }
 
+/** Whether the session may read planner data for the squad. */
 export const canReadFromSession = (access: SessionAccess | null, squadId: string | null): boolean => {
   if (!access) return false;
   return canReadSquad({

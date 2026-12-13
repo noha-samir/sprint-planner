@@ -1,3 +1,7 @@
+/**
+ * POST /api/integrations/jira/sprints/add: adds stories to an open Jira sprint, grouped by project.
+ * Returns sprint choices when a project has more than one open sprint. Needs write access to the squad.
+ */
 import { readJsonBody, unreadableBodyResponse } from "@/lib/http/readJsonBody";
 import { NextResponse } from "next/server";
 import { ZodError, z } from "zod";

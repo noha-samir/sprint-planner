@@ -1,5 +1,6 @@
 import type { Task, TaskReplanStep } from "../lib/scheduler/types";
 
+/** The step if it is a known replan step, else null. */
 export const normalizeReplanStep = (step: Task["replanFromStep"]): TaskReplanStep | null =>
   step === "Start" ||
   step === "FE" ||
@@ -40,6 +41,10 @@ export const shouldSkipIncomingPlannerSnapshot = (params: {
   return false;
 };
 
+/**
+ * Uses the incoming tasks, keeping the current replan step when an incoming task has none.
+ * With `keepLocalOnly`, current tasks missing from the incoming list are added at the end.
+ */
 export const mergeIncomingTasksWithCurrent = (
   incomingTasks: Task[],
   currentTasks: Task[],

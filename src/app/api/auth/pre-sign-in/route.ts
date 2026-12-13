@@ -1,3 +1,7 @@
+/**
+ * POST /api/auth/pre-sign-in: checks a Jira email and API token before sign-in and returns the squads
+ * the person may pick. Open to anyone with an email on the allowed domain; rate limited per IP and per email.
+ */
 import { readJsonBody, unreadableBodyResponse } from "@/lib/http/readJsonBody";
 import { NextResponse } from "next/server";
 import { isSignInAllowedEmail } from "@/constants/signIn";

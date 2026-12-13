@@ -23,6 +23,7 @@ export type TaskRemainingOverrides = Pick<
 export const isUtilizationExcludedStatus = (status: string): boolean =>
   isExcludedFromSchedule(status) || isUatTaskStatus(status) || isBufferPhaseTaskStatus(status);
 
+/** True when the carry-over wizard asks for remaining dev hours: not excluded and not in testing. */
 export const isDevCarryWizardStatus = (status: string): boolean => {
   if (isUtilizationExcludedStatus(status) || isTestingTaskStatus(status)) {
     return false;
@@ -30,6 +31,7 @@ export const isDevCarryWizardStatus = (status: string): boolean => {
   return true;
 };
 
+/** True when the carry-over wizard asks for remaining QC hours (testing statuses). */
 export const isQcCarryWizardStatus = (status: string): boolean => isTestingTaskStatus(status);
 
 const finiteOverride = (value: number | null | undefined): number | null =>
@@ -42,6 +44,10 @@ const pickHours = (override: number | null, estimate: number, fallback: number):
   return fallback;
 };
 
+/**
+ * Remaining hours per phase for utilization. Uses the task's remaining-hour overrides when set
+ * (capped at the estimate), else the replan-based remaining effort. Excluded statuses get zero.
+ */
 export const resolveUtilizationEffort = (task: Task): RemainingEffort => {
   if (isUtilizationExcludedStatus(task.status)) {
     return {
@@ -74,6 +80,7 @@ export const resolveUtilizationEffort = (task: Task): RemainingEffort => {
   };
 };
 
+/** Remaining-hour override fields all set to null. */
 export const clearRemainingHourOverrides = (): TaskRemainingOverrides => ({
   remainingFeHours: null,
   remainingBeHours: null,
@@ -84,6 +91,7 @@ export const clearRemainingHourOverrides = (): TaskRemainingOverrides => ({
   remainingBufferHours: null,
 });
 
+/** Remaining-hour override fields filled from a remaining effort. */
 export const remainingOverridesFromEffort = (effort: RemainingEffort): TaskRemainingOverrides => ({
   remainingFeHours: effort.feHours,
   remainingBeHours: effort.beHours,
@@ -94,4 +102,5 @@ export const remainingOverridesFromEffort = (effort: RemainingEffort): TaskRemai
   remainingBufferHours: effort.bufferHours,
 });
 
+/** True when resource insight hides stories in this status (same as utilization-excluded). */
 export const isHiddenFromResourceInsight = (status: string): boolean => isUtilizationExcludedStatus(status);

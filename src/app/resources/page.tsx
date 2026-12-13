@@ -1,8 +1,10 @@
 "use client";
 
+/** Old /resources address. Sends the user to the Squad page. */
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 
+/** Redirects to /squad, or to the Jira tab when the address ends in #jira-connection. */
 export default function ResourcesRedirectPage() {
   const router = useRouter();
   useEffect(() => {

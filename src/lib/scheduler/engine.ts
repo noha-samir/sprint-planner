@@ -1,3 +1,6 @@
+/**
+ * Scheduling engine: turns stories, people and sprint settings into a dated timeline per story.
+ */
 import { configForPerson } from "@/lib/planner/personCapacity";
 import {
   advanceByWorkingHours,
@@ -427,6 +430,11 @@ const buildPlannedOrder = (tasks: Task[], resources: Resource[], config: Config)
   return [...orderedPrefix, ...mergeNonPoOrder(nonPo, chosenTodoSequence, [])];
 };
 
+/**
+ * Builds the sprint schedule. Orders the stories, books FE/BE/mobile work per person,
+ * then integration, QC and buffer, and computes UAT and production release dates.
+ * Excluded stories are returned with no dates.
+ */
 export const schedule = (tasks: Task[], resources: Resource[], config: Config): ScheduleResult => {
   const feAvailability = new Map<string, Date>();
   const beAvailability = new Map<string, Date>();

@@ -1,3 +1,4 @@
+/** POST /api/integrations/jira/sprints/clear: moves stories out of their Jira sprint to the backlog. Needs write access to the squad. */
 import { readJsonBody, unreadableBodyResponse } from "@/lib/http/readJsonBody";
 import { NextResponse } from "next/server";
 import { ZodError, z } from "zod";

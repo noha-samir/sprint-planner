@@ -13,6 +13,7 @@ export type UserSquadFilter =
   | typeof REMOVED_USER_FILTER
   | (string & {});
 
+/** True for super admins, who may see every squad on User Management. */
 export const isUnrestrictedUserManagement = (access: {
   globalAdmin?: boolean;
   role?: string;
@@ -73,6 +74,10 @@ export const emailIsSquadLead = (
   return (squad.pmEmails ?? []).some((pm) => pm.trim().toLowerCase() === normalized);
 };
 
+/**
+ * Lowercased emails of everyone on the squad: active users whose home squad it is,
+ * squad accounts, and the squad's EM and PMs. Soft-deleted people are left out.
+ */
 export const emailsOnSquad = (
   registry: Pick<AccessRegistry, "users" | "squadAccounts" | "squads"> & {
     users: Array<UserAccount & { homeSquadId?: string | null }>;

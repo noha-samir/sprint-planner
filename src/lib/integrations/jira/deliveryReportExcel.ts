@@ -1,3 +1,6 @@
+/**
+ * Build the delivery report Excel workbook for download.
+ */
 import ExcelJS from "exceljs";
 import { buildJiraIssueBrowseUrl, parseJiraIssueKey } from "./issueKey";
 import { safeStoryHref } from "@/lib/ui/safeStoryHref";

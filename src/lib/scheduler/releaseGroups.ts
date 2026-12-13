@@ -14,6 +14,7 @@ const resolveThursdayReleaseScope = (
   return "none";
 };
 
+/** Trimmed release group name, or null when empty. */
 export const normalizeReleaseGroup = (value: string | null | undefined): string | null => {
   const trimmed = (value ?? "").trim();
   return trimmed.length > 0 ? trimmed : null;

@@ -56,6 +56,7 @@ export const roleFromSubtaskSummary = (summary: string): JiraSubtaskRole | null 
   return null;
 };
 
+/** Empty subtask key lists for every role. */
 export const emptyDiscoveredRoleKeys = (): DiscoveredRoleKeys => ({
   fe: [],
   be: [],

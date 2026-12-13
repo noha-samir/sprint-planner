@@ -1,3 +1,4 @@
+/** Root layout for every page. */
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { cookies } from "next/headers";
@@ -22,6 +23,7 @@ export const metadata: Metadata = {
   description: "Parallel FE/BE/QC sprint scheduling",
 };
 
+/** Sets the fonts and the dark class from the color scheme cookie, then wraps pages in the providers, server sync and app shell. */
 export default async function RootLayout({
   children,
 }: Readonly<{

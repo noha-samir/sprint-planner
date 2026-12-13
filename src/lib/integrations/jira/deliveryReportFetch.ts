@@ -1,3 +1,6 @@
+/**
+ * Load delivery report data from Jira: search issues, read changelogs and sprints, and fetch row details.
+ */
 import type { JiraApiCredentials } from "./credentials";
 import { jiraAgileFetch, jiraFetch, JiraApiError } from "./client";
 import { hoursFromJiraNumberField } from "./hours";

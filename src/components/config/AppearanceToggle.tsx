@@ -1,5 +1,6 @@
 "use client";
 
+/** Sidebar control for the color scheme. */
 import { useColorScheme } from "@/lib/ui/useColorScheme";
 import type { ColorSchemePreference } from "@/lib/ui/colorScheme";
 
@@ -45,6 +46,7 @@ function AppearanceIcon({ name }: { name: "system" | "light" | "dark" }) {
   );
 }
 
+/** System, Light and Dark buttons that set the color scheme preference. */
 export function AppearanceToggle() {
   const { preference, setPreference } = useColorScheme();
   return (

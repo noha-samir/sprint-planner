@@ -1,5 +1,6 @@
 "use client";
 
+/** Delivery report view for the open squad. */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { buildJiraIssueBrowseUrl, parseJiraIssueKey } from "@/lib/integrations/jira/issueKey";
 import { safeStoryHref } from "@/lib/ui/safeStoryHref";

@@ -51,6 +51,7 @@ type StoryPhaseFlowProps = {
   phasePlan?: StoryPhasePlan | null;
 };
 
+/** One story's phases in order. Uses given entries, or builds them from the phase plan or the schedule. */
 export function StoryPhaseFlow({ task, currentPhase = null, entries, phasePlan = null }: StoryPhaseFlowProps) {
   const timelineEntries =
     entries ??

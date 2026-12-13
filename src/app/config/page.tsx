@@ -1,8 +1,10 @@
 "use client";
 
+/** Old /config address. Sends the user to the Sprint tab of the Squad page. */
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 
+/** Redirects to /squad?tab=sprint. */
 export default function ConfigRedirectPage() {
   const router = useRouter();
   useEffect(() => {

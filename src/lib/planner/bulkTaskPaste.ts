@@ -49,6 +49,7 @@ export interface BulkPasteParseResult {
   skippedEmpty: number;
 }
 
+/** A bulk draft row with every cell empty. */
 export const emptyBulkDraftRow = (): BulkTaskDraftRow => ({
   storyName: "",
   storyLink: "",
@@ -66,6 +67,7 @@ export const emptyBulkDraftRow = (): BulkTaskDraftRow => ({
   qcHoursRaw: "",
 });
 
+/** `count` new empty bulk draft rows. */
 export const createEmptyBulkDraftRows = (count: number): BulkTaskDraftRow[] =>
   Array.from({ length: count }, () => emptyBulkDraftRow());
 
@@ -175,6 +177,7 @@ export const decodeClipboardHtml = (html: string): string => {
     .replace(/&amp;/g, "&");
 };
 
+/** Whether clipboard HTML holds an anchor, an href, a link data attribute or any http(s) URL. */
 export const clipboardHtmlContainsLinks = (html: string): boolean => {
   const decoded = decodeClipboardHtml(html);
   return (
@@ -189,10 +192,12 @@ export const clipboardHtmlContainsLinks = (html: string): boolean => {
 
 const clipboardRtfContainsLinks = (rtf: string): boolean => /HYPERLINK\s+"/i.test(rtf);
 
+/** Whether plain text holds a `<url|label>` link or a Markdown `[label](url)` link. */
 export const clipboardPlainTextContainsLinks = (plainText: string): boolean =>
   /<https?:\/\/[^>|]+(?:\|[^>]+)?>/i.test(plainText) ||
   /\[[^\]]+\]\(https?:\/\/[^)]+\)/.test(plainText);
 
+/** Whether any of the clipboard HTML, plain text or RTF holds a link. */
 export const clipboardContainsLinks = (html: string, plainText: string, rtf = ""): boolean =>
   clipboardHtmlContainsLinks(html) ||
   clipboardPlainTextContainsLinks(plainText) ||
@@ -622,6 +627,11 @@ const parseSlackTextyLinks = (raw: string): ClipboardCell[] => {
   }
 };
 
+/**
+ * Build a grid of cells (text plus link) from every clipboard format.
+ * Starts from the plain-text grid, merges in the HTML grid, then fills missing links
+ * from HTML anchors, RTF hyperlinks, chat-app links and, last, bare URLs in order.
+ */
 export const parseClipboardTable = (
   html: string,
   plainText: string,
@@ -655,6 +665,7 @@ export const parseClipboardTable = (
   return merged.length > 0 ? merged : plainGrid;
 };
 
+/** Number of rows whose first cell has text but no link. */
 export const countClipboardRowsMissingLinks = (table: ClipboardCell[][]): number =>
   table.filter((row) => {
     const storyCell = row[0];
@@ -746,6 +757,10 @@ const extractStoryUrlsInOrder = (html: string, anchors: ClipboardCell[]): string
   return extractHttpsUrlsInOrder(html).filter(isLikelyStoryUrl);
 };
 
+/**
+ * Read the HTML, plain text, RTF and chat-app link formats from a paste event.
+ * Falls back to any clipboard type whose name matches when the standard type is empty.
+ */
 export const readClipboardPayload = (clipboardData: DataTransfer) => {
   let html = clipboardData.getData("text/html");
   const plain = clipboardData.getData("text/plain");
@@ -844,6 +859,7 @@ const bulkDraftFieldOrder: (keyof BulkTaskDraftRow)[] = [
 
 export const bulkDraftFieldOrderForGrid = bulkDraftFieldOrder;
 
+/** Whether the draft field is one of the assignee columns (devs, QCs or PMs). */
 export const isBulkAssigneeDraftField = (field: keyof BulkTaskDraftRow | undefined): boolean =>
   field === "beDevsRaw" ||
   field === "feDevsRaw" ||
@@ -852,6 +868,10 @@ export const isBulkAssigneeDraftField = (field: keyof BulkTaskDraftRow | undefin
   field === "qcsRaw" ||
   field === "productManagersRaw";
 
+/**
+ * Whether the bulk grid should handle a paste itself instead of the browser:
+ * a multi-cell selection, an assignee cell, spreadsheet-shaped text, or content with links.
+ */
 export const shouldInterceptBulkGridPaste = (
   html: string,
   plainText: string,
@@ -890,6 +910,7 @@ export interface BulkGridSelection {
   endCol: number;
 }
 
+/** Reorder a selection so start is the top-left corner and end is the bottom-right. */
 export const normalizeBulkGridSelection = (selection: BulkGridSelection): BulkGridSelection => ({
   startRow: Math.min(selection.startRow, selection.endRow),
   startCol: Math.min(selection.startCol, selection.endCol),
@@ -897,6 +918,7 @@ export const normalizeBulkGridSelection = (selection: BulkGridSelection): BulkGr
   endCol: Math.max(selection.startCol, selection.endCol),
 });
 
+/** Number of cells in the selection. */
 export const bulkGridSelectionSize = (selection: BulkGridSelection): number => {
   const normalized = normalizeBulkGridSelection(selection);
   return (
@@ -904,6 +926,7 @@ export const bulkGridSelectionSize = (selection: BulkGridSelection): number => {
   );
 };
 
+/** Whether the cell is inside the selection. False when there is no selection. */
 export const isBulkGridCellSelected = (
   rowIndex: number,
   colIndex: number,
@@ -1316,6 +1339,10 @@ const parseRowCells = (
 export const parseBulkTaskPaste = (text: string, resources: Resource[]): BulkPasteParseResult =>
   parseBulkTaskPasteFromTable(parseClipboardTable("", text), resources);
 
+/**
+ * Turn a clipboard grid into bulk task rows. Skips a header first row; counts empty and invalid rows
+ * in `skippedEmpty`. A link on the first or second cell becomes the story link.
+ */
 export const parseBulkTaskPasteFromTable = (
   table: ClipboardCell[][],
   resources: Resource[],

@@ -1,5 +1,6 @@
 "use client";
 
+/** Dashboard task table: the sprint's stories, their hours, people and Jira actions. */
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { format } from "date-fns";
@@ -549,6 +550,7 @@ const searchMissingJiraStories = async (
   }
 };
 
+/** Main sprint table on the dashboard. */
 export function TaskTable() {
   const { data: session } = useSession();
   const activeSquadId = usePlannerStore((state) => state.activeSquadId);

@@ -1,3 +1,4 @@
+/** POST /api/integrations/jira/tasks/[taskId]/push: pushes one task's subtasks to Jira. Needs write access to the squad. */
 import { readJsonBody, unreadableBodyResponse } from "@/lib/http/readJsonBody";
 import { NextResponse } from "next/server";
 import { ZodError } from "zod";

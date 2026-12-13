@@ -1,3 +1,6 @@
+/**
+ * Zod schemas and parsers for API request bodies. Each parser throws when the body is invalid.
+ */
 import { z } from "zod";
 import { JIRA_COMMENT_MAX_CHARS, JIRA_COMMENT_MAX_MENTIONS } from "@/lib/integrations/jira/commentText";
 
@@ -32,6 +35,7 @@ export const plannerStateWriteSchema = z.object({
 
 export type PlannerStateWriteInput = z.infer<typeof plannerStateWriteSchema>;
 
+/** Validates a planner state save body. */
 export const parsePlannerStateWriteBody = (body: unknown): PlannerStateWriteInput =>
   plannerStateWriteSchema.parse(body);
 
@@ -41,6 +45,7 @@ export const historyWriteSchema = z.object({
   config: z.record(z.string(), z.unknown()),
 });
 
+/** Validates a history snapshot save body. */
 export const parseHistoryWriteBody = (body: unknown) => historyWriteSchema.parse(body);
 
 const parentFieldsSchema = z
@@ -67,6 +72,7 @@ export const squadJiraConfigWriteSchema = z
   })
   .passthrough();
 
+/** Validates a squad Jira settings save body. */
 export const parseSquadJiraConfigWriteBody = (body: unknown) =>
   squadJiraConfigWriteSchema.parse(body);
 
@@ -85,6 +91,7 @@ export const jiraSingleTaskSchema = z.object({
   plannerNames: z.array(z.string()).max(200).optional(),
 });
 
+/** Validates a single-task Jira request body (task plus optional planner people and names). */
 export const parseJiraSingleTaskBody = (body: unknown) => jiraSingleTaskSchema.parse(body);
 
 export const jiraRemoteChangesSchema = z.object({
@@ -101,6 +108,7 @@ export const jiraRemoteChangesSchema = z.object({
     .max(maxTasks),
 });
 
+/** Validates a Jira remote-changes check body (1 or more tasks with their last pull/push times). */
 export const parseJiraRemoteChangesBody = (body: unknown) => jiraRemoteChangesSchema.parse(body);
 
 export const jiraCommentWriteSchema = z.object({

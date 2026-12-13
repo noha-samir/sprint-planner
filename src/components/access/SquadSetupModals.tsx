@@ -1,5 +1,6 @@
 "use client";
 
+/** Modals to create or edit a squad and to set its first sprint start. */
 import { useState, type ReactNode } from "react";
 import { todayDateKey } from "@/lib/scheduler/calendar";
 

@@ -10,6 +10,7 @@ export type JiraTransitionOption = {
 
 const normalize = (value: string) => value.trim().toLowerCase();
 
+/** True when two status names match, ignoring case and outer spaces. */
 export const isSameJiraStatus = (currentStatusName: string, targetStatusName: string): boolean =>
   normalize(currentStatusName) === normalize(targetStatusName);
 

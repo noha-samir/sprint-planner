@@ -68,6 +68,7 @@ export const matchPlannerPerson = (
   return null;
 };
 
+/** Find the roster resource for a free-text assignee label, using `matchPlannerPerson`. Null when none or ambiguous. */
 export const matchResourceByAssigneeLabel = (
   label: string,
   resources: Resource[],
@@ -228,6 +229,7 @@ export const formatSubtaskAssigneesOutsideRole = (skipped: SubtaskAssigneeOutsid
     return `${name} (${RESOURCE_TYPE_LABELS[type] ?? type}) has a ${roleLabel} subtask in Jira — not added to ${roleLabel}`;
   });
 
+/** Map roster resources to person refs (name, nickname, type) for matching. */
 export const peopleFromResources = (resources: Resource[]): PlannerPersonRef[] =>
   resources.map((resource) => ({
     name: resource.name,

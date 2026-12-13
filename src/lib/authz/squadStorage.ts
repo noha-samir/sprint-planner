@@ -1,3 +1,6 @@
+/**
+ * Reads and writes a squad's planner board (config, holidays, meta, tasks, people) in the database.
+ */
 import { PublicError } from "@/lib/http/publicError";
 import { SPRINT_SETTINGS_DEFAULTS } from "@/lib/scheduler/sharedSprintSettings";
 import {
@@ -113,6 +116,11 @@ async function ensureSquadExists(squadId: string): Promise<void> {
   }
 }
 
+/**
+ * Load the squad's board from the database and shape it like the client payload
+ * (tasks, resources, config, plannerMeta, timelineStartDate, updatedAt).
+ * Returns an empty payload for an invalid squad id or a squad with no board yet.
+ */
 export async function readSquadPlannerState(squadId: string): Promise<Record<string, unknown>> {
   const safe = sanitizeSquadKey(squadId);
   if (!safe) return { ...EMPTY_PLANNER_PAYLOAD };
@@ -338,6 +346,12 @@ export type KeptPlannerResource = {
   jiraAccountId: string;
 };
 
+/**
+ * Save the squad's board in one transaction. Throws `StalePlannerWriteError` when the stored board is newer
+ * than `options.baseUpdatedAt`, and `PublicError` on size limits or role guard violations.
+ * Writes only the rows that changed, and keeps capacity rows of people who still belong to the squad.
+ * @returns The new board version and the capacity rows kept although the client did not send them.
+ */
 export async function writeSquadPlannerState(
   squadId: string,
   payload: Record<string, unknown>,

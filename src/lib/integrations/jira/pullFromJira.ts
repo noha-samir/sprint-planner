@@ -1,3 +1,6 @@
+/**
+ * Pull a story's status, hours and assignees from Jira (parent issue and role subtasks) into the planner.
+ */
 import type { Task } from "@/lib/scheduler/types";
 import { isBlockedTaskStatus, isDiscopedTaskStatus, normalizeTaskStatus } from "@/lib/scheduler/taskStatus";
 import {
@@ -142,6 +145,10 @@ export const resolvePlannerNameFromJiraUser = (
   return null;
 };
 
+/**
+ * Read a Jira user field as account id and display name. A plain string becomes the display name.
+ * Returns null when neither is present.
+ */
 export const extractJiraUserField = (value: unknown): JiraUserField | null => {
   if (!value || typeof value !== "object") {
     if (typeof value === "string" && value.trim()) {

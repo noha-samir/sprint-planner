@@ -1415,6 +1415,11 @@ const recordsForHourTotals = (records: DeliveryRecord[]): DeliveryRecord[] => {
   });
 };
 
+/**
+ * Count report rows by status, outcome and schedule, and total their hours and average durations.
+ * Hour totals skip child rows whose parent is also in the list.
+ * @param stillWorking - Passed through as the "still working" count.
+ */
 export const summarizeDeliveryRecords = (records: DeliveryRecord[], stillWorking = 0): DeliverySummary => {
   const hourRecords = recordsForHourTotals(records);
   const sprintKeys = new Set<string>();

@@ -1,5 +1,6 @@
 "use client";
 
+/** Jira settings panel for a squad: site, project and field ids. */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { defaultSquadJiraConfig, type SquadJiraConfig } from "@/lib/integrations/jira/types";
 

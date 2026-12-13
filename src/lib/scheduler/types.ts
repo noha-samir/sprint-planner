@@ -137,6 +137,7 @@ export type ReleaseStrategy = "earliestStoriesFirst" | "latestReleaseOnly";
 /** Which milestone lands on a Thursday (UAT and production can differ after the prod cutoff rule). */
 export type ThursdayReleaseScope = "none" | "uat" | "production" | "both";
 
+/** Chip text for a Thursday release, or null when nothing lands on a Thursday. */
 export function thursdayReleaseChipLabel(scope: ThursdayReleaseScope): string | null {
   switch (scope) {
     case "uat":

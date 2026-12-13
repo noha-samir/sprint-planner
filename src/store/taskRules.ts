@@ -1,3 +1,6 @@
+/**
+ * Board rules for tasks: schedule order numbers, carry-over to a new sprint, and active sprint filtering.
+ */
 import type { Task } from "../lib/scheduler/types";
 import { DEFAULT_TASK_STATUS, isReleasedTaskStatus } from "../lib/scheduler/taskStatus";
 import { clearRemainingHourOverrides, type TaskRemainingOverrides } from "../lib/scheduler/utilizationEffort";
@@ -5,10 +8,15 @@ import { clearRemainingHourOverrides, type TaskRemainingOverrides } from "../lib
 const normalizePriority = (value: number | null | undefined) =>
   value === null || value === undefined ? null : Math.max(1, Math.trunc(value) || 1);
 
+/** Tasks not parked for the next sprint. */
 export const activeSprintTasks = (tasks: Task[]) => tasks.filter((task) => !task.carryToNextSprint);
 
 export type CarryOverRemainingByTaskId = Record<string, TaskRemainingOverrides>;
 
+/**
+ * Sets one task's order number and renumbers the other ordered tasks 1, 2, 3… with no duplicates.
+ * A null priority removes the task from the order. Tasks with no order stay empty.
+ */
 export const enforceUniquePoPriorities = (tasks: Task[], changedTaskId: string, requestedPriority: number | null) => {
   const targetPriority = normalizePriority(requestedPriority);
   const indexById = new Map(tasks.map((task, index) => [task.id, index]));

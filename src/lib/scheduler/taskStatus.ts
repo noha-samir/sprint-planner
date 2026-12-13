@@ -53,6 +53,7 @@ export const normalizeTaskStatus = (raw: string | null | undefined): TaskWorkflo
 
 export const DEFAULT_TASK_STATUS: TaskWorkflowStatus = "To Do";
 
+/** Discoped (planner-only status). */
 export const isDiscopedTaskStatus = (status: string): boolean => normalize(status) === "discoped";
 
 /** Discoped / Cancelled / Closed — out of active planning. */
@@ -73,8 +74,10 @@ export const isBufferPhaseTaskStatus = (status: string): boolean => {
   return value === "ready for production" || value === "staging";
 };
 
+/** UAT. */
 export const isUatTaskStatus = (status: string): boolean => normalize(status) === "uat";
 
+/** Blocked. */
 export const isBlockedTaskStatus = (status: string): boolean => normalize(status) === "blocked";
 
 /** UAT / STAGING — go-live dates pending on the PM. */
@@ -123,6 +126,7 @@ export const noReleaseDateLabel = (status: string): NoReleaseDateLabel | null =>
   return null;
 };
 
+/** Ready for Testing / Testing / Pending Bug Fixes — the QC phase. */
 export const isTestingTaskStatus = (status: string): boolean => {
   const value = normalize(status);
   return value === "testing" || value === "ready for testing" || value === "pending bug fixes";
@@ -150,6 +154,7 @@ export const isTodoTaskStatus = (status: string): boolean => {
   );
 };
 
+/** Inactive or released — the scheduler gives these stories no dates. */
 export const isExcludedFromSchedule = (status: string): boolean =>
   isInactiveTaskStatus(status) || isReleasedTaskStatus(status);
 
@@ -250,8 +255,11 @@ const STATUS_COLOR_BY_NAME: Record<string, TaskStatusColorKey> = {
 export const taskStatusColorKey = (status: string): TaskStatusColorKey =>
   STATUS_COLOR_BY_NAME[normalize(status)] ?? "default";
 
+/** CSS class for a table row in this status's color. */
 export const statusRowClass = (status: string): string => `status-row-${taskStatusColorKey(status)}`;
+/** CSS class for a status chip in this status's color. */
 export const statusChipClass = (status: string): string => `status-chip-${taskStatusColorKey(status)}`;
+/** CSS class for a status filter row in this status's color. */
 export const statusFilterClass = (status: string): string =>
   `status-filter-row-${taskStatusColorKey(status)}`;
 
@@ -262,6 +270,7 @@ export const statusFilterClass = (status: string): string =>
  */
 export type ResourceInsightStatusBucket = "todo" | "in-progress" | "in-review" | "done";
 
+/** Resource insight bucket for a status. Any status with "review" in it counts as in review. */
 export const resourceInsightStatusBucket = (status: string): ResourceInsightStatusBucket => {
   const value = normalize(status);
   if (

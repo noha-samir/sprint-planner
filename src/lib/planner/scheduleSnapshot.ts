@@ -150,16 +150,24 @@ const deserializeScheduledTask = (task: SerializedScheduledTask): ScheduledTask 
   };
 };
 
+/** Convert a schedule result to a JSON-safe snapshot (dates as ISO strings). */
 export const serializeScheduleResult = (result: ScheduleResult): CurScheduleSnapshot => ({
   sprintEndDate: result.sprintEndDate.toISOString(),
   tasks: result.tasks.map(serializeScheduledTask),
 });
 
+/** Rebuild a schedule result from a saved snapshot (ISO strings back to dates). */
 export const deserializeScheduleResult = (snapshot: CurScheduleSnapshot): ScheduleResult => ({
   sprintEndDate: new Date(snapshot.sprintEndDate),
   tasks: snapshot.tasks.map(deserializeScheduledTask),
 });
 
+/**
+ * Build the schedule for the active tasks: keep frozen dates where a task has them, but take name, link,
+ * priority, status and release group from the fresh run. Tasks only in one schedule come from that one.
+ * Release dates are cleared for statuses with no computed release, else clamped to work end when `config` is given.
+ * Sprint end comes from the fresh run.
+ */
 export const mergeFrozenScheduleWithFresh = (
   frozen: ScheduleResult,
   fresh: ScheduleResult,

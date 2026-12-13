@@ -30,8 +30,14 @@ export const parseJiraIssueKey = (raw: string): string | null => {
   return null;
 };
 
+/**
+ * True when a Jira issue key can be found in the text.
+ */
 export const isJiraStoryLink = (raw: string): boolean => parseJiraIssueKey(raw) !== null;
 
+/**
+ * Project part of a Jira issue key (e.g. PROJ-123 → PROJ).
+ */
 export const projectKeyFromIssueKey = (issueKey: string): string | null => {
   const match = issueKey.match(/^([A-Z][A-Z0-9]+)-\d+$/i);
   return match ? match[1].toUpperCase() : null;
@@ -59,6 +65,10 @@ export const parseJiraIssueNumber = (raw: string): number | null => {
   return issueNumberFromIssueKey(issueKey);
 };
 
+/**
+ * Browse URL for an issue on the same site as the given link or site URL.
+ * Returns "" when no http(s) site can be read from it.
+ */
 export const buildJiraIssueBrowseUrl = (storyLink: string, issueKey: string): string => {
   const trimmed = storyLink.trim();
   const siteMatch = trimmed.match(/^(https?:\/\/[^/]+)/i);

@@ -101,12 +101,18 @@ export const applyStatusRemainingToDevRow = (row: CarryWizardRow): CarryWizardRo
   };
 };
 
+/** Switch a dev row between full story estimates and status-based remaining hours. */
 export const toggleDevRowFullEstimate = (row: CarryWizardRow, useFull: boolean): CarryWizardRow =>
   useFull ? applyFullEstimateToDevRow(row) : applyStatusRemainingToDevRow(row);
 
+/** Apply full story estimates to every dev row. QC rows are unchanged. */
 export const applyFullEstimateToAllDevRows = (rows: CarryWizardRow[]): CarryWizardRow[] =>
   rows.map((row) => (row.kind === "dev" ? applyFullEstimateToDevRow(row) : row));
 
+/**
+ * Carry wizard rows for tasks not already marked to carry: a "qc" row (QC hours only) for QC statuses,
+ * a "dev" row (every role) for dev statuses. Hours start at the task's remaining effort.
+ */
 export const listCarryWizardRows = (tasks: Task[]): CarryWizardRow[] => {
   const rows: CarryWizardRow[] = [];
   for (const task of tasks) {
@@ -179,6 +185,7 @@ export const listCarryWizardRows = (tasks: Task[]): CarryWizardRow[] => {
   return rows;
 };
 
+/** Remaining-hours overrides by task id from the wizard rows. QC rows set only QC hours. */
 export const carryOverridesFromWizardRows = (rows: CarryWizardRow[]): StartNewSprintCarryInput => {
   const out: StartNewSprintCarryInput = {};
   for (const row of rows) {
@@ -207,6 +214,10 @@ export const carryOverridesFromWizardRows = (rows: CarryWizardRow[]): StartNewSp
   return out;
 };
 
+/**
+ * Check wizard hours: no negative or non-numeric values, and FE, BE and QC not above their estimates.
+ * @returns The first error message, or null when all rows are valid.
+ */
 export const validateCarryWizardRows = (rows: CarryWizardRow[]): string | null => {
   for (const row of rows) {
     const values =
@@ -229,4 +240,5 @@ export const validateCarryWizardRows = (rows: CarryWizardRow[]): string | null =
   return null;
 };
 
+/** Same as `listCarryWizardRows`. */
 export const defaultCarryWizardRows = (tasks: Task[]): CarryWizardRow[] => listCarryWizardRows(tasks);

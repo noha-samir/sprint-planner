@@ -25,6 +25,10 @@ const emptyEffort = (): RemainingEffort => ({
   bufferHours: 0,
 });
 
+/**
+ * Hours still to schedule per phase, based on the step the story replans from.
+ * Steps before that step count as done. Released stories have no remaining hours.
+ */
 export const resolveRemainingEffort = (task: Task): RemainingEffort => {
   if (isReleasedTaskStatus(task.status)) {
     return emptyEffort();

@@ -41,6 +41,10 @@ export const JIRA_BULK_PULL_SKIP_REASON = {
 
 const storyLabel = (row: BulkPullTaskResult): string => row.storyName.trim() || row.taskId;
 
+/**
+ * Confirm-dialog text before a bulk pull: how many stories will be pulled or added,
+ * and how many are left out (no link) or Discoped.
+ */
 export const formatBulkPullConfirmMessage = (
   eligibleCount: number,
   visibleCount: number,
@@ -160,6 +164,7 @@ export const formatBulkPullSummaryModel = (result: BulkPullFromJiraResult): Bulk
 export const formatBulkPullSummary = (result: BulkPullFromJiraResult): string =>
   formatBulkPullSummaryModel(result).text;
 
+/** Add an optional imported-stories line to the headline and an optional discover warning group. */
 export const withDiscoverWarning = (
   summary: BulkSummaryResult,
   discoverWarning: string | null | undefined,

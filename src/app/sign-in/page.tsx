@@ -1,5 +1,6 @@
 "use client";
 
+/** Sign-in page: Jira email and API token, then a squad picker when the person has more than one squad. */
 import { signIn } from "next-auth/react";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
@@ -277,6 +278,7 @@ function SignInForm() {
   );
 }
 
+/** Sign-in form wrapped in Suspense, with a loading screen as fallback. */
 export default function SignInPage() {
   return (
     <Suspense

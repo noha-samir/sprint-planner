@@ -1,8 +1,10 @@
 "use client";
 
+/** Timeline page: the phase pipeline for each story. */
 import { GanttTimeline } from "@/components/timeline/GanttTimeline";
 import { usePlannerStore } from "@/store/usePlannerStore";
 
+/** Timeline start date filter and the Gantt timeline. */
 export default function TimelinePage() {
   const timelineStartDate = usePlannerStore((state) => state.timelineStartDate);
   const setTimelineStartDate = usePlannerStore((state) => state.setTimelineStartDate);

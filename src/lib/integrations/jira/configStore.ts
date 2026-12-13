@@ -1,3 +1,6 @@
+/**
+ * Read and save each squad's Jira settings (site, project, field ids, assignee map) in the database.
+ */
 import { PublicError } from "@/lib/http/publicError";
 import { appEnv } from "@/lib/config/env";
 import { sanitizeSquadKey } from "@/lib/authz/permissions";
@@ -156,6 +159,9 @@ export async function resolveJiraSiteUrl(squadId?: string | null): Promise<strin
   return normalizeJiraSiteUrl(any?.siteUrl ?? "");
 }
 
+/**
+ * Load a squad's Jira config and assignee map from the DB. Returns defaults when the id is invalid or no row exists.
+ */
 export async function readSquadJiraConfig(squadId: string): Promise<SquadJiraConfig> {
   const safe = sanitizeSquadKey(squadId);
   if (!safe) {
@@ -192,6 +198,10 @@ export async function readSquadJiraConfig(squadId: string): Promise<SquadJiraCon
   });
 }
 
+/**
+ * Save a squad's Jira config and replace its assignee map in one transaction.
+ * Throws when the squad id is invalid or the squad does not exist.
+ */
 export async function writeSquadJiraConfig(squadId: string, config: SquadJiraConfig): Promise<void> {
   const safe = sanitizeSquadKey(squadId);
   if (!safe) {

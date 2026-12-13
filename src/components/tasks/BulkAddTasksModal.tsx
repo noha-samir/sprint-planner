@@ -1,5 +1,6 @@
 "use client";
 
+/** Modal grid for adding many tasks at once. */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   applyClipboardPasteToDrafts,
@@ -55,6 +56,7 @@ const columnByField: Record<keyof BulkTaskDraftRow, ColumnDef> = {
 
 const columns: ColumnDef[] = bulkDraftFieldOrderForGrid.map((field) => columnByField[field]);
 
+/** Spreadsheet-like grid to type or paste task rows. Sends the valid rows to `onConfirm`. */
 export function BulkAddTasksModal({ resources, onConfirm, onCancel }: BulkAddTasksModalProps) {
   const [draftRows, setDraftRows] = useState<BulkTaskDraftRow[]>(() => createEmptyBulkDraftRows(DEFAULT_ROW_COUNT));
   const [selection, setSelection] = useState<BulkGridSelection | null>(null);

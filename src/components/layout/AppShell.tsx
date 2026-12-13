@@ -1,5 +1,6 @@
 "use client";
 
+/** App frame: sidebar with squad picker, navigation and user panel. */
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, useSyncExternalStore, type CSSProperties } from "react";
@@ -85,6 +86,7 @@ function PlannerSaveStatusChip() {
   );
 }
 
+/** Sidebar and main area around each page. The sign-in page gets no sidebar. */
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();

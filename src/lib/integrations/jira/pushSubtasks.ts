@@ -1,3 +1,6 @@
+/**
+ * Push a planner story to Jira: create or update its role subtasks, then update the parent fields and status.
+ */
 import type { Task } from "@/lib/scheduler/types";
 import {
   createJiraSubtask,

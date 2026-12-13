@@ -157,6 +157,7 @@ export const buildResourceInsightTaskRows = (
   return [...bestByKey.values()];
 };
 
+/** Sum row hours into carried-over, new and total. */
 export const sumResourceInsightHoursByOrigin = (
   rows: ResourceInsightTaskRow[],
 ): { newHours: number; carryHours: number; totalHours: number } => {

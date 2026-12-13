@@ -1,3 +1,6 @@
+/**
+ * Plan which Jira subtasks and parent fields a story push should write, and list warnings and errors before it runs.
+ */
 import type { Task } from "@/lib/scheduler/types";
 import { effectiveIosHours, mobileAppLabel } from "@/lib/scheduler/mobilePlatform";
 import { splitHoursAcrossAssignees } from "./hours";

@@ -1,5 +1,6 @@
 "use client";
 
+/** Banner with the result of a Jira push or pull. */
 import { useEffect } from "react";
 import type {
   BulkNotificationSummary,

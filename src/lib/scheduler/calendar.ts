@@ -11,8 +11,10 @@ export const dateKey = (date: Date) => format(date, "yyyy-MM-dd");
 /** Parse a yyyy-MM-dd config value as local midnight (not UTC). */
 export const parseCalendarDate = (value: string) => parseISO(value);
 
+/** Today's local date key (yyyy-MM-dd). */
 export const todayDateKey = () => dateKey(new Date());
 
+/** Working hours per day from config, falling back to the default and never below 1. */
 export const effectiveHoursPerDay = (config: Config) => Math.max(1, config.hoursPerDay || SPRINT_SETTINGS_DEFAULTS.hoursPerDay);
 
 const MS_IN_DAY = 24 * 60 * 60 * 1000;
@@ -20,12 +22,15 @@ const MS_IN_DAY = 24 * 60 * 60 * 1000;
 const workdayStartHour = (config: Config) =>
   Math.max(0, Math.min(23, config.workdayStartHour ?? SPRINT_SETTINGS_DEFAULTS.workdayStartHour));
 
+/** Same day as `date`, set to the configured workday start hour. */
 export const toWorkdayStart = (date: Date, config: Config) =>
   setMinutes(setHours(date, workdayStartHour(config)), 0);
 
+/** Same day as `date`, set to workday start plus the hours per day. */
 export const toWorkdayEnd = (date: Date, config: Config) =>
   setMinutes(setHours(date, workdayStartHour(config) + effectiveHoursPerDay(config)), 0);
 
+/** Time the schedule starts from: `replanAsOf` if valid, else the sprint start, moved to the next working time. */
 export const getScheduleEpoch = (config: Config): Date => {
   const raw = config.replanAsOf?.trim();
   if (raw) {
@@ -47,6 +52,7 @@ const isPlanningCycleSunday = (date: Date, config: Config): boolean => {
   return dayDiff >= 0 && dayDiff % 14 === 0;
 };
 
+/** True for Fridays, Saturdays, planning-cycle Sundays and configured extra holidays. */
 export const isNonWorkingDay = (date: Date, config: Config): boolean => {
   const day = date.getDay();
   if (day === FRIDAY || day === SATURDAY) {
@@ -59,6 +65,7 @@ export const isNonWorkingDay = (date: Date, config: Config): boolean => {
   return config.extraHolidays.includes(dateKey(date));
 };
 
+/** True when the day gets a column in the sprint calendar (every day except Friday and Saturday). */
 export const isSprintCalendarSlotDay = (date: Date, config: Config): boolean => {
   void config;
   const day = date.getDay();
@@ -68,6 +75,7 @@ export const isSprintCalendarSlotDay = (date: Date, config: Config): boolean => 
   return true;
 };
 
+/** `date` itself if it is inside working hours, else the start of the next work window. */
 export const nextWorkingStart = (date: Date, config: Config): Date => {
   let current = new Date(date);
   while (isNonWorkingDay(current, config)) {
@@ -89,6 +97,7 @@ export const nextWorkingStart = (date: Date, config: Config): Date => {
 const nextDayWorkingStart = (date: Date, config: Config): Date =>
   nextWorkingStart(toWorkdayStart(addDays(toWorkdayStart(date, config), 1), config), config);
 
+/** Time reached after spending `hours` of working time from `start`, skipping non-working time. */
 export const advanceByWorkingHours = (start: Date, hours: number, config: Config): Date => {
   if (hours <= 0) {
     return start;
@@ -128,6 +137,7 @@ export const advanceByWorkingHours = (start: Date, hours: number, config: Config
   return cursor;
 };
 
+/** Workday end of the `days`-th working day, counting the first working day from `start` as day 1. */
 export const addWorkingDays = (start: Date, days: number, config: Config): Date => {
   if (days <= 0) {
     return toWorkdayEnd(nextWorkingStart(start, config), config);
@@ -143,6 +153,10 @@ export const addWorkingDays = (start: Date, days: number, config: Config): Date 
   return toWorkdayEnd(cursor, config);
 };
 
+/**
+ * Calendar slot days of the sprint, from start to `sprintEndDate` when set,
+ * otherwise `sprintWorkingDays` slots (default 10).
+ */
 export const getSprintSlotCalendarDays = (config: Config): Date[] => {
   const slots: Date[] = [];
   let cursor = parseISO(config.sprintStartDate);
@@ -170,12 +184,15 @@ export const getSprintSlotCalendarDays = (config: Config): Date[] => {
   return slots;
 };
 
+/** Number of working days among the sprint slot days (at least 1). */
 export const getSprintWorkingDayCountInWindow = (config: Config): number =>
   Math.max(1, getSprintSlotCalendarDays(config).filter((d) => !isNonWorkingDay(d, config)).length);
 
+/** Working hours per day times working days in the sprint (at least 1). */
 export const totalWorkingHoursForSprint = (config: Config): number =>
   Math.max(1, effectiveHoursPerDay(config) * getSprintWorkingDayCountInWindow(config));
 
+/** Workday end of the sprint's last working slot day. */
 export const getSprintWindowEnd = (config: Config): Date => {
   const slots = getSprintSlotCalendarDays(config);
   for (let i = slots.length - 1; i >= 0; i -= 1) {
@@ -195,6 +212,7 @@ export const getSprintWindowEnd = (config: Config): Date => {
 export const daysPastSprintWindowEnd = (config: Config, now: Date = new Date()): number =>
   Math.max(0, differenceInCalendarDays(now, getSprintWindowEnd(config)));
 
+/** Moves a planning-cycle Sunday to the next working start; other dates are returned as is. */
 export const shiftIfPlanningSunday = (date: Date, config: Config): Date => {
   if (!isPlanningCycleSunday(date, config)) {
     return date;
@@ -222,6 +240,7 @@ export const resolveUatReleaseDate = (readyAt: Date, config: Config): Date => {
   return uat;
 };
 
+/** Next working day after `date`, at the same time of day. */
 export const getNextBusinessDayFrom = (date: Date, config: Config): Date => {
   const candidate = addDays(date, 1);
   const atSameTime = new Date(candidate);
@@ -231,6 +250,10 @@ export const getNextBusinessDayFrom = (date: Date, config: Config): Date => {
   return shiftIfPlanningSunday(atSameTime, config);
 };
 
+/**
+ * Production release: next working day at the UAT time. If that is after 16:00,
+ * it moves to 10:00 on the following working day.
+ */
 export const getProductionReleaseDateFrom = (uatReleaseDate: Date, config: Config): Date => {
   const cutoffHour = 16;
   const nextDayReleaseHour = 10;

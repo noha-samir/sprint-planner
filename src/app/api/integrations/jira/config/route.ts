@@ -1,3 +1,4 @@
+/** GET and PUT /api/integrations/jira/config: read and save a squad's Jira settings. Super admin only. */
 import { readJsonBody, unreadableBodyResponse } from "@/lib/http/readJsonBody";
 import { normalizeJiraSiteUrl } from "@/lib/integrations/jira/credentials";
 import { NextResponse } from "next/server";

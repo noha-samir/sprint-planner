@@ -78,6 +78,10 @@ export const writeAllowedEmailDomain = async (value: string): Promise<string | n
   return domain;
 };
 
+/**
+ * Get the sign-in email domain: the env value first, then the saved value.
+ * Falls back to the default domain outside production; throws in production when none is set.
+ */
 export const getAllowedEmailDomain = async (): Promise<string> => {
   const fromEnv = domainFromEnv();
   if (fromEnv) {

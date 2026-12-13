@@ -49,11 +49,14 @@ export const isJiraSiteConfigured = async (): Promise<boolean> => {
   return Boolean(await resolveJiraSiteUrl());
 };
 
+/** Basic auth header value built from the user's email and API token. */
 export const buildJiraBasicAuthHeader = (credentials: JiraApiCredentials): string => {
   const encoded = Buffer.from(`${credentials.email}:${credentials.apiToken}`).toString("base64");
   return `Basic ${encoded}`;
 };
 
+/** Base URL of the Jira REST v3 API for a site. */
 export const jiraRestApiBase = (siteUrl: string): string => `${normalizeJiraSiteUrl(siteUrl)}/rest/api/3`;
 
+/** Base URL of the Jira Software Agile API for a site. */
 export const jiraAgileApiBase = (siteUrl: string): string => `${normalizeJiraSiteUrl(siteUrl)}/rest/agile/1.0`;

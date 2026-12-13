@@ -1,3 +1,4 @@
+/** Browser-side helper that sends a sprint snapshot to the History API. */
 import type { Config, Resource, Task } from "@/lib/scheduler/types";
 
 interface ArchiveSprintPayload {
@@ -7,6 +8,7 @@ interface ArchiveSprintPayload {
   squadId?: string | null;
 }
 
+/** POST the sprint's tasks, resources and config to `/api/history`. Throws with the server error on failure. */
 export const archiveSprintSnapshot = async (payload: ArchiveSprintPayload): Promise<void> => {
   const { squadId, ...body } = payload;
   const headers: Record<string, string> = { "Content-Type": "application/json" };

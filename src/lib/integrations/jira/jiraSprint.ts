@@ -123,6 +123,10 @@ export const listBoardOpenSprints = (
     .map(([jiraSprintId, value]) => ({ jiraSprintId, jiraSprintName: value.name }));
 };
 
+/**
+ * Active sprints from the rows Jira returned, one entry per sprint id, sorted by name.
+ * @param sprints - Sprint rows from one or more boards.
+ */
 export const listActiveJiraSprints = (
   sprints: Array<{ id?: number; name?: string; state?: string }>,
 ): OpenJiraSprint[] => {

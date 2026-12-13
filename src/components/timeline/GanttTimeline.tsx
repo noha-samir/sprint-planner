@@ -1,5 +1,6 @@
 "use client";
 
+/** Timeline of scheduled stories and their phases. */
 import { format } from "date-fns";
 import { useMemo } from "react";
 import { getCurrentStoryPhase } from "@/lib/scheduler/currentPhase";
@@ -17,6 +18,7 @@ const storyHref = safeStoryHref;
 
 const fmtRelease = (date: Date) => format(date, "EEE dd MMM, h:mm a");
 
+/** Scheduled stories with their phase flow. Hides stories released before the timeline start date. */
 export function GanttTimeline() {
   const { result, tasks, resources, config, timelineStartDate } = usePlannerStore();
   const safeResult = useMemo(() => {

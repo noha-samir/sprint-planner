@@ -1,3 +1,7 @@
+/**
+ * POST /api/integrations/jira/tasks/discover-em: finds the squad's Jira stories and standalone tasks
+ * that are not on the board yet. Needs write access to the squad.
+ */
 import { readJsonBody, unreadableBodyResponse } from "@/lib/http/readJsonBody";
 import { NextResponse } from "next/server";
 import { ZodError } from "zod";

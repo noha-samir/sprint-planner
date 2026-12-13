@@ -1,3 +1,4 @@
+/** GET /api/squads: squads the signed-in user can open. Super admins get every squad that is not hidden. */
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { readAccessRegistry } from "@/lib/access/registry";

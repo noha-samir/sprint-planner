@@ -1,3 +1,4 @@
+/** GET /api/integrations/jira/issues/preview: short preview of one Jira issue by key or link. Anyone who can read the squad. */
 import { NextResponse } from "next/server";
 import { requireReadAccess } from "@/lib/integrations/jira/apiAuth";
 import { requireJiraApiCredentials } from "@/lib/authz/sessionJiraCredentials";

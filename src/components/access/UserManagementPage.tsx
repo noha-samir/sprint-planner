@@ -80,6 +80,7 @@ const readError = async (response: Response, fallback: string): Promise<string> 
   return body?.error ?? fallback;
 };
 
+/** Access Control: people, titles and squads. Shown alone or inside the Squad page when `embedded` is set. */
 export default function UserManagementPage({ embedded = false }: { embedded?: boolean }) {
   const router = useRouter();
   const pathname = usePathname();
