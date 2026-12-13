@@ -2,13 +2,7 @@ import { LARGE_JSON_BODY_LIMIT, readJsonBody, unreadableBodyResponse } from "@/l
 import { NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
 import { auth } from "@/auth";
-import {
-  canManageSprintFromSession,
-  canReadFromSession,
-  forbidden,
-  getSessionAccess,
-  resolveRequestedSquadId,
-} from "@/lib/access/server";
+import { canManageSprintFromSession, canReadFromSession, forbidden, getSessionAccess, resolveRequestedSquadId, getSquadIdFromRequest } from "@/lib/access/server";
 import type { Config, Resource, Task } from "@/lib/scheduler/types";
 import type { SprintHistoryEntry, SprintHistoryListItem } from "@/lib/history/types";
 import { prisma } from "@/lib/db/prisma";
@@ -117,7 +111,7 @@ async function handlePOST(request: Request) {
   if (!access) return forbidden();
   const requestedSquadId = await resolveRequestedSquadId(
     access,
-    request.headers.get("x-squad-id") ?? new URL(request.url).searchParams.get("squadId"),
+    getSquadIdFromRequest(request),
   );
   if (!requestedSquadId) {
     return NextResponse.json({ error: "Squad is required." }, { status: 400 });

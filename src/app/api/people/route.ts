@@ -1,7 +1,7 @@
 import { readJsonBody } from "@/lib/http/readJsonBody";
 import { NextResponse } from "next/server";
 import { ZodError, z } from "zod";
-import { canWriteFromSession, type SessionAccess } from "@/lib/access/server";
+import { canWriteFromSession, type SessionAccess, isSuperAdminAccess } from "@/lib/access/server";
 import { requireReadAccess, requireSuperAdminAccess, requireWriteAccess } from "@/lib/integrations/jira/apiAuth";
 import {
   addPersonVacation,
@@ -24,7 +24,7 @@ async function handleGET(request: Request) {
   if ("error" in authResult) return authResult.error;
   try {
     const url = new URL(request.url);
-    const canSeeDuplicates = authResult.access.globalAdmin || authResult.access.role === "super_admin";
+    const canSeeDuplicates = isSuperAdminAccess(authResult.access);
     if (url.searchParams.get("part") === "duplicates") {
       if (!canSeeDuplicates) return NextResponse.json({ duplicates: [] });
       return NextResponse.json({ duplicates: await listDuplicateHomes() });

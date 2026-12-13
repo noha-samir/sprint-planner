@@ -1,24 +1,13 @@
 import type { SessionAccess } from "@/lib/access/server";
-import {
-  canReadFromSession,
-  canWriteFromSession,
-  forbidden,
-  getSessionAccess,
-  resolveRequestedSquadId,
-} from "@/lib/access/server";
+import { canReadFromSession, canWriteFromSession, forbidden, getSessionAccess, resolveRequestedSquadId, getSquadIdFromRequest } from "@/lib/access/server";
 import { NextResponse } from "next/server";
 
 type SquadAuthSuccess = { access: SessionAccess; squadId: string };
 type SquadAuthError = { error: NextResponse };
 
-export const getSquadIdFromRequest = (request: Request): string | null => {
-  const url = new URL(request.url);
-  return (
-    request.headers.get("x-squad-id") ??
-    request.headers.get("X-Squad-Id") ??
-    url.searchParams.get("squadId")
-  );
-};
+
+/** Re-exported for older imports; the helper lives in `@/lib/access/server`. */
+export { getSquadIdFromRequest };
 
 const requireSessionAccess = async (
   request: Request,

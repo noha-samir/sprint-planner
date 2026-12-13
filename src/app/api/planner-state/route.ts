@@ -2,14 +2,7 @@ import { LARGE_JSON_BODY_LIMIT, readJsonBody, unreadableBodyResponse } from "@/l
 import { NextResponse } from "next/server";
 import { ZodError } from "zod";
 import { auth } from "@/auth";
-import {
-  canManageSprintFromSession,
-  canReadFromSession,
-  canWriteFromSession,
-  forbidden,
-  getSessionAccess,
-  resolveRequestedSquadId,
-} from "@/lib/access/server";
+import { canManageSprintFromSession, canReadFromSession, canWriteFromSession, forbidden, getSessionAccess, resolveRequestedSquadId, getSquadIdFromRequest, isSuperAdminAccess } from "@/lib/access/server";
 import {
   readSquadBoardVersion,
   readSquadPlannerState,
@@ -19,18 +12,6 @@ import {
 import { logger } from "@/lib/logging/logger";
 import { parsePlannerStateWriteBody } from "@/lib/validation/apiBodies";
 import { withRoute, validationError, toErrorResponse } from "@/lib/http/apiError";
-
-const getSquadIdFromRequest = (request: Request): string | null => {
-  const url = new URL(request.url);
-  return (
-    request.headers.get("x-squad-id") ??
-    request.headers.get("X-Squad-Id") ??
-    url.searchParams.get("squadId")
-  );
-};
-
-const isSuperAdmin = (access: { role: string; globalAdmin: boolean }) =>
-  access.role === "super_admin" || access.globalAdmin;
 
 async function handleGET(request: Request) {
   const session = await auth();
@@ -100,7 +81,7 @@ async function handlePOST(request: Request) {
   try {
     const saved = await writeSquadPlannerState(requestedSquadId, payload, {
       baseUpdatedAt,
-      guardSprintLifecycle: isSuperAdmin(access)
+      guardSprintLifecycle: isSuperAdminAccess(access)
         ? undefined
         : canManageSprintFromSession(access, requestedSquadId)
           ? "em"

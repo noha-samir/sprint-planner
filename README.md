@@ -705,7 +705,7 @@ Status: ✅ done · 🔜 next · ⏳ later. Nothing below changes behaviour with
 | E-3 | Medium | ✅ One error map (`toErrorResponse`) and a fixed `code` on every error response (section 12). Route catch blocks no longer pick their own status: generic failures are 500, only database outages are 503. Domain errors thrown with a status are now `PublicError`, so their message is shown instead of a generic one. `publicErrorResponse` removed | Done |
 | E-4 | Medium | Several catches swallow errors silently (`squadPmNames`, `provisionSquadJira`, `appConfig`, ...) | Log, or return a typed result |
 | E-5 | Medium | Inconsistent paths: verbs in URLs (`/add`, `/clear`, `/refresh`, `/pull`, `/push`), ids sometimes in the query, two resources under `/api/people`, squad delete under `user-management`, POSTs that only read | New layout below, with the old paths kept as aliases during the move |
-| E-6 | Low | The same squad-id reader exists 4 times; the super-admin check is written inline in about 8 places | One helper each |
+| E-6 | Low | ✅ One squad-id reader (`getSquadIdFromRequest`) and one super-admin check (`isSuperAdminAccess`) in `src/lib/access/server.ts`; the route copies are gone (`isUnrestrictedUserManagement` stays for client code) | Done |
 
 Proposed endpoint layout (E-5):
 

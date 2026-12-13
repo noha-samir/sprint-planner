@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { readAccessRegistry } from "@/lib/access/registry";
-import { forbidden, getSessionAccess } from "@/lib/access/server";
+import { forbidden, getSessionAccess, isSuperAdminAccess } from "@/lib/access/server";
 import { sanitizeSquadKey } from "@/lib/authz/permissions";
 import { withRoute } from "@/lib/http/apiError";
 
@@ -13,7 +13,7 @@ async function handleGET() {
   const squads = registry.squads.filter((s) => {
     const id = sanitizeSquadKey(s.id);
     if (!id) return false;
-    if (access.globalAdmin || access.role === "super_admin") {
+    if (isSuperAdminAccess(access)) {
       return !s.hidden;
     }
     return access.allowedSquads.includes(id);

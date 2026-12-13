@@ -1,22 +1,8 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
-import {
-  canReadFromSession,
-  forbidden,
-  getSessionAccess,
-  resolveRequestedSquadId,
-} from "@/lib/access/server";
+import { canReadFromSession, forbidden, getSessionAccess, resolveRequestedSquadId, getSquadIdFromRequest } from "@/lib/access/server";
 import { resolveSquadPmRosterNames } from "@/lib/integrations/jira/squadPmNames";
 import { withRoute, toErrorResponse } from "@/lib/http/apiError";
-
-const getSquadIdFromRequest = (request: Request): string | null => {
-  const url = new URL(request.url);
-  return (
-    request.headers.get("x-squad-id") ??
-    request.headers.get("X-Squad-Id") ??
-    url.searchParams.get("squadId")
-  );
-};
 
 /** Return squad PM emails and resolved roster names for the Owner PM filter. */
 async function handleGET(request: Request) {

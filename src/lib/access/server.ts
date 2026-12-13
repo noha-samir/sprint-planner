@@ -16,6 +16,21 @@ export interface SessionAccess {
   jiraAccountId?: string | null;
 }
 
+/**
+ * The squad a request asks for: the `x-squad-id` header, else the `squadId` query parameter.
+ * Not trusted on its own: pass it to `resolveRequestedSquadId` / the role checks.
+ * @param request - Incoming request.
+ */
+export const getSquadIdFromRequest = (request: Request): string | null =>
+  request.headers.get("x-squad-id") ?? new URL(request.url).searchParams.get("squadId");
+
+/**
+ * Whether the caller is a super admin (role or global admin flag).
+ * @param access - Session access (or anything with role and globalAdmin).
+ */
+export const isSuperAdminAccess = (access: { role: string; globalAdmin?: boolean } | null | undefined): boolean =>
+  Boolean(access && (isSuperAdminAccess(access)));
+
 /** Standard 403 response for a signed-in caller who may not do this. */
 export const forbidden = () => apiError(403, "Forbidden");
 
@@ -92,7 +107,7 @@ export async function resolveRequestedSquadId(
 ): Promise<string | null> {
   const requested = sanitizeSquadKey(squadIdFromRequest ?? null);
   const fallback = sanitizeSquadKey(access.squadId);
-  if (access.globalAdmin || access.role === "super_admin") {
+  if (isSuperAdminAccess(access)) {
     const registry = await readAccessRegistry();
     const known = new Set(registry.squads.map((s) => sanitizeSquadKey(s.id)).filter(Boolean) as string[]);
     if (requested && known.has(requested)) return requested;
@@ -110,7 +125,7 @@ export async function resolveRequestedSquadId(
 export const canReadFromSession = (access: SessionAccess | null, squadId: string | null): boolean => {
   if (!access) return false;
   return canReadSquad({
-    globalAdmin: access.globalAdmin || access.role === "super_admin",
+    globalAdmin: isSuperAdminAccess(access),
     allowedSquads: access.allowedSquads,
     squadId,
   });
@@ -122,7 +137,7 @@ export const canManageSprintFromSession = (
   squadId: string | null,
 ): boolean => {
   if (!access || !squadId) return false;
-  if (access.globalAdmin || access.role === "super_admin") return true;
+  if (isSuperAdminAccess(access)) return true;
   return access.squadRoles[squadId] === "em" && canWriteFromSession(access, squadId);
 };
 
@@ -130,7 +145,7 @@ export const canManageSprintFromSession = (
 export const canWriteFromSession = (access: SessionAccess | null, squadId: string | null): boolean => {
   if (!access) return false;
   return canWriteSquad({
-    globalAdmin: access.globalAdmin || access.role === "super_admin",
+    globalAdmin: isSuperAdminAccess(access),
     squadRoles: access.squadRoles,
     squadId,
   });
