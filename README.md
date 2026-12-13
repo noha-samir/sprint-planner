@@ -399,6 +399,7 @@ src/
     scheduler/             Schedule engine, calendar, capacity, utilization, shared settings
     planner/               Board helpers: bulk paste, carry-over, people and homes, vacations, sprint guard, settings store
     integrations/jira/     Everything that talks to Jira: push, pull, search, comments, sprints, delivery report
+    tracker/               The `Tracker` interface API routes use, and its Jira implementation
     access/                Roles, capabilities, access registry, person profiles
     authz/                 Session scope, entitlements, board storage (DB <-> board), Jira credentials
     http/                  PublicError, error responses, JSON body reader with size limits
