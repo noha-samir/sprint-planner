@@ -8,6 +8,8 @@ import { withRoute, toErrorResponse } from "@/lib/http/apiError";
 
 const settingsSchema = z.object({
   hoursPerDay: z.number().int(),
+  /** Optional so an older open tab can still save; it then keeps the saved value. */
+  devHoursPerDay: z.number().int().optional(),
   workdayStartHour: z.number().int(),
   sprintWorkingDays: z.number().int(),
   defaultReleaseStrategy: z.enum(["earliestStoriesFirst", "latestReleaseOnly"]),
@@ -44,7 +46,11 @@ async function handlePUT(request: Request) {
     return unreadableBodyResponse(error);
   }
   try {
-    const { apply, ...settings } = body;
+    const { apply, devHoursPerDay, ...rest } = body;
+    const settings = {
+      ...rest,
+      devHoursPerDay: devHoursPerDay ?? (await readSharedSprintSettings()).devHoursPerDay,
+    };
     const result = await writeSharedSprintSettings(settings, apply);
     return NextResponse.json(result);
   } catch (error) {

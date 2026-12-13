@@ -20,7 +20,12 @@ import {
   type SquadPersonRecord,
 } from "@/lib/planner/squadPeopleClient";
 import { getSprintWorkingDayCountInWindow, totalWorkingHoursForSprint } from "@/lib/scheduler/calendar";
-import { capacityDayBreakdownCopy, sprintCapacityBreakdown } from "@/lib/scheduler/capacityBreakdown";
+import {
+  capacityDayBreakdownCopy,
+  DEFAULT_DEV_HOURS_PER_DAY,
+  sprintCapacityBreakdown,
+} from "@/lib/scheduler/capacityBreakdown";
+import { useSharedSprintSettings } from "@/lib/planner/sharedSprintSettingsClient";
 import type { Resource } from "@/lib/scheduler/types";
 import { usePlannerStore } from "@/store/usePlannerStore";
 
@@ -128,7 +133,8 @@ export function MyPeoplePage() {
   const boardReady = !activeSquadId || boardSquadId === activeSquadId;
   const sprintWorkingDays = getSprintWorkingDayCountInWindow(config);
   const totalWorkingHours = totalWorkingHoursForSprint(config);
-  const capacityBreakdown = sprintCapacityBreakdown(config, sprintWorkingDays, totalWorkingHours);
+  const devHoursPerDay = useSharedSprintSettings().settings?.devHoursPerDay ?? DEFAULT_DEV_HOURS_PER_DAY;
+  const capacityBreakdown = sprintCapacityBreakdown(config, sprintWorkingDays, totalWorkingHours, devHoursPerDay);
 
   const resourceByName = useMemo(
     () => new Map<string, Resource>((boardReady ? resources : []).map((row) => [row.name.trim().toLowerCase(), row])),
@@ -290,6 +296,7 @@ export function MyPeoplePage() {
       vacations: person.vacations,
       lentHours: person.lentHours,
       takenHours,
+      devHoursPerDay,
     });
     return (
       <div
@@ -566,7 +573,7 @@ export function MyPeoplePage() {
                 Dev: <span className="font-bold">{capacityBreakdown.devHours}h</span> · Preparations:{" "}
                 <span className="font-bold">{capacityBreakdown.prepHours}h</span>
               </p>
-              <p className="text-slate-600">{capacityDayBreakdownCopy(config.hoursPerDay)}</p>
+              <p className="text-slate-600">{capacityDayBreakdownCopy(config.hoursPerDay, devHoursPerDay)}</p>
               <p className="text-slate-600">Taken / Rem uses dev capacity only. UAT and Production stories are excluded from Taken.</p>
             </div>
             <div className="mt-3 flex justify-end">

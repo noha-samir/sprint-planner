@@ -43,7 +43,7 @@ describe("shared sprint settings", () => {
 
   it("sorts and de-duplicates holidays and rejects bad values", () => {
     expect(normalizeHolidayDates(["2026-12-25", " 2026-01-07", "2026-12-25", "nope"])).toEqual(["2026-01-07", "2026-12-25"]);
-    expect(sharedSprintSettingsErrors({ ...SPRINT_SETTINGS_DEFAULTS, hoursPerDay: 0, workdayStartHour: 24 })).toHaveLength(2);
+    expect(sharedSprintSettingsErrors({ ...SPRINT_SETTINGS_DEFAULTS, hoursPerDay: 0, workdayStartHour: 24 })).toHaveLength(3); // hours, dev hours above them, start
     expect(sharedSprintSettingsErrors(SPRINT_SETTINGS_DEFAULTS)).toEqual([]);
   });
 });
@@ -61,5 +61,21 @@ describe("capacity from the shared settings", () => {
     });
     expect(total).toBe(72);
     expect(devCapacityFromAssignedHours(total, 8)).toBe(54);
+  });
+});
+
+describe("development hours per day", () => {
+  it("splits the day by the shared development hours and keeps the rest as preparations", async () => {
+    const { capacityDayBreakdownCopy, devCapacityFromAssignedHours, prepCapacityFromAssignedHours } = await import(
+      "./capacityBreakdown"
+    );
+    expect(devCapacityFromAssignedHours(80, 8, 5)).toBe(50);
+    expect(prepCapacityFromAssignedHours(80, 8, 5)).toBe(30);
+    expect(capacityDayBreakdownCopy(7, 6)).toContain("6h dev (story work) + 1h preparations");
+  });
+
+  it("rejects development hours above the hours in the day", () => {
+    expect(sharedSprintSettingsErrors({ ...SPRINT_SETTINGS_DEFAULTS, devHoursPerDay: 9 })).toHaveLength(1);
+    expect(sharedSprintSettingsErrors({ ...SPRINT_SETTINGS_DEFAULTS, devHoursPerDay: 0 })).toHaveLength(1);
   });
 });

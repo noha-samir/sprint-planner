@@ -127,7 +127,7 @@ Prisma schema: [prisma/schema.prisma](prisma/schema.prisma). Migrations: [prisma
 | Table | Key | What it stores |
 | --- | --- | --- |
 | `AppConfig` | `id = 1` | App-wide settings (allowed email domain) |
-| `SprintSettings` | `id = 1` | Shared sprint settings: hours per day, workday start, sprint length, default release order |
+| `SprintSettings` | `id = 1` | Shared sprint settings: hours per day, development hours per day, workday start, sprint length, default release order |
 | `PublicHoliday` | `date` | Company-wide public holidays (one calendar for all squads) |
 | `Squad` | `id` | A squad: name, EM email, PM emails, hidden flag |
 | `User` | `id` | A person's profile: email, role, home squad, Jira account id and name, title, access on/off, soft delete |
@@ -734,7 +734,7 @@ Proposed endpoint layout (E-5):
 | A-2 | Medium | (part 1 ✅) No squad id is built into the code: the default comes from `DEFAULT_SQUAD_ID` or the first visible squad, and an empty squad id falls back to the caller's own squad instead of a fixed one. Still open (needs an owner decision on the design): the two mobile app names (stored on tasks and used in Jira sub-task titles), Friday/Saturday weekend, 16:00 cutoff, statuses, squad ids from names | Settings edited by the super admin |
 | A-3 | Medium | Seven places create users, homes or Jira accounts; four `jiraFetch` copies | One person service, one Jira client |
 | A-4 | Medium | Big files: `TaskTable.tsx` (6,000 lines), `deliveryReport.ts` (2,000), `usePlannerStore.ts` (1,500), `bulkTaskPaste.ts` (1,400), `squadStorage.ts` (1,000) | Split by feature |
-| A-5 | Medium | `DEV_HOURS_PER_DAY = 6` is fixed and doesn't follow the shared hours per day | Make it a shared setting |
+| A-5 | Medium | ✅ Development hours per day are a shared setting (`SprintSettings.devHoursPerDay`, default 6, Squad → Sprint). Preparation hours are the rest of the day, so the split always adds up to the hours per day | Done |
 | A-6 | Low | Code comments: add a short doc comment to every exported function and a header to every file that lacks one | During each batch |
 | A-7 | Low | ESLint errors in untouched files | Fix during splits |
 

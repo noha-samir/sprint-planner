@@ -113,11 +113,13 @@ export const personCapacitySummary = (input: {
   vacations: VacationSpan[];
   lentHours: number;
   takenHours: number;
+  /** Shared development hours per day; defaults to 6. */
+  devHoursPerDay?: number;
 }): PersonCapacitySummary => {
   const vacationDates = input.vacations.flatMap((row) => expandDateRange(row.startDate, row.endDate));
   const homeCapacity = capacityHoursAfterVacation(input.config, vacationDates);
   const loadHours = input.takenHours + input.lentHours;
-  const devCapacityHours = devCapacityFromAssignedHours(homeCapacity, input.config.hoursPerDay);
+  const devCapacityHours = devCapacityFromAssignedHours(homeCapacity, input.config.hoursPerDay, input.devHoursPerDay);
   return {
     homeCapacity,
     loadHours,

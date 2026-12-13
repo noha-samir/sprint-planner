@@ -7,6 +7,7 @@ import { personTitleOrNull, type PersonTitle } from "@/lib/access/personTitle";
 import { getSprintWorkingDayCountInWindow, totalWorkingHoursForSprint } from "@/lib/scheduler/calendar";
 import {
   capacityDayBreakdownCopy,
+  DEFAULT_DEV_HOURS_PER_DAY,
   devCapacityFromAssignedHours,
   sprintCapacityBreakdown,
 } from "@/lib/scheduler/capacityBreakdown";
@@ -30,6 +31,7 @@ import type { Resource } from "@/lib/scheduler/types";
 import { useSession } from "next-auth/react";
 import { usePlannerStore } from "@/store/usePlannerStore";
 import { safeStoryHref } from "@/lib/ui/safeStoryHref";
+import { useSharedSprintSettings } from "@/lib/planner/sharedSprintSettingsClient";
 
 type Props = {
   /** Assignee label clicked on the dashboard. */
@@ -153,7 +155,8 @@ export function ResourceInsightModal({ resourceName = null, accountId = null, on
   const linksOnly = isLinksOnlyResource(resource, personTitle);
   const sprintWorkingDays = getSprintWorkingDayCountInWindow(config);
   const totalWorkingHours = totalWorkingHoursForSprint(config);
-  const capacity = sprintCapacityBreakdown(config, sprintWorkingDays, totalWorkingHours);
+  const devHoursPerDay = useSharedSprintSettings().settings?.devHoursPerDay ?? DEFAULT_DEV_HOURS_PER_DAY;
+  const capacity = sprintCapacityBreakdown(config, sprintWorkingDays, totalWorkingHours, devHoursPerDay);
 
   const assignedTasks: ResourceInsightTaskRow[] = resource
     ? buildResourceInsightTaskRows(tasks, resource, resources).sort((a, b) => {
@@ -196,12 +199,12 @@ export function ResourceInsightModal({ resourceName = null, accountId = null, on
   const daysOff = summarizeVacationRanges(config, vacations).workingDayKeys.length;
 
   // Home people: same numbers as their My People card. Borrowed people: the hours they join this squad with.
-  const home = personCapacitySummary({ config, vacations, lentHours, takenHours });
+  const home = personCapacitySummary({ config, vacations, lentHours, takenHours, devHoursPerDay });
   const borrowedJoinHours = Math.max(
     0,
     Math.min(totalWorkingHours, boardResource?.ourSquadHours ?? boardResource?.capacityHours ?? 0),
   );
-  const borrowedDevCapacity = devCapacityFromAssignedHours(borrowedJoinHours, config.hoursPerDay);
+  const borrowedDevCapacity = devCapacityFromAssignedHours(borrowedJoinHours, config.hoursPerDay, devHoursPerDay);
   const hoursHere = borrowed ? borrowedJoinHours : Math.max(0, home.homeCapacity - lentHours);
   const devCapacityHours = borrowed ? borrowedDevCapacity : home.devCapacityHours;
   const remainingHours = borrowed ? Math.max(0, borrowedDevCapacity - takenHours) : home.hoursLeft;
@@ -310,7 +313,7 @@ export function ResourceInsightModal({ resourceName = null, accountId = null, on
                       Dev: <span className="font-bold">{capacity.devHours}</span>h · Prep:{" "}
                       <span className="font-bold">{capacity.prepHours}</span>h
                     </div>
-                    <div className="text-left text-[10px] text-slate-600">{capacityDayBreakdownCopy(config.hoursPerDay)}</div>
+                    <div className="text-left text-[10px] text-slate-600">{capacityDayBreakdownCopy(config.hoursPerDay, devHoursPerDay)}</div>
                   </div>
                   <div className="flex flex-col items-center gap-1 rounded-lg border border-white/40 bg-white/50 px-2 py-1.5">
                     <span className="text-center text-[10px] font-semibold leading-tight text-slate-800">

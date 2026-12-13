@@ -77,7 +77,7 @@ export function ConfigForm() {
     );
   };
 
-  const field = (key: "hoursPerDay" | "workdayStartHour" | "sprintWorkingDays", value: string) =>
+  const field = (key: "hoursPerDay" | "devHoursPerDay" | "workdayStartHour" | "sprintWorkingDays", value: string) =>
     setDraft(draft ? { ...draft, [key]: Math.trunc(Number(value)) || 0 } : null);
 
   return (
@@ -140,7 +140,22 @@ export function ConfigForm() {
                   value={draft.hoursPerDay}
                   onChange={(event) => field("hoursPerDay", event.target.value)}
                 />
-                <p className="text-[13px] text-slate-500">Includes 2 hours of breaks, meetings and stand-ups.</p>
+                <p className="text-[13px] text-slate-500">Includes breaks, meetings and stand-ups.</p>
+              </label>
+              <label className="block space-y-1">
+                <span className="text-sm font-medium text-slate-800">Development hours per day</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={draft.hoursPerDay}
+                  disabled={!canEditShared}
+                  className="field-input"
+                  value={draft.devHoursPerDay}
+                  onChange={(event) => field("devHoursPerDay", event.target.value)}
+                />
+                <p className="text-[13px] text-slate-500">
+                  Story work; the other {Math.max(0, draft.hoursPerDay - draft.devHoursPerDay)}h are preparations.
+                </p>
               </label>
               <label className="block space-y-1">
                 <span className="text-sm font-medium text-slate-800">Workday start (hour, 0–23)</span>

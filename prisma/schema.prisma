@@ -90,6 +90,8 @@ model SprintSettings {
   id                     Int             @id @default(1)
   /// Working hours per person per day, breaks and meetings included (development is 6 of 8).
   hoursPerDay            Int             @default(8)
+  /// Development (story) hours inside each working day; the rest is breaks, meetings and stand-ups.
+  devHoursPerDay         Int             @default(6)
   /// First working hour of the day (local).
   workdayStartHour       Int             @default(10)
   /// Working days in a normal sprint.
