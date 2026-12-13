@@ -679,7 +679,7 @@ Status: ✅ done · 🔜 next · ⏳ later. Nothing below changes behaviour with
 | D-5 | **High** | ✅ (part 1) Archiving the same board twice (a retried Start New Sprint, or a second Restore) returns the existing archive instead of a duplicate. Part 2, moving Start New Sprint to one server transaction, needs the schedule engine on the server and stays open | `src/lib/history/sameSnapshot.ts` |
 | D-6 | Medium | ✅ Board saves take a per-squad lock first (`pg_advisory_xact_lock`), so two first saves of a new squad no longer race: the second waits and gets 409 | `writeSquadPlannerState` |
 | D-7 | Medium | ✅ Tasks and people keep their board order through an explicit `position` column | Migration `20261213210000_board_positions` |
-| D-8 | Medium | Two admins saving Access at once: last write wins | Version check on the registry |
+| D-8 | Medium | ✅ `GET /api/user-management` returns `registryVersion`; the Access save sends it back and gets 409 if someone else changed Access in between. Both reads skip the 30 s cache. Saves without a version still work | `src/lib/access/registryVersion.ts` |
 | D-9 | Medium | Several multi-step writes are outside a transaction (`personRoster`, `createAccessPerson`, `grantReviewerAccess`, ...) | Wrap in transactions |
 | D-10 | Low | Some ids have no foreign key (`DashboardTaskOrder.taskId`, ...) | Add FKs after cleaning orphans |
 

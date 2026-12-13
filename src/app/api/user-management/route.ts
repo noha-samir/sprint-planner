@@ -1,5 +1,6 @@
 import { readJsonBody, unreadableBodyResponse } from "@/lib/http/readJsonBody";
 import { NextResponse } from "next/server";
+import { accessRegistryVersion } from "@/lib/access/registryVersion";
 import { ZodError, z } from "zod";
 import { auth } from "@/auth";
 import { forbidden, getSessionAccess } from "@/lib/access/server";
@@ -49,11 +50,12 @@ async function handleGET() {
     return forbidden();
   }
   try {
-    const registry = await readAccessRegistry();
+    const registry = await readAccessRegistry({ fresh: true });
     const allowedSquadIds = allowedSquadIdsForUserManagement(access);
     const scoped = scopeAccessRegistry(registry, allowedSquadIds);
     const links = await jiraRosterByEmail(scoped.users.map((user) => user.email));
     return NextResponse.json({
+      registryVersion: accessRegistryVersion(registry),
       ...scoped,
       users: scoped.users.map((user) => {
         const email = user.email.trim().toLowerCase();
@@ -108,7 +110,7 @@ async function handlePUT(request: Request) {
 
   let previous: AccessRegistry;
   try {
-    previous = await readAccessRegistry();
+    previous = await readAccessRegistry({ fresh: true });
   } catch (error) {
     return toErrorResponse(error, "Failed to load access registry", "api.user-management.put");
   }
@@ -121,6 +123,10 @@ async function handlePUT(request: Request) {
       return validationError(error, "Invalid access registry payload.");
     }
     return unreadableBodyResponse(error);
+  }
+
+  if (parsed.baseVersion && parsed.baseVersion !== accessRegistryVersion(previous)) {
+    return apiError(409, "Access was changed by someone else while you were editing. Reload and try again.");
   }
 
   const body: AccessRegistry = {

@@ -44,8 +44,13 @@ export const accessRegistrySchema = z.object({
   squadAccounts: z.array(userAccountSchema).max(2000),
 });
 
-/** User Management PUT: access registry (squad PM emails + users; PM roster people still live on Resources). */
-export const userManagementWriteSchema = accessRegistrySchema;
+/**
+ * User Management PUT: access registry (squad PM emails + users; PM roster people still live on Resources),
+ * plus the registry version the page loaded (`baseVersion`, optional) for the conflict check.
+ */
+export const userManagementWriteSchema = accessRegistrySchema.extend({
+  baseVersion: z.string().trim().max(128).optional(),
+});
 
 export type UserManagementWriteInput = z.infer<typeof userManagementWriteSchema>;
 

@@ -248,7 +248,11 @@ const loadAccessRegistry = async (): Promise<AccessRegistry> => {
  * and failed loads are never cached. writeAccessRegistry invalidates the cache.
  * @returns A deep copy, so callers may mutate it without corrupting the cache.
  */
-export const readAccessRegistry = async (): Promise<AccessRegistry> => {
+export const readAccessRegistry = async (options?: {
+  /** Skip this instance's 30 s cache (used where the exact current state matters, e.g. the Access save check). */
+  fresh?: boolean;
+}): Promise<AccessRegistry> => {
+  if (options?.fresh) invalidateAccessRegistryCache();
   const now = Date.now();
   let entry = globalForAccessRegistry.accessRegistryCache;
   if (!entry || entry.expiresAt <= now) {

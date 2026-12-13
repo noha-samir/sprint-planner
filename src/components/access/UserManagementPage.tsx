@@ -29,7 +29,11 @@ import { getSquadIcon } from "@/lib/ui/squadIcon";
 import { usePlannerStore } from "@/store/usePlannerStore";
 
 type AccessUserRow = UserAccount & { jiraName?: string | null; homeSquadId?: string | null };
-type UserManagementPayload = Omit<AccessRegistry, "users"> & { users: AccessUserRow[] };
+type UserManagementPayload = Omit<AccessRegistry, "users"> & {
+  users: AccessUserRow[];
+  /** Registry version from GET; sent back on PUT so a concurrent change gives 409. */
+  registryVersion?: string;
+};
 type StatusMessage = { tone: "success" | "error" | "info"; text: string };
 
 const emptyRegistry: UserManagementPayload = { squads: [], users: [], squadAccounts: [] };
@@ -354,7 +358,12 @@ export default function UserManagementPage({ embedded = false }: { embedded?: bo
     const response = await fetch("/api/user-management", {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ squads: changed.squads, users: fresh.users, squadAccounts: fresh.squadAccounts }),
+      body: JSON.stringify({
+        squads: changed.squads,
+        users: fresh.users,
+        squadAccounts: fresh.squadAccounts,
+        baseVersion: fresh.registryVersion,
+      }),
     });
     if (!response.ok) return { error: await readError(response, "Save failed. Please try again.") };
     const saved = (await response.json().catch(() => null)) as { jiraMessages?: string[] } | null;
