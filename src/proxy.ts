@@ -1,7 +1,26 @@
+/**
+ * Runs before every request: CSRF check and rate limit for the API, the session gate, and a
+ * per-request Content Security Policy with a nonce for pages.
+ */
+import { NextResponse, type NextRequest } from "next/server";
 import { auth } from "@/auth";
+import { buildContentSecurityPolicy, createNonce } from "@/lib/security/csp";
 import { clientIpFromRequest, consumeSharedRateLimit } from "@/lib/security/rateLimit";
 import { isCrossSiteWrite } from "@/lib/security/sameOrigin";
 import { safeCallbackUrl } from "@/lib/ui/safeCallbackUrl";
+
+/**
+ * Let a page request through with a fresh CSP nonce. Next.js reads the nonce from the request
+ * header and puts it on its scripts; the browser gets the same policy on the response.
+ */
+const withPageCsp = (req: NextRequest) => {
+  const csp = buildContentSecurityPolicy(createNonce(), process.env.NODE_ENV === "development");
+  const headers = new Headers(req.headers);
+  headers.set("Content-Security-Policy", csp);
+  const response = NextResponse.next({ request: { headers } });
+  response.headers.set("Content-Security-Policy", csp);
+  return response;
+};
 
 export default auth(async (req) => {
   const path = req.nextUrl.pathname;
@@ -36,7 +55,7 @@ export default auth(async (req) => {
     return Response.redirect(new URL(target, req.url));
   }
   if (path === "/sign-in") {
-    return;
+    return withPageCsp(req);
   }
 
   const revoked = (req.auth as { error?: string } | null)?.error === "SessionRevoked";
@@ -53,6 +72,8 @@ export default auth(async (req) => {
     url.searchParams.set("callbackUrl", safeCallbackUrl(path, "/"));
     return Response.redirect(url);
   }
+
+  if (!path.startsWith("/api/")) return withPageCsp(req);
 });
 
 export const config = {

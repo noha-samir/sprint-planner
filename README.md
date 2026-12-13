@@ -377,7 +377,7 @@ scripts/                   One-off data repair scripts
 docs/                      ARCHITECTURE.md, USER_GUIDE.md
 src/
   auth.ts                  NextAuth setup: sign-in, JWT, session refresh, sign-out
-  proxy.ts                 Runs before every request: session gate, auth rate limit, redirects
+  proxy.ts                 Runs before every request: CSRF check, auth rate limit, session gate, CSP nonce, redirects
   app/                     Pages (App Router) and API routes
     page.tsx               Dashboard
     timeline/ history/ delivery/ squad/ docs/ sign-in/ user-management/
@@ -566,7 +566,8 @@ How it works:
 | CSRF | SameSite cookies, plus API writes from a browser must come from this site (`Origin` / `Sec-Fetch-Site`) | `src/proxy.ts`, `src/lib/security/sameOrigin.ts` |
 | Logs | Every log field is redacted: emails masked, secrets and tokens removed, long text cut | `src/lib/logging/redact.ts` |
 | Dependencies | Dependabot weekly updates to `staging`; `npm audit` fixes applied within the current major versions | `.github/dependabot.yml` |
-| Headers | HSTS, X-Frame-Options DENY, nosniff, Referrer-Policy, Permissions-Policy, CSP, no `X-Powered-By` | `next.config.ts` |
+| Headers | HSTS, X-Frame-Options DENY, nosniff, Referrer-Policy, Permissions-Policy, no `X-Powered-By` | `next.config.ts` |
+| CSP | Per-request nonce: only scripts the app rendered can run (`strict-dynamic`, no `unsafe-inline`/`unsafe-eval` in production); `connect-src` and `img-src` are `self`. Styles keep `unsafe-inline` for React style attributes | `src/proxy.ts`, `src/lib/security/csp.ts` |
 | Redirects | `callbackUrl` checked (no open redirect) | `src/lib/ui/safeCallbackUrl.ts` |
 | Rate limit | Sign-in endpoints, counted in Postgres and shared by every instance (hashed keys; per-instance fallback if the database is down) | `src/proxy.ts`, `src/lib/security/rateLimit.ts` |
 | XSS | No `dangerouslySetInnerHTML`, `eval` or `innerHTML` | |
@@ -655,7 +656,7 @@ Status: ✅ done · 🔜 next · ⏳ later. Nothing below changes behaviour with
 | S-2 | **High** | ✅ The last active super admin can no longer be disabled, demoted or removed | `assertActiveSuperAdminRemains` in `src/lib/access/registry.ts` |
 | S-3 | **High** | ✅ Sign-in rate limits are counted in Postgres, so every Vercel instance shares one count. Keys are stored hashed (no IPs or emails); if the database is down it falls back to the per-instance counter | `consumeSharedRateLimit` in `src/lib/security/rateLimit.ts`, table `RateLimitBucket` |
 | S-4 | **High** | ✅ `GET /api/user-management` and `GET /api/people` no longer write. The old one-time backfills had nothing left to do on staging or production and were removed; the Access save still creates missing profiles | Done |
-| S-5 | Medium | CSP allows `unsafe-inline`/`unsafe-eval` and any `https:` host | Nonce-based CSP; limit `connect-src` |
+| S-5 | Medium | ✅ Nonce-based CSP set per request in the proxy; scripts need the nonce, the browser may only connect to this site. Checked on a production build: every script carries the nonce and the page runs with no CSP errors | `src/lib/security/csp.ts` |
 | S-6 | Medium | ✅ The session check fails closed: a known revocation applies even when the database is down, and a session not checked for 15 minutes is treated as revoked. Short outages (a database waking up) keep people signed in | `revokedWhenCheckFails` in `src/lib/authz/sessionRevocation.ts` |
 | S-7 | Medium | Jira tokens stay stored until sign-out | Expiry and cleanup job |
 | S-8 | Medium | One secret both signs sessions and encrypts Jira tokens | Set `JIRA_TOKEN_ENCRYPTION_KEY`; plan key rotation |
