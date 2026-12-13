@@ -56,7 +56,7 @@ export function BorrowPersonModal({ open, activeSquadId, onClose, onBorrowed }: 
     const controller = new AbortController();
     void (async () => {
       try {
-        const response = await fetch("/api/people/borrow", { cache: "no-store", headers, signal: controller.signal });
+        const response = await fetch("/api/people/borrows", { cache: "no-store", headers, signal: controller.signal });
         const body = (await response.json().catch(() => null)) as { squads?: SquadChoice[]; error?: string } | null;
         if (!response.ok) {
           setError(body?.error ?? "Could not load squads.");
@@ -103,7 +103,7 @@ export function BorrowPersonModal({ open, activeSquadId, onClose, onBorrowed }: 
     const controller = new AbortController();
     void (async () => {
       try {
-        const response = await fetch(`/api/people/borrow?homeSquadId=${encodeURIComponent(homeSquadId)}`, {
+        const response = await fetch(`/api/people/borrows?homeSquadId=${encodeURIComponent(homeSquadId)}`, {
           cache: "no-store",
           headers,
           signal: controller.signal,
@@ -142,7 +142,7 @@ export function BorrowPersonModal({ open, activeSquadId, onClose, onBorrowed }: 
     setSaving(true);
     setError(null);
     try {
-      const response = await fetch("/api/people/borrow", {
+      const response = await fetch("/api/people/borrows", {
         method: "POST",
         headers: { "Content-Type": "application/json", ...headers },
         body: JSON.stringify({ accountId: picked.accountId, displayName: picked.displayName, email: picked.email }),

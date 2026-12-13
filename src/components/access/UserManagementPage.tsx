@@ -110,7 +110,7 @@ export default function UserManagementPage({ embedded = false }: { embedded?: bo
   };
 
   const fetchRegistry = async (): Promise<UserManagementPayload | null> => {
-    const response = await fetch("/api/user-management", { cache: "no-store" });
+    const response = await fetch("/api/access", { cache: "no-store" });
     if (!response.ok) return null;
     return (await response.json()) as UserManagementPayload;
   };
@@ -118,7 +118,7 @@ export default function UserManagementPage({ embedded = false }: { embedded?: bo
   const load = async (mode: "initial" | "refresh" = "refresh") => {
     if (mode === "initial") setLoading(true);
     else setRefreshing(true);
-    const domainTask = fetch("/api/app-config", { cache: "no-store" })
+    const domainTask = fetch("/api/settings/app", { cache: "no-store" })
       .then(async (domainResponse) => {
         if (!domainResponse.ok) return;
         const domainBody = (await domainResponse.json()) as {
@@ -233,7 +233,7 @@ export default function UserManagementPage({ embedded = false }: { embedded?: bo
   const saveSignInDomain = async () => {
     setBusyKey("sign-in-domain");
     try {
-      const response = await fetch("/api/app-config", {
+      const response = await fetch("/api/settings/app", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ allowedEmailDomain: signInDomain }),
@@ -270,7 +270,7 @@ export default function UserManagementPage({ embedded = false }: { embedded?: bo
     setAccess(plannerAccess);
     setBusyKey(`user-access-${email}`);
     try {
-      const response = await fetch("/api/user-management", {
+      const response = await fetch("/api/access", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email, plannerAccess }),
@@ -331,7 +331,7 @@ export default function UserManagementPage({ embedded = false }: { embedded?: bo
     setBusyKey(`user-remove-${email}`);
     setStatusMessage(null);
     try {
-      const response = await fetch("/api/user-management/person", {
+      const response = await fetch("/api/access/people", {
         method: "DELETE",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email, softDelete: true }),
@@ -357,7 +357,7 @@ export default function UserManagementPage({ embedded = false }: { embedded?: bo
     if (!fresh) return { error: "Could not load user management data." };
     const changed = mutate(fresh);
     if (typeof changed === "string") return { error: changed };
-    const response = await fetch("/api/user-management", {
+    const response = await fetch("/api/access", {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -417,8 +417,8 @@ export default function UserManagementPage({ embedded = false }: { embedded?: bo
     if (!sprintDefaultsSquad) return null;
     const shared = await fetchSharedSprintSettings();
     if (!shared) return "Could not load the shared sprint settings.";
-    const response = await fetch("/api/planner-state", {
-      method: "POST",
+    const response = await fetch("/api/board", {
+      method: "PUT",
       headers: { "Content-Type": "application/json", "x-squad-id": sprintDefaultsSquad.id },
       body: JSON.stringify({
         config: firstSprintConfig(defaults, shared),

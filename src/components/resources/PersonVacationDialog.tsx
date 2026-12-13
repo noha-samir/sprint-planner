@@ -70,7 +70,7 @@ export function PersonVacationDialog({
       setError("Enter a start date and an end date.");
       return;
     }
-    const ok = await postJson("POST", "/api/people", { accountId, startDate: start, endDate: end });
+    const ok = await postJson("POST", "/api/people/vacations", { accountId, startDate: start, endDate: end });
     if (!ok) return;
     setStart("");
     setEnd("");
@@ -82,7 +82,7 @@ export function PersonVacationDialog({
       setError("Enter a start date and an end date.");
       return;
     }
-    const ok = await postJson("PATCH", "/api/people", {
+    const ok = await postJson("PATCH", "/api/people/vacations", {
       id,
       accountId,
       startDate: editStart,
@@ -94,7 +94,7 @@ export function PersonVacationDialog({
   };
 
   const removeVacation = async (id: string) => {
-    const ok = await postJson("DELETE", `/api/people?id=${encodeURIComponent(id)}`);
+    const ok = await postJson("DELETE", `/api/people/vacations?id=${encodeURIComponent(id)}`);
     if (!ok) return;
     if (editingId === id) setEditingId(null);
     onSaved();

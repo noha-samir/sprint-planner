@@ -73,7 +73,7 @@ export function DeliveryReportView() {
       params.set("from", customFrom);
       params.set("to", customTo);
     }
-    return `/api/integrations/jira/delivery?${params.toString()}`;
+    return `/api/tracker/delivery?${params.toString()}`;
   };
 
   const receiving = loadingList || detailProgress != null;
@@ -152,7 +152,7 @@ export function DeliveryReportView() {
         if ((data.overlappingSprintIds ?? []).length > 0) params.set("sprintIds", data.overlappingSprintIds.join(","));
         if (activeSquadId) params.set("squadId", activeSquadId);
         const batchStarted = Date.now();
-        const detailResponse = await fetch(`/api/integrations/jira/delivery?${params.toString()}`, { cache: "no-store" });
+        const detailResponse = await fetch(`/api/tracker/delivery?${params.toString()}`, { cache: "no-store" });
         const detail = (await detailResponse.json()) as { patches?: DeliveryDetailPatch[]; error?: string };
         if (reportSquadRef.current !== squadAtStart) return;
         if (!detailResponse.ok) {
@@ -259,7 +259,7 @@ export function DeliveryReportView() {
     setExporting(true);
     setError(null);
     try {
-      const response = await fetch("/api/integrations/jira/delivery", {
+      const response = await fetch("/api/tracker/delivery", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",

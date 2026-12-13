@@ -95,7 +95,7 @@ export function StoryLinkWithPreview({
     setError(null);
     try {
       const response = await fetch(
-        `/api/integrations/jira/issues/preview?issueKey=${encodeURIComponent(issueKey)}`,
+        `/api/tracker/issues/preview?issueKey=${encodeURIComponent(issueKey)}`,
         {
           headers: { "x-squad-id": squadId },
         },

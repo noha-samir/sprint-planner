@@ -30,7 +30,7 @@ function SignInForm() {
   const [emailDomain, setEmailDomain] = useState(SIGN_IN_EMAIL_DOMAIN);
 
   useEffect(() => {
-    void fetch("/api/app-config", { cache: "no-store" })
+    void fetch("/api/settings/app", { cache: "no-store" })
       .then((response) => (response.ok ? response.json() : null))
       .then((body: { allowedEmailDomain?: string } | null) => {
         const domain = body?.allowedEmailDomain?.trim().toLowerCase();

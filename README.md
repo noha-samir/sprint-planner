@@ -359,7 +359,7 @@ flowchart TB
 ```
 
 - The **schedule is calculated in the browser** ([src/lib/scheduler/engine.ts](src/lib/scheduler/engine.ts)) from tasks, people and sprint settings. The server stores the inputs.
-- The board **autosaves** about 1 second after an edit (`POST /api/planner-state`). Read-only users reload every 30 seconds.
+- The board **autosaves** about 1 second after an edit (`POST /api/board`). Read-only users reload every 30 seconds.
 - Conflicts: every save sends the board version it started from. If someone else saved first, the server answers **409** and the app reloads.
 - Jira is only called from the server, with the signed-in person's own token.
 
@@ -438,7 +438,7 @@ sequenceDiagram
 sequenceDiagram
   participant UI as Board
   participant St as Store
-  participant API as /api/planner-state
+  participant API as /api/board
   participant DB as Postgres
   UI->>St: edit (hours, status, ...)
   St->>St: recalculate schedule
@@ -456,7 +456,7 @@ sequenceDiagram
 ### Push a story to Jira
 
 1. The board checks Jira for changes first (`tasks/check-remote-changes`). If Jira changed, the person can pull first, push anyway or cancel.
-2. `POST /api/integrations/jira/tasks/{taskId}/push` creates or updates one Jira sub-task per person and role, with the estimate hours, and moves its status.
+2. `POST /api/tracker/stories/{taskId}/push` creates or updates one Jira sub-task per person and role, with the estimate hours, and moves its status.
 3. The story's synced values are saved, so the board knows when it needs another push.
 
 ### Start a new sprint (EM)
@@ -476,35 +476,38 @@ On Save the app asks: **Now** (update every squad's current sprint) or **From ea
 
 All routes are under `src/app/api/`. All except `/api/auth/*` need a session. The squad comes from the `x-squad-id` header (or `?squadId`) and must be allowed for the session.
 
-| Route | Methods | Access | Purpose |
-| --- | --- | --- | --- |
-| `/api/auth/[...nextauth]` | GET, POST | Public | NextAuth |
-| `/api/auth/pre-sign-in` | POST | Public, rate-limited | Check Jira key, list squads |
-| `/api/auth/clear-jira-token` | POST | Session | Delete the stored Jira token |
-| `/api/app-config` | GET · PUT | Session · super admin | Allowed email domain |
-| `/api/planner-state` | GET · POST | Read · write (+ sprint guard) | Load / save the board |
-| `/api/history` | GET · POST | Read · EM, super admin | List or read archives · archive a sprint |
-| `/api/sprint-settings` | GET · PUT | Session · super admin | Shared sprint settings (`apply: now / next_sprint`) |
-| `/api/squads` | GET | Session | Squads you can see |
-| `/api/squad-pms` | GET | Read | Product manager names |
-| `/api/squad-pms/refresh` | POST | Read | PM flags for issue keys |
-| `/api/people` | GET · POST/PATCH/DELETE · PUT | Read · write (vacations) · super admin (duplicate homes) | Roster, vacations, duplicate homes |
-| `/api/people/borrow` | GET, POST | EM, super admin | People you can borrow · borrow one |
-| `/api/user-management` | GET · PATCH/PUT | All roles · super admin | Access registry (squads are hidden, never deleted) |
-| `/api/user-management/person` | POST, DELETE | Super admin | Create/update a person · remove (soft delete) |
-| `/api/integrations/jira/config` | GET, PUT | Super admin | Squad Jira settings |
-| `/api/integrations/jira/status` | GET | Session | Is Jira connected |
-| `/api/integrations/jira/delivery` | GET, POST | EM, super admin | Delivery report · Excel export |
-| `/api/integrations/jira/issues/preview` | GET | Read | Issue hover preview |
-| `/api/integrations/jira/issues/{key}/comments` | GET · POST | Read · write | Comments |
-| `/api/integrations/jira/issues/{key}/comments/{id}` | PUT, DELETE | Write | Edit/delete a comment |
-| `/api/integrations/jira/mention-users` | GET | Write | @mention suggestions |
-| `/api/integrations/jira/sprints/add` | POST | Write | Move issues into the open Jira sprint |
-| `/api/integrations/jira/sprints/clear` | POST | Write | Move issues to the backlog |
-| `/api/integrations/jira/tasks/check-remote-changes` | POST | Write | Which stories changed in Jira |
-| `/api/integrations/jira/tasks/discover-em` | POST | Write | Find EM/PM stories in Jira |
-| `/api/integrations/jira/tasks/{taskId}/pull` | POST | Write | Pull one story |
-| `/api/integrations/jira/tasks/{taskId}/push` | POST | Write | Push one story |
+| Route | Methods | Access | Purpose | Old path (still works) |
+| --- | --- | --- | --- | --- |
+| `/api/auth/[...nextauth]` | GET, POST | Public | NextAuth | |
+| `/api/auth/pre-sign-in` | POST | Public, rate-limited | Check the tracker API key, list squads | |
+| `/api/auth/clear-jira-token` | POST | Session | Delete the stored tracker token | |
+| `/api/board` | GET · PUT | Read · write (+ sprint guard) | Load / save the board (POST also saves) | `/api/planner-state` |
+| `/api/history` | GET · POST | Read · EM, super admin | List or read archives · archive a sprint | |
+| `/api/squads` | GET | Session | Squads you can see | |
+| `/api/squads/pms` | GET | Read | Product manager names | `/api/squad-pms` |
+| `/api/squads/pms/story-flags` | POST | Read | PM flags for issue keys (POST because the keys are in the body) | `/api/squad-pms/refresh` |
+| `/api/people` | GET · PUT | Read · super admin | Roster · pick the home of a duplicate account | |
+| `/api/people/vacations` | POST, PATCH, DELETE | Write (editors: own days off) | Add, move, remove days off | `/api/people` (POST, PATCH, DELETE) |
+| `/api/people/borrows` | GET, POST | EM, super admin | People you can borrow · borrow one | `/api/people/borrow` |
+| `/api/access` | GET · PATCH, PUT | All roles · super admin | Access registry; PATCH turns sign-in on/off (squads are hidden, never deleted) | `/api/user-management` |
+| `/api/access/people` | POST, DELETE | Super admin | Create/update a person · remove (soft delete) | `/api/user-management/person` |
+| `/api/settings/app` | GET · PUT | Session · super admin | Allowed email domain | `/api/app-config` |
+| `/api/settings/sprint` | GET · PUT | Session · super admin | Shared sprint settings (`apply: now / next_sprint`) | `/api/sprint-settings` |
+| `/api/tracker/config` | GET, PUT | Super admin | Squad tracker settings | `/api/integrations/jira/config` |
+| `/api/tracker/status` | GET | Session | Is the tracker connected | `/api/integrations/jira/status` |
+| `/api/tracker/delivery` | GET, POST | EM, super admin | Delivery report · Excel export | `/api/integrations/jira/delivery` |
+| `/api/tracker/issues/preview` | GET | Read | Issue hover preview | `/api/integrations/jira/issues/preview` |
+| `/api/tracker/issues/{key}/comments` | GET · POST | Read · write | Comments | `/api/integrations/jira/issues/{key}/comments` |
+| `/api/tracker/issues/{key}/comments/{id}` | PUT, DELETE | Write | Edit/delete a comment | `/api/integrations/jira/issues/{key}/comments/{id}` |
+| `/api/tracker/users/mentions` | GET | Write | @mention suggestions | `/api/integrations/jira/mention-users` |
+| `/api/tracker/sprint/stories` | POST | Write | Move issues into the open sprint | `/api/integrations/jira/sprints/add` |
+| `/api/tracker/backlog/stories` | POST | Write | Move issues to the backlog | `/api/integrations/jira/sprints/clear` |
+| `/api/tracker/stories/changes` | POST | Write | Which stories changed in the tracker (POST because the baselines are in the body) | `/api/integrations/jira/tasks/check-remote-changes` |
+| `/api/tracker/stories/discovery` | POST | Write | Find EM/PM stories in the tracker | `/api/integrations/jira/tasks/discover-em` |
+| `/api/tracker/stories/{taskId}/pull` | POST | Write | Pull one story | `/api/integrations/jira/tasks/{taskId}/pull` |
+| `/api/tracker/stories/{taskId}/push` | POST | Write | Push one story | `/api/integrations/jira/tasks/{taskId}/push` |
+
+The old paths are thin files that re-export the new handlers, so tabs opened before a deploy keep working. Remove them once no old tab can be open (a few days after release). Pull and push keep their names because the app uses them as terms ("Push to Jira").
 
 Request bodies are validated with Zod ([src/lib/validation/apiBodies.ts](src/lib/validation/apiBodies.ts)) and size-limited: 256 KB by default, 4 MB for board, history and delivery.
 
@@ -612,7 +615,7 @@ An ESLint rule (`no-restricted-imports` in `eslint.config.mjs`) stops any code o
 2. Sign-in: use the same method with the new tool's **API key or personal access token**, checked against its "current user" endpoint in `verifySignIn`. If the tool has no such key, choose another sign-in method then.
 3. Re-point `@/lib/tracker` and `@/lib/tracker/shared` to the new tool's helpers (story-link format, sync tags, delivery rules).
 4. Data still uses Jira names: `JiraAccount`, `SquadJiraConfig` and the `jira*` columns. Rename them with Prisma `@map` (code names change, database columns stay) or a migration.
-5. The API paths and some UI text still say "Jira" (see E-5).
+5. API paths are neutral (`/api/tracker/...`); some UI text and the `clear-jira-token` path still say "Jira". Reword them for the new tool.
 
 ---
 
@@ -635,7 +638,7 @@ Tests sit next to the code (`*.test.ts`). There are no route, proxy or end-to-en
 | --- | --- |
 | How dates are calculated | `src/lib/scheduler/engine.ts`, `calendar.ts`, `statusReplan.ts` |
 | Capacity and utilization | `src/lib/scheduler/capacityBreakdown.ts`, `utilization.ts`, `src/lib/planner/sprintCapacity.ts` |
-| Shared sprint settings | `src/lib/scheduler/sharedSprintSettings.ts`, `src/lib/planner/sprintSettingsStore.ts`, `src/app/api/sprint-settings/` |
+| Shared sprint settings | `src/lib/scheduler/sharedSprintSettings.ts`, `src/lib/planner/sprintSettingsStore.ts`, `src/app/api/settings/sprint/` |
 | What gets saved and how | `src/lib/authz/squadStorage.ts`, `src/components/sync/PlannerServerSync.tsx`, `src/store/usePlannerStore.ts` |
 | Who can do what | `src/lib/access/control.ts`, `src/lib/access/server.ts`, `src/lib/planner/sprintLifecycleGuard.ts` |
 | Sign-in and sessions | `src/auth.ts`, `src/proxy.ts`, `src/lib/authz/` |
@@ -669,7 +672,7 @@ Status: ✅ done · 🔜 next · ⏳ later. Nothing below changes behaviour with
 | S-1 | **Critical** | ✅ Turning off access, changing a role or squad, or removing a person now signs them out | `SessionVersion` bump in `user-management` PATCH and `user-management/person` POST/DELETE |
 | S-2 | **High** | ✅ The last active super admin can no longer be disabled, demoted or removed | `assertActiveSuperAdminRemains` in `src/lib/access/registry.ts` |
 | S-3 | **High** | ✅ Sign-in rate limits are counted in Postgres, so every Vercel instance shares one count. Keys are stored hashed (no IPs or emails); if the database is down it falls back to the per-instance counter | `consumeSharedRateLimit` in `src/lib/security/rateLimit.ts`, table `RateLimitBucket` |
-| S-4 | **High** | ✅ `GET /api/user-management` and `GET /api/people` no longer write. The old one-time backfills had nothing left to do on staging or production and were removed; the Access save still creates missing profiles | Done |
+| S-4 | **High** | ✅ `GET /api/access` and `GET /api/people` no longer write. The old one-time backfills had nothing left to do on staging or production and were removed; the Access save still creates missing profiles | Done |
 | S-5 | Medium | ✅ Nonce-based CSP set per request in the proxy; scripts need the nonce, the browser may only connect to this site. Checked on a production build: every script carries the nonce and the page runs with no CSP errors | `src/lib/security/csp.ts` |
 | S-6 | Medium | ✅ The session check fails closed: a known revocation applies even when the database is down, and a session not checked for 15 minutes is treated as revoked. Short outages (a database waking up) keep people signed in | `revokedWhenCheckFails` in `src/lib/authz/sessionRevocation.ts` |
 | S-7 | Medium | ✅ A Jira token unused for 14 days (twice the session idle limit) is treated as gone and cleared; other expired tokens are cleared at each sign-in | `JIRA_TOKEN_TTL_MS` in `src/lib/authz/jiraAccountsStore.ts` |
@@ -677,7 +680,7 @@ Status: ✅ done · 🔜 next · ⏳ later. Nothing below changes behaviour with
 | S-9 | Medium | ✅ (part 1) `npm audit fix` within the current majors: Next.js 16.2 → 16.5.1 (closes the critical remote-code-execution advisories), zod, postcss, sharp, nanoid. Dependabot added. Still open, needs a major upgrade: Prisma 7 (dev tooling advisories), `exceljs` (archiver/unzipper/uuid advisories; the fix npm offers is a downgrade), `next-auth` stable when released | Plan the Prisma 7 upgrade; replace or patch `exceljs` |
 | S-10 | Low | ✅ API writes (POST/PUT/PATCH/DELETE) from a browser on another site are refused with 403 | `src/lib/security/sameOrigin.ts`, `src/proxy.ts` |
 | S-11 | Low | ✅ Validation errors list only the failed field names (`validationError`); no route sends Zod `details` any more | Done |
-| S-12 | Low | ✅ The Excel export body is checked with a Zod schema and the filename is built only from validated dates | `src/app/api/integrations/jira/delivery/route.ts` |
+| S-12 | Low | ✅ The Excel export body is checked with a Zod schema and the filename is built only from validated dates | `src/app/api/tracker/delivery/route.ts` |
 | S-13 | Low | ✅ Push and Pull use the squad's own Jira site | `syncTaskToJira` / `syncTaskFromJira` take the squad |
 | S-14 | Low | ✅ The logger redacts every field: emails masked, secret-named fields and token-like strings removed, text cut at 500 characters | `src/lib/logging/redact.ts` |
 
@@ -692,7 +695,7 @@ Status: ✅ done · 🔜 next · ⏳ later. Nothing below changes behaviour with
 | D-5 | **High** | ✅ (part 1) Archiving the same board twice (a retried Start New Sprint, or a second Restore) returns the existing archive instead of a duplicate. Part 2, moving Start New Sprint to one server transaction, needs the schedule engine on the server and stays open | `src/lib/history/sameSnapshot.ts` |
 | D-6 | Medium | ✅ Board saves take a per-squad lock first (`pg_advisory_xact_lock`), so two first saves of a new squad no longer race: the second waits and gets 409 | `writeSquadPlannerState` |
 | D-7 | Medium | ✅ Tasks and people keep their board order through an explicit `position` column | Migration `20261213210000_board_positions` |
-| D-8 | Medium | ✅ `GET /api/user-management` returns `registryVersion`; the Access save sends it back and gets 409 if someone else changed Access in between. Both reads skip the 30 s cache. Saves without a version still work | `src/lib/access/registryVersion.ts` |
+| D-8 | Medium | ✅ `GET /api/access` returns `registryVersion`; the Access save sends it back and gets 409 if someone else changed Access in between. Both reads skip the 30 s cache. Saves without a version still work | `src/lib/access/registryVersion.ts` |
 | D-9 | Medium | ✅ (database steps) Choosing a home squad and moving a person's home now run in one transaction each (home, borrows, roster rows, assignee map, Access user). Flows that call Jira between database steps (add person, grant access) are not wrapped, because a transaction must not stay open during a Jira call; they already undo their own partial writes on failure | `personRoster.ts`, `setPersonHomeSquad.ts` |
 | D-10 | Low | ✅ `TaskEstimatedBaseline`, `TaskNeedRemark` and `DashboardTaskOrder` now have a foreign key to their story (`ON DELETE CASCADE`). Checked first: no orphan rows on staging or production, so no data was changed | Migration `20261213240000_task_row_foreign_keys` |
 
@@ -703,7 +706,7 @@ Status: ✅ done · 🔜 next · ⏳ later. Nothing below changes behaviour with
 | P-1 | **High** | ✅ The board save writes only rows that changed (no change = no row writes); large changes (over 25 rows) are rewritten in bulk. Removing `pgbouncer=true` from the pooled URL also made inserts about 17x faster | `src/lib/authz/boardRows.ts`, `src/lib/db/pooledDatabaseUrl.ts` | Much faster saves, fewer conflicts |
 | P-2 | **High** | ✅ Added indexes: `JiraAccount.accountId`, `JiraAssigneeMap.jiraAccountId`, `TaskAssignee.resourceId`, `JiraAssigneeMap.resourceId` | Migration `20261213200000_add_lookup_indexes` | No table scans on save and person lookups |
 | P-3 | **High** | ✅ PM flags refresh 800 ms after link edits settle, ask Jira only about new links, and apply in one store update | `TaskTable.tsx` | Fewer Jira calls and re-renders |
-| P-4 | Medium | ✅ Read-only polling sends the board version (`If-None-Match`); an unchanged board answers 304 without reading the board. Hidden tabs do not poll and refresh when shown; a full reload still happens every 5 minutes | `PlannerServerSync.tsx`, `GET /api/planner-state` | Less traffic |
+| P-4 | Medium | ✅ Read-only polling sends the board version (`If-None-Match`); an unchanged board answers 304 without reading the board. Hidden tabs do not poll and refresh when shown; a full reload still happens every 5 minutes | `PlannerServerSync.tsx`, `GET /api/board` | Less traffic |
 | P-5 | Medium | ✅ The per-user `updateMany` loop in the board save is one statement; the Access save writes only new or changed squads (no upsert per squad); "Add to Jira sprint" moves up to 50 stories per Jira call and retries one by one only when a batch is rejected | `registry.ts`, `jiraSprintRemote.ts` | Fewer round trips |
 | P-6 | Medium | `TaskTable.tsx` is 6,000 lines; no code splitting | Split; `next/dynamic` for dialogs and Delivery | Smaller first load |
 | P-7 | Medium | ✅ The board is written to localStorage at most every 500 ms (pending writes flushed when the tab is hidden or closed). The stored content is unchanged, so a reload still restores the board | `src/store/throttledStorage.ts` | Smoother typing |
@@ -717,27 +720,9 @@ Status: ✅ done · 🔜 next · ⏳ later. Nothing below changes behaviour with
 | E-2 | **High** | ✅ Pull no longer returns raw internal error text | `pullFailureResponse` uses `toErrorResponse` |
 | E-3 | Medium | ✅ One error map (`toErrorResponse`) and a fixed `code` on every error response (section 12). Route catch blocks no longer pick their own status: generic failures are 500, only database outages are 503. Domain errors thrown with a status are now `PublicError`, so their message is shown instead of a generic one. `publicErrorResponse` removed | Done |
 | E-4 | Medium | ✅ Server catches that fall back to a default now log the failure (`logHandledError`): Jira provisioning, squad PM and EM lookups, Jira user email lookup, app config reads, person sync, token decryption. The fallbacks themselves are unchanged | Done |
-| E-5 | Medium | Inconsistent paths: verbs in URLs (`/add`, `/clear`, `/refresh`, `/pull`, `/push`), ids sometimes in the query, two resources under `/api/people`, squad delete under `user-management`, POSTs that only read | New layout below, with the old paths kept as aliases during the move |
+| E-5 | Medium | ✅ New layout without verbs in paths: `/api/board`, `/api/people/vacations`, `/api/people/borrows`, `/api/access`, `/api/settings/*`, `/api/tracker/*` (section 11). Old paths kept as aliases. The squad stays in the `x-squad-id` header (checked against the session) instead of the path | Done |
 | E-6 | Low | ✅ One squad-id reader (`getSquadIdFromRequest`) and one super-admin check (`isSuperAdminAccess`) in `src/lib/access/server.ts`; the route copies are gone (`isUnrestrictedUserManagement` stays for client code) | Done |
 
-Proposed endpoint layout (E-5):
-
-```text
-/api/auth/...                                 unchanged
-/api/squads                 GET, POST         list, create
-/api/squads/{id}            PATCH, DELETE     update, soft delete
-/api/squads/{id}/board      GET, PUT          planner state
-/api/squads/{id}/history    GET, POST         archives
-/api/squads/{id}/history/{archiveId}  GET, POST(restore)
-/api/squads/{id}/people     GET               roster
-/api/squads/{id}/borrows    GET, POST
-/api/people/{id}/vacations  GET, POST, PATCH, DELETE
-/api/access                 GET, PUT          access registry
-/api/access/people/{id}     PUT, DELETE
-/api/settings/app           GET, PUT
-/api/settings/sprint        GET, PUT
-/api/tracker/...            Jira routes behind one interface (A-1)
-```
 
 ### Architecture and code quality
 

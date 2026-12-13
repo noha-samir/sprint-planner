@@ -481,7 +481,7 @@ const searchMissingJiraStories = async (
   squadId: string,
 ): Promise<{ stories: DiscoveredBoardStory[]; warning: string | null; error: string | null }> => {
   try {
-    const response = await fetch("/api/integrations/jira/tasks/discover-em", {
+    const response = await fetch("/api/tracker/stories/discovery", {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-squad-id": squadId },
       body: JSON.stringify({
@@ -691,7 +691,7 @@ export function TaskTable() {
     let cancelled = false;
     const loadSquadPms = async () => {
       try {
-        const response = await fetch(`/api/squad-pms?squadId=${encodeURIComponent(activeSquadId)}`, {
+        const response = await fetch(`/api/squads/pms?squadId=${encodeURIComponent(activeSquadId)}`, {
           headers: { "x-squad-id": activeSquadId },
           cache: "no-store",
         });
@@ -747,7 +747,7 @@ export function TaskTable() {
       const issueKeys = issueKeyFingerprint.split(",").filter((key) => key && !refreshed.has(key));
       if (issueKeys.length === 0) return;
       try {
-        const response = await fetch("/api/squad-pms/refresh", {
+        const response = await fetch("/api/squads/pms/story-flags", {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
@@ -1550,7 +1550,7 @@ export function TaskTable() {
       markJiraRunning(task.id);
       try {
         const response = await fetchWithOneRetry(() =>
-          fetch(`/api/integrations/jira/tasks/${encodeURIComponent(task.id)}/pull`, {
+          fetch(`/api/tracker/stories/${encodeURIComponent(task.id)}/pull`, {
             method: "POST",
             headers: {
               "Content-Type": "application/json",
@@ -1695,7 +1695,7 @@ export function TaskTable() {
    */
   const checkRemoteJiraChanges = async (squadId: string, tasksToCheck: Task[]): Promise<RemoteChangedTask[] | null> => {
     try {
-      const response = await fetch("/api/integrations/jira/tasks/check-remote-changes", {
+      const response = await fetch("/api/tracker/stories/changes", {
         method: "POST",
         headers: { "Content-Type": "application/json", "x-squad-id": squadId },
         body: JSON.stringify({
@@ -1834,7 +1834,7 @@ export function TaskTable() {
       await mapWithConcurrency(eligibleTasks, JIRA_SYNC_CONCURRENCY, async (task) => {
         markJiraRunning(task.id);
         try {
-          const response = await fetch(`/api/integrations/jira/tasks/${encodeURIComponent(task.id)}/push`, {
+          const response = await fetch(`/api/tracker/stories/${encodeURIComponent(task.id)}/push`, {
             method: "POST",
             headers: {
               "Content-Type": "application/json",
@@ -2584,7 +2584,7 @@ export function TaskTable() {
         : "Reading the open sprints, then updating the tickets…",
     });
     try {
-      const response = await fetch("/api/integrations/jira/sprints/add", {
+      const response = await fetch("/api/tracker/sprint/stories", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -2685,7 +2685,7 @@ export function TaskTable() {
         detail: "Removing the selected stories from their Jira sprint…",
       });
       try {
-        const response = await fetch("/api/integrations/jira/sprints/clear", {
+        const response = await fetch("/api/tracker/backlog/stories", {
           method: "POST",
           headers: {
             "Content-Type": "application/json",

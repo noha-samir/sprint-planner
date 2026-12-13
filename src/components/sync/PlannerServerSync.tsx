@@ -140,7 +140,7 @@ export function PlannerServerSync() {
         initializedSquadRef.current = activeSquadId ?? null;
       }
       try {
-        const response = await fetch("/api/planner-state", {
+        const response = await fetch("/api/board", {
           cache: "no-store",
           headers: squadHeaders,
           signal: controller.signal,
@@ -308,7 +308,7 @@ export function PlannerServerSync() {
       try {
         // Safety net: take the full board at least every few minutes even if the version looks unchanged.
         const conditional = etag && Date.now() - lastFullAt < FULL_REFRESH_MS;
-        const response = await fetch("/api/planner-state", {
+        const response = await fetch("/api/board", {
           cache: "no-store",
           headers: conditional ? { ...squadHeaders, "If-None-Match": etag! } : squadHeaders,
           signal: controller.signal,

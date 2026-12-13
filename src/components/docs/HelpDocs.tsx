@@ -266,11 +266,11 @@ export function HelpDocs() {
         <pre className="overflow-x-auto rounded-2xl border border-slate-200 bg-slate-900 p-4 text-[11px] leading-relaxed text-slate-100">
 {`Sign-in (Jira email + token)
         ↓
-Hydrate board  GET /api/planner-state
+Hydrate board  GET /api/board
         ↓
 Edit in Dashboard (Zustand)
         ↓
-Save           POST /api/planner-state  →  Neon Postgres`}
+Save           PUT /api/board   →  Neon Postgres`}
         </pre>
       </section>
     </div>

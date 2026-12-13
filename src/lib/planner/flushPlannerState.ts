@@ -41,8 +41,8 @@ const postPlannerState = async (sid: string): Promise<PlannerSaveResult> => {
   const { tasks, resources, config, plannerMeta, timelineStartDate, lastServerUpdatedAt, lastLocalMutationAt } =
     usePlannerStore.getState();
   try {
-    const response = await fetch("/api/planner-state", {
-      method: "POST",
+    const response = await fetch("/api/board", {
+      method: "PUT",
       headers: {
         "Content-Type": "application/json",
         "x-squad-id": sid,
@@ -90,7 +90,7 @@ export const loadSquadBoard = async (squadId: string): Promise<SquadBoardLoad> =
   const sid = squadId.trim();
   if (!sid) return { status: "failed" };
   try {
-    const response = await fetch("/api/planner-state", {
+    const response = await fetch("/api/board", {
       cache: "no-store",
       headers: { "x-squad-id": sid },
     });
@@ -124,7 +124,7 @@ export const loadSquadBoard = async (squadId: string): Promise<SquadBoardLoad> =
  */
 const fetchServerPlannerSnapshot = async (squadId: string): Promise<ServerPlannerSnapshot | null> => {
   try {
-    const response = await fetch("/api/planner-state", {
+    const response = await fetch("/api/board", {
       cache: "no-store",
       headers: { "x-squad-id": squadId },
     });

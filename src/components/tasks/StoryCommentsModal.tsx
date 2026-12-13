@@ -61,7 +61,7 @@ export function StoryCommentsModal({ issueKey, storyLink, storyName, squadId, ca
   const [actionError, setActionError] = useState<string | null>(null);
   const requestIdRef = useRef(0);
 
-  const baseUrl = `/api/integrations/jira/issues/${encodeURIComponent(issueKey)}/comments`;
+  const baseUrl = `/api/tracker/issues/${encodeURIComponent(issueKey)}/comments`;
   const headers = { "Content-Type": "application/json", "x-squad-id": squadId ?? "" };
   const browseUrl = buildJiraIssueBrowseUrl(storyLink, issueKey);
 

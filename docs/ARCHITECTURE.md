@@ -53,8 +53,8 @@ flowchart TB
 
 ### Load and save (`src/components/sync/PlannerServerSync.tsx`)
 
-- On squad change: `GET /api/planner-state`, then hydrate the store.
-- After an edit by someone who can write: wait about 900 ms, then `POST /api/planner-state` with the whole board and the version it was loaded at (`baseUpdatedAt`). Saves in one tab run one at a time.
+- On squad change: `GET /api/board`, then hydrate the store.
+- After an edit by someone who can write: wait about 900 ms, then `PUT /api/board` with the whole board and the version it was loaded at (`baseUpdatedAt`). Saves in one tab run one at a time.
 - Read-only users reload every 30 seconds.
 - On `409 STALE_WRITE`, the app reloads the server board.
 
@@ -94,7 +94,7 @@ flowchart TB
 
 ### Board version for server-side people edits (`src/lib/planner/boardVersion.ts`)
 
-Borrow, add person, home moves and Jira renames change `Resource` rows outside a board save. They call `bumpBoardVersion(squadId)`, so any tab still on the old version gets 409 instead of overwriting the change. The routes (`/api/people/borrow`, `/api/user-management/person`) wrap the work in `trackBoardVersions` and return `boardVersions`; the tab that made the change keeps the new version (`adoptBoardVersions` in the planner store) only when it had already seen the previous one.
+Borrow, add person, home moves and Jira renames change `Resource` rows outside a board save. They call `bumpBoardVersion(squadId)`, so any tab still on the old version gets 409 instead of overwriting the change. The routes (`/api/people/borrows`, `/api/access/people`) wrap the work in `trackBoardVersions` and return `boardVersions`; the tab that made the change keeps the new version (`adoptBoardVersions` in the planner store) only when it had already seen the previous one.
 
 ### Rate limiting (`src/lib/security/rateLimit.ts`)
 

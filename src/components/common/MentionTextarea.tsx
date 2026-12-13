@@ -70,7 +70,7 @@ export function MentionTextarea({
     setLoading(true);
     const timer = window.setTimeout(async () => {
       try {
-        const response = await fetch(`/api/integrations/jira/mention-users?q=${encodeURIComponent(key)}`, {
+        const response = await fetch(`/api/tracker/users/mentions?q=${encodeURIComponent(key)}`, {
           headers: { "x-squad-id": squadId },
         });
         const body = (await response.json()) as { users?: MentionSuggestion[]; error?: string };

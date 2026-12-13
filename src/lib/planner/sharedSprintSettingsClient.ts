@@ -25,7 +25,7 @@ export const loadSharedSprintSettings = (force = false): Promise<void> => {
   if (state.settings && !force) return Promise.resolve();
   inflight = (async () => {
     try {
-      const response = await fetch("/api/sprint-settings", { cache: "no-store" });
+      const response = await fetch("/api/settings/sprint", { cache: "no-store" });
       if (!response.ok) {
         setState({ settings: state.settings, error: await readError(response, "Could not load the sprint settings.") });
         return;
@@ -70,7 +70,7 @@ export const saveSharedSprintSettings = async (
   settings: SharedSprintSettings,
   apply: SprintSettingsApplyMode,
 ): Promise<string | null> => {
-  const response = await fetch("/api/sprint-settings", {
+  const response = await fetch("/api/settings/sprint", {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ ...settings, apply }),

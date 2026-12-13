@@ -66,8 +66,8 @@ export function JiraConnectionFields({ squadHeaders, readOnly = false, plain = f
     setMessage(null);
     try {
       const [statusRes, configRes] = await Promise.all([
-        fetch("/api/integrations/jira/status", { cache: "no-store", headers: squadHeaders }),
-        fetch("/api/integrations/jira/config", { cache: "no-store", headers: squadHeaders }),
+        fetch("/api/tracker/status", { cache: "no-store", headers: squadHeaders }),
+        fetch("/api/tracker/config", { cache: "no-store", headers: squadHeaders }),
       ]);
       if (statusRes.ok) {
         setStatus((await statusRes.json()) as JiraStatus);
@@ -100,7 +100,7 @@ export function JiraConnectionFields({ squadHeaders, readOnly = false, plain = f
     setSaving(true);
     setMessage(null);
     try {
-      const response = await fetch("/api/integrations/jira/config", {
+      const response = await fetch("/api/tracker/config", {
         method: "PUT",
         headers: { "Content-Type": "application/json", ...squadHeaders },
         body: JSON.stringify({

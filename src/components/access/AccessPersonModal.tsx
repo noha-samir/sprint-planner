@@ -100,7 +100,7 @@ export function AccessPersonModal({ open, editing, initial, squads, credentialSq
         : `Checking Jira for "${name}"…`,
     );
     try {
-      const response = await fetch("/api/user-management/person", {
+      const response = await fetch("/api/access/people", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

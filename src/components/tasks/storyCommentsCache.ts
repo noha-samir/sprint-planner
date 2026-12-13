@@ -43,7 +43,7 @@ export const fetchStoryComments = (issueKey: string, squadId: string): Promise<S
 
   const request = (async (): Promise<StoryCommentsResult> => {
     try {
-      const response = await fetch(`/api/integrations/jira/issues/${encodeURIComponent(issueKey)}/comments`, {
+      const response = await fetch(`/api/tracker/issues/${encodeURIComponent(issueKey)}/comments`, {
         headers: { "x-squad-id": squadId },
       });
       if (!response.ok) return { error: await readCommentsApiError(response, "Could not load Jira comments.") };

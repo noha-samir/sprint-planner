@@ -83,7 +83,7 @@ describe("savePlannerAfterJiraSync", () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async (_url: string, init?: { method?: string; body?: string }) => {
-        if (init?.method === "POST") {
+        if (init?.method === "PUT") {
           postBodies.push(JSON.parse(init.body ?? "{}"));
           postCount += 1;
           return postCount === 1
@@ -110,7 +110,7 @@ describe("savePlannerAfterJiraSync", () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async (_url: string, init?: { method?: string }) =>
-        init?.method === "POST" ? jsonResponse(409, { code: "STALE_WRITE" }) : jsonResponse(200, snapshot),
+        init?.method === "PUT" ? jsonResponse(409, { code: "STALE_WRITE" }) : jsonResponse(200, snapshot),
       ),
     );
 
