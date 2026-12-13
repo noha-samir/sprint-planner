@@ -123,7 +123,7 @@ describe("resourceInsightTasks", () => {
   });
 
   it("uses a Technical Task's FE/BE subtask assignees over the issue assignee and splits Dev hours", () => {
-    const feSara: Resource = { name: "Sara", type: "FE" };
+    const feSara: Resource = { name: "Jordan", type: "FE" };
     const roster = [beAlex, feSara];
     const technical = baseTask({
       issueType: "Technical Task",
@@ -135,7 +135,7 @@ describe("resourceInsightTasks", () => {
         lastPushedAt: null,
         subtasks: [
           { key: "BR-2", role: "be", assigneeName: "Alex Rivera", hours: 6 },
-          { key: "BR-3", role: "fe", assigneeName: "Sara", hours: 4 },
+          { key: "BR-3", role: "fe", assigneeName: "Jordan", hours: 4 },
         ],
       },
     });

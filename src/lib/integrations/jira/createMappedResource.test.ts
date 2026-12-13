@@ -169,20 +169,20 @@ describe("createMappedResource", () => {
       accountId: "acct-new",
       displayName: "New Person",
       capacityHours: 80,
-      email: "new.person@bosta.co",
+      email: "new.person@example.com",
     });
 
     expect(grantReviewerAccess).toHaveBeenCalledWith(
       "ventures",
       "acct-new",
       "Backend",
-      "new.person@bosta.co",
+      "new.person@example.com",
     );
     expect(syncPersonFromAccount).toHaveBeenCalledWith(
       "ventures",
       "New Person",
       "acct-new",
-      "new.person@bosta.co",
+      "new.person@example.com",
     );
   });
 

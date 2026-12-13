@@ -21,8 +21,8 @@ const isWordChar = (char: string | undefined): boolean => Boolean(char && /[\p{L
 
 /**
  * Split text into plain runs and "@Display Name" mentions of the given people.
- * At each "@" the longest matching name wins (so "@Ali Hassan" beats "@Ali"), and the name must end at a
- * word boundary ("@Alia" does not match "Ali").
+ * At each "@" the longest matching name wins (so "@Quinn Hayes" beats "@Quinn"), and the name must end at a
+ * word boundary ("@Quinna" does not match "Quinn").
  * @param text - Comment text.
  * @param mentions - People that may be mentioned.
  * @returns Segments in order; joining their text gives back the input.

@@ -37,8 +37,8 @@ describe("syncEligibility", () => {
     expect(taskHasJiraDevWork(task({ feDevs: ["Jordan"] }))).toBe(true);
     expect(taskHasJiraDevWork(task({ androidHours: 3 }))).toBe(true);
     expect(taskHasJiraDevWork(task({ androidDevs: ["Avery"] }))).toBe(true);
-    expect(taskHasJiraDevWork(task({ iosDevs: ["Omar"], needsIos: true }))).toBe(true);
-    expect(taskHasJiraDevWork(task({ iosDevs: ["Omar"] }))).toBe(false);
+    expect(taskHasJiraDevWork(task({ iosDevs: ["Morgan"], needsIos: true }))).toBe(true);
+    expect(taskHasJiraDevWork(task({ iosDevs: ["Morgan"] }))).toBe(false);
     expect(taskHasJiraDevWork(task({ qcHours: 2, qcs: ["Alice"], productManagers: ["Taylor"] }))).toBe(false);
     expect(taskHasJiraDevWork(task())).toBe(false);
   });

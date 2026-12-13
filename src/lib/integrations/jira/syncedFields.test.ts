@@ -19,7 +19,7 @@ const baseTask = (overrides: Partial<Task> = {}): Task => ({
   beHours: 6,
   androidDevs: [],
   androidHours: 0,
-  iosDevs: ["Omar"],
+  iosDevs: ["Morgan"],
   iosHours: 5,
   needsIos: false,
   integrationHours: 0,
@@ -149,7 +149,7 @@ describe("buildRevertToJiraPatch", () => {
 
     const patch = buildRevertToJiraPatch(edited);
 
-    expect(patch).toMatchObject({ iosHours: 5, iosDevs: ["Omar"], needsIos: true });
+    expect(patch).toMatchObject({ iosHours: 5, iosDevs: ["Morgan"], needsIos: true });
     expect(listJiraPendingChanges({ ...edited, ...patch })).toEqual([]);
   });
 });

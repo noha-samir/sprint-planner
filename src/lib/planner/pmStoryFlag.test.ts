@@ -19,11 +19,11 @@ describe("resolveIsPmStory", () => {
 describe("expandSquadPmMatchNames", () => {
   it("adds nicknames for matching PM roster people", () => {
     expect(
-      expandSquadPmMatchNames(["Taylor Ahmed"], [
-        { name: "Taylor Ahmed", nickname: "Taylor", type: "PM" },
+      expandSquadPmMatchNames(["Taylor Taylor"], [
+        { name: "Taylor Taylor", nickname: "Taylor", type: "PM" },
         { name: "Other PM", nickname: "O", type: "PM" },
       ]),
-    ).toEqual(expect.arrayContaining(["Taylor Ahmed", "Taylor"]));
+    ).toEqual(expect.arrayContaining(["Taylor Taylor", "Taylor"]));
   });
 
   it("falls back to PM roster when API names are empty", () => {

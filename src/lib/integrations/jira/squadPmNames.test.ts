@@ -47,22 +47,22 @@ describe("resolveSquadPmRosterNames", () => {
     vi.mocked(prisma.squad.findUnique).mockResolvedValue({ pmEmails: [] } as never);
     vi.mocked(prisma.resource.findMany).mockResolvedValue([
       { name: "Morgan Price", nickname: null, jiraMappings: [] },
-      { name: "Ahmed Sharaf", nickname: null, jiraMappings: [] },
+      { name: "Taylor Brooks", nickname: null, jiraMappings: [] },
     ] as never);
     vi.mocked(readSquadJiraConfig).mockResolvedValue({
       assigneeMap: {
-        "Morgan Price": "acct-ali",
-        "Ahmed Sharaf": "acct-sharaf",
+        "Morgan Price": "acct-quinn",
+        "Taylor Brooks": "acct-sharaf",
       },
       productManagerName: "Morgan Price",
-      productManagerJiraAccountId: "acct-ali",
+      productManagerJiraAccountId: "acct-quinn",
     } as never);
 
     const result = await resolveSquadPmRosterNames("ventures");
 
     expect(result.pmEmails).toEqual([]);
-    expect(result.pmNames).toEqual(expect.arrayContaining(["Morgan Price", "Ahmed Sharaf"]));
-    expect(result.pmAccountIds).toEqual(expect.arrayContaining(["acct-ali", "acct-sharaf"]));
+    expect(result.pmNames).toEqual(expect.arrayContaining(["Morgan Price", "Taylor Brooks"]));
+    expect(result.pmAccountIds).toEqual(expect.arrayContaining(["acct-quinn", "acct-sharaf"]));
   });
 
   it("still resolves User Management pmEmails when present", async () => {

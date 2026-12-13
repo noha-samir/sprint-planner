@@ -1,37 +1,37 @@
 import { describe, expect, it } from "vitest";
 import { findActiveMentionQuery, formatCommentTime, mentionsUsedInText, splitTextByMentions } from "./commentText";
 
-const sara = { accountId: "acc-sara", displayName: "Sara Adel" };
-const omar = { accountId: "acc-omar", displayName: "Omar" };
+const jordan = { accountId: "acc-jordan", displayName: "Jordan Reed" };
+const morgan = { accountId: "acc-morgan", displayName: "Morgan" };
 
 describe("splitTextByMentions", () => {
   it("splits mentions out and joins back to the same text", () => {
-    const text = "cc @Sara Adel, @Omar.";
-    const segments = splitTextByMentions(text, [sara, omar]);
+    const text = "cc @Jordan Reed, @Morgan.";
+    const segments = splitTextByMentions(text, [jordan, morgan]);
     expect(segments.map((segment) => segment.text).join("")).toBe(text);
     expect(segments.filter((segment) => segment.mention).map((segment) => segment.mention?.accountId)).toEqual([
-      "acc-sara",
-      "acc-omar",
+      "acc-jordan",
+      "acc-morgan",
     ]);
   });
 });
 
 describe("mentionsUsedInText", () => {
   it("drops picked people whose @name was erased", () => {
-    expect(mentionsUsedInText("thanks @Omar", [sara, omar])).toEqual([omar]);
+    expect(mentionsUsedInText("thanks @Morgan", [jordan, morgan])).toEqual([morgan]);
   });
 });
 
 describe("findActiveMentionQuery", () => {
   it("finds the @query before the caret, including full names", () => {
-    expect(findActiveMentionQuery("hi @Sara Ad", 11)).toEqual({ start: 3, query: "Sara Ad" });
+    expect(findActiveMentionQuery("hi @Jordan Re", 13)).toEqual({ start: 3, query: "Jordan Re" });
     expect(findActiveMentionQuery("@", 1)).toEqual({ start: 0, query: "" });
   });
 
   it("ignores e-mails, line breaks and finished words", () => {
     expect(findActiveMentionQuery("me@example.com", 14)).toBeNull();
-    expect(findActiveMentionQuery("@Sara\nnext", 10)).toBeNull();
-    expect(findActiveMentionQuery("@Sara  done", 11)).toBeNull();
+    expect(findActiveMentionQuery("@Jordan\nnext", 10)).toBeNull();
+    expect(findActiveMentionQuery("@Jordan  done", 11)).toBeNull();
     expect(findActiveMentionQuery("no mention", 10)).toBeNull();
   });
 });

@@ -116,7 +116,7 @@ export const buildResourceSets = (resources: Resource[]) => {
 };
 
 /**
- * Split an assignee cell ("Ali, Sara") and keep only names on the roster for that role.
+ * Split an assignee cell ("Quinn, Jordan") and keep only names on the roster for that role.
  * @param raw - Cell text; names separated by commas, semicolons or new lines.
  * @param label - Role label used in warnings, e.g. "BE".
  * @param knownNames - Roster names for that role (see `buildResourceSets`).

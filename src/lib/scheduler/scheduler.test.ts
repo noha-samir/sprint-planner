@@ -623,7 +623,7 @@ describe("scheduler behavior", () => {
     };
     const resources: Resource[] = [
       { name: "BE-Alex", type: "BE" },
-      { name: "BE-Sara", type: "BE" },
+      { name: "BE-Jordan", type: "BE" },
       { name: "FE-Mina", type: "FE" },
       { name: "FE-Yara", type: "FE" },
       { name: "QC-Hoda", type: "QC" },
@@ -655,7 +655,7 @@ describe("scheduler behavior", () => {
         storyName: "Address Validation",
         storyLink: "https://example.com/story-b",
         poPriority: null,
-        beDevs: ["BE-Alex", "BE-Sara"],
+        beDevs: ["BE-Alex", "BE-Jordan"],
         beHours: 14,
         androidDevs: [],
         androidHours: 0,
@@ -676,7 +676,7 @@ describe("scheduler behavior", () => {
         storyName: "Payment Failure Retry",
         storyLink: "https://example.com/story-c",
         poPriority: null,
-        beDevs: ["BE-Sara"],
+        beDevs: ["BE-Jordan"],
         beHours: 10,
         androidDevs: [],
         androidHours: 0,
@@ -990,7 +990,7 @@ describe("scheduler behavior", () => {
       { name: "BE-1", type: "BE" },
       { name: "FE-1", type: "FE" },
       { name: "Attar", type: "MO" },
-      { name: "Hassan", type: "MO" },
+      { name: "Hayes", type: "MO" },
       { name: "QC-1", type: "QC" },
     ];
     const flags = {
@@ -1012,7 +1012,7 @@ describe("scheduler behavior", () => {
         beHours: 0,
         androidDevs: ["Attar"],
         androidHours: 8,
-        iosDevs: ["Hassan"],
+        iosDevs: ["Hayes"],
         iosHours: 16,
         needsIos: true,
         moStartDate: null,
@@ -1036,7 +1036,7 @@ describe("scheduler behavior", () => {
   it("skips iOS work when needsIos is false even if iosHours are set", () => {
     const resources: Resource[] = [
       { name: "Attar", type: "MO" },
-      { name: "Hassan", type: "MO" },
+      { name: "Hayes", type: "MO" },
       { name: "QC-1", type: "QC" },
     ];
     const flags = {
@@ -1058,7 +1058,7 @@ describe("scheduler behavior", () => {
         beHours: 0,
         androidDevs: ["Attar"],
         androidHours: 8,
-        iosDevs: ["Hassan"],
+        iosDevs: ["Hayes"],
         iosHours: 40,
         needsIos: false,
         moStartDate: null,

@@ -34,14 +34,14 @@ describe("personIdentity", () => {
 
     const result = await linkPersonKeys({
       accountId: "acc-1",
-      email: "a@bosta.co",
+      email: "a@example.com",
       squadId: "edge",
       resourceName: "Ada",
     });
 
     expect(result.userId).toBe("user-1");
     expect(prisma.user.updateMany).toHaveBeenCalledWith({
-      where: { email: "a@bosta.co" },
+      where: { email: "a@example.com" },
       data: { jiraAccountId: "acc-1" },
     });
     expect(prisma.resource.updateMany).toHaveBeenCalled();

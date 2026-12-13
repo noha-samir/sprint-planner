@@ -10,8 +10,8 @@ import {
 import { JiraApiError } from "./jiraErrors";
 
 const credentials = { siteUrl: "https://example.atlassian.net", email: "me@example.com", apiToken: "token" };
-const ali = { accountId: "acc-ali", displayName: "Ali" };
-const aliHassan = { accountId: "acc-ali-h", displayName: "Ali Hassan" };
+const quinn = { accountId: "acc-quinn", displayName: "Quinn" };
+const aliHassan = { accountId: "acc-quinn-h", displayName: "Quinn Hayes" };
 
 const jsonResponse = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -22,7 +22,7 @@ afterEach(() => {
 
 describe("buildCommentAdf", () => {
   it("turns picked @names into mention nodes and keeps the rest as text", () => {
-    const adf = buildCommentAdf("Hi @Ali please check", [ali]);
+    const adf = buildCommentAdf("Hi @Quinn please check", [quinn]);
     expect(adf).toEqual({
       type: "doc",
       version: 1,
@@ -31,7 +31,7 @@ describe("buildCommentAdf", () => {
           type: "paragraph",
           content: [
             { type: "text", text: "Hi " },
-            { type: "mention", attrs: { id: "acc-ali", text: "@Ali" } },
+            { type: "mention", attrs: { id: "acc-quinn", text: "@Quinn" } },
             { type: "text", text: " please check" },
           ],
         },
@@ -49,26 +49,26 @@ describe("buildCommentAdf", () => {
   });
 
   it("prefers the longest name when one name is a prefix of another", () => {
-    const nodes = buildCommentAdf("@Ali Hassan and @Ali", [ali, aliHassan]).content?.[0].content;
+    const nodes = buildCommentAdf("@Quinn Hayes and @Quinn", [quinn, aliHassan]).content?.[0].content;
     expect(nodes).toEqual([
-      { type: "mention", attrs: { id: "acc-ali-h", text: "@Ali Hassan" } },
+      { type: "mention", attrs: { id: "acc-quinn-h", text: "@Quinn Hayes" } },
       { type: "text", text: " and " },
-      { type: "mention", attrs: { id: "acc-ali", text: "@Ali" } },
+      { type: "mention", attrs: { id: "acc-quinn", text: "@Quinn" } },
     ]);
   });
 
   it("does not mention when the name continues into another word or was edited", () => {
-    const nodes = buildCommentAdf("@Alia and @Al", [ali]).content?.[0].content;
-    expect(nodes).toEqual([{ type: "text", text: "@Alia and @Al" }]);
+    const nodes = buildCommentAdf("@Quinna and @Al", [quinn]).content?.[0].content;
+    expect(nodes).toEqual([{ type: "text", text: "@Quinna and @Al" }]);
   });
 });
 
 describe("commentAdfToDraft", () => {
   it("round-trips text and mentions built by buildCommentAdf", () => {
-    const text = "Hi @Ali Hassan\nsecond line @Ali";
-    const draft = commentAdfToDraft(buildCommentAdf(text, [ali, aliHassan]));
+    const text = "Hi @Quinn Hayes\nsecond line @Quinn";
+    const draft = commentAdfToDraft(buildCommentAdf(text, [quinn, aliHassan]));
     expect(draft.text).toBe(text);
-    expect(draft.mentions).toEqual([aliHassan, ali]);
+    expect(draft.mentions).toEqual([aliHassan, quinn]);
   });
 
   it("reads Jira mentions stored without the @ and dedupes repeated people", () => {
@@ -78,15 +78,15 @@ describe("commentAdfToDraft", () => {
         {
           type: "paragraph",
           content: [
-            { type: "mention", attrs: { id: "acc-1", text: "Sara" } },
+            { type: "mention", attrs: { id: "acc-1", text: "Jordan" } },
             { type: "text", text: " ping " },
-            { type: "mention", attrs: { id: "acc-1", text: "@Sara" } },
+            { type: "mention", attrs: { id: "acc-1", text: "@Jordan" } },
           ],
         },
         { type: "paragraph", content: [{ type: "text", text: "next" }] },
       ],
     });
-    expect(draft).toEqual({ text: "@Sara ping @Sara\nnext", mentions: [{ accountId: "acc-1", displayName: "Sara" }] });
+    expect(draft).toEqual({ text: "@Jordan ping @Jordan\nnext", mentions: [{ accountId: "acc-1", displayName: "Jordan" }] });
   });
 
   it("keeps plain string bodies", () => {
@@ -157,19 +157,19 @@ describe("Jira comment API calls", () => {
 
   it("posts an ADF body and returns the created comment as own", async () => {
     const fetchMock = vi.fn(async () =>
-      jsonResponse({ id: "5", author: { accountId: "me", displayName: "Me" }, body: buildCommentAdf("@Ali hi", [ali]) }),
+      jsonResponse({ id: "5", author: { accountId: "me", displayName: "Me" }, body: buildCommentAdf("@Quinn hi", [quinn]) }),
     );
     vi.stubGlobal("fetch", fetchMock);
 
-    const comment = await addIssueComment(credentials, "BR-1", { text: "@Ali hi", mentions: [ali] });
+    const comment = await addIssueComment(credentials, "BR-1", { text: "@Quinn hi", mentions: [quinn] });
 
     const init = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
     expect(init[1].method).toBe("POST");
     expect(JSON.parse(String(init[1].body)).body.content[0].content[0]).toEqual({
       type: "mention",
-      attrs: { id: "acc-ali", text: "@Ali" },
+      attrs: { id: "acc-quinn", text: "@Quinn" },
     });
-    expect(comment).toMatchObject({ id: "5", isOwn: true, text: "@Ali hi", mentions: [ali] });
+    expect(comment).toMatchObject({ id: "5", isOwn: true, text: "@Quinn hi", mentions: [quinn] });
   });
 
   it("throws a JiraApiError with Jira's status when the delete is refused", async () => {

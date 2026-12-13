@@ -219,7 +219,7 @@ describe("syncTaskToJira", () => {
       subtasks: [
         { key: "BR-FE", role: "fe", assigneeName: "Jordan", hours: 4, status: "In Progress" },
         { key: "BR-QA", role: "be", assigneeName: "Quinn", hours: 1, status: "Done" },
-        { key: "BR-X", role: "fe", assigneeName: "Ali", hours: 1, status: "Cancelled" },
+        { key: "BR-X", role: "fe", assigneeName: "Quinn", hours: 1, status: "Cancelled" },
       ],
     };
 

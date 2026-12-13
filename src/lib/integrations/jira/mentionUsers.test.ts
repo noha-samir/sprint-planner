@@ -7,7 +7,7 @@ import { searchJiraUsers } from "./userSearch";
 import { JiraApiError } from "./jiraErrors";
 
 const credentials = { siteUrl: "https://example.atlassian.net", email: "me@example.com", apiToken: "token" };
-const assigneeMap = { "Sara Adel": "acc-sara", "Omar Ali": "acc-omar", "No Account": "" };
+const assigneeMap = { "Jordan Reed": "acc-jordan", "Morgan Quinn": "acc-morgan", "No Account": "" };
 const searchMock = vi.mocked(searchJiraUsers);
 
 beforeEach(() => {
@@ -16,32 +16,32 @@ beforeEach(() => {
 
 describe("rosterMentionSuggestions", () => {
   it("filters roster names case-insensitively and skips people without a Jira account", () => {
-    expect(rosterMentionSuggestions(assigneeMap, "ali")).toEqual([
-      { accountId: "acc-omar", displayName: "Omar Ali", onRoster: true },
+    expect(rosterMentionSuggestions(assigneeMap, "quinn")).toEqual([
+      { accountId: "acc-morgan", displayName: "Morgan Quinn", onRoster: true },
     ]);
     expect(rosterMentionSuggestions(assigneeMap, "").map((person) => person.displayName)).toEqual([
-      "Omar Ali",
-      "Sara Adel",
+      "Jordan Reed",
+      "Morgan Quinn",
     ]);
   });
 });
 
 describe("suggestMentionUsers", () => {
   it("does not call Jira for queries shorter than 2 characters", async () => {
-    const result = await suggestMentionUsers(credentials, { assigneeMap }, "s");
+    const result = await suggestMentionUsers(credentials, { assigneeMap }, "j");
     expect(searchMock).not.toHaveBeenCalled();
-    expect(result.map((person) => person.accountId)).toEqual(["acc-sara"]);
+    expect(result.map((person) => person.accountId)).toEqual(["acc-jordan"]);
   });
 
   it("lists roster first, then Jira users not already on the roster", async () => {
     searchMock.mockResolvedValue([
-      { accountId: "acc-sara", displayName: "Sara Adel" },
-      { accountId: "acc-sarah", displayName: "Sarah Nabil" },
+      { accountId: "acc-jordan", displayName: "Jordan Reed" },
+      { accountId: "acc-jordana", displayName: "Jordana Park" },
     ]);
-    const result = await suggestMentionUsers(credentials, { assigneeMap }, "sar");
+    const result = await suggestMentionUsers(credentials, { assigneeMap }, "jor");
     expect(result).toEqual([
-      { accountId: "acc-sara", displayName: "Sara Adel", onRoster: true },
-      { accountId: "acc-sarah", displayName: "Sarah Nabil", onRoster: false },
+      { accountId: "acc-jordan", displayName: "Jordan Reed", onRoster: true },
+      { accountId: "acc-jordana", displayName: "Jordana Park", onRoster: false },
     ]);
   });
 
@@ -54,8 +54,8 @@ describe("suggestMentionUsers", () => {
 
   it("keeps roster matches when the Jira search fails, and throws when there are none", async () => {
     searchMock.mockRejectedValue(new JiraApiError("Jira down", 503));
-    expect((await suggestMentionUsers(credentials, { assigneeMap }, "sara")).map((p) => p.accountId)).toEqual([
-      "acc-sara",
+    expect((await suggestMentionUsers(credentials, { assigneeMap }, "jordan")).map((p) => p.accountId)).toEqual([
+      "acc-jordan",
     ]);
     await expect(suggestMentionUsers(credentials, { assigneeMap }, "zz")).rejects.toMatchObject({ status: 503 });
   });

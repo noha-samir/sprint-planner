@@ -55,7 +55,7 @@ describe("buildTaskDetailsSummaryRows", () => {
         },
         qcHours: 6,
         qcs: ["Riley"],
-        productManagers: ["Ali"],
+        productManagers: ["Quinn"],
         bufferHours: 1,
       }),
     );
@@ -174,7 +174,7 @@ describe("buildTaskDetailsSummaryChips", () => {
           },
           qcHours: 6,
           qcs: ["Riley"],
-          productManagers: ["Ali"],
+          productManagers: ["Quinn"],
           bufferHours: 1,
         }),
       ).map((chip) => chip.label),

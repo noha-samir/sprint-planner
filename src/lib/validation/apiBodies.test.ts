@@ -5,7 +5,7 @@ describe("jiraCommentWriteSchema", () => {
   it("accepts text with mentions and defaults mentions to an empty list", () => {
     expect(jiraCommentWriteSchema.parse({ text: "  hi  " })).toEqual({ text: "hi", mentions: [] });
     expect(
-      jiraCommentWriteSchema.parse({ text: "@Sara hi", mentions: [{ accountId: "acc-1", displayName: "Sara" }] })
+      jiraCommentWriteSchema.parse({ text: "@Jordan hi", mentions: [{ accountId: "acc-1", displayName: "Jordan" }] })
         .mentions,
     ).toHaveLength(1);
   });

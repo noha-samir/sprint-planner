@@ -8,8 +8,8 @@ import {
 } from "./ownerPeopleFilter";
 
 const resources = [
-  { name: "Sara Nabil", nickname: "Sara", type: "FE" as const },
-  { name: "Omar Fathy", nickname: null, type: "BE" as const },
+  { name: "Jordan Park", nickname: "Jordan", type: "FE" as const },
+  { name: "Morgan Lee", nickname: null, type: "BE" as const },
   { name: "Adam Lee", nickname: null, type: "BE" as const },
   { name: "Quinn Adel", nickname: null, type: "QC" as const },
   { name: "Morgan Price", nickname: "Morgan", type: "PM" as const },
@@ -21,8 +21,8 @@ const emptyTask = { beDevs: [], feDevs: [], androidDevs: [], iosDevs: [], qcs: [
 describe("listOwnerPeopleGroups", () => {
   it("groups engineers and QC for Team in role order, sorted, skipping empty roles and other squads", () => {
     expect(listOwnerPeopleGroups("team", resources)).toEqual([
-      { label: "BE", names: ["Adam Lee", "Omar Fathy"] },
-      { label: "FE", names: ["Sara Nabil"] },
+      { label: "BE", names: ["Adam Lee", "Morgan Lee"] },
+      { label: "FE", names: ["Jordan Park"] },
       { label: "QC", names: ["Quinn Adel"] },
     ]);
   });
@@ -66,8 +66,8 @@ describe("taskHasAssignedPerson", () => {
   });
 
   it("matches the Jira issue's own assignee (Technical Task, Bug, or a Story assigned to them)", () => {
-    const matchSet = buildOwnerPeopleMatchSet(["Omar Fathy"], resources);
-    expect(taskHasAssignedPerson({ jiraAssigneeName: "omar fathy" }, matchSet)).toBe(true);
+    const matchSet = buildOwnerPeopleMatchSet(["Morgan Lee"], resources);
+    expect(taskHasAssignedPerson({ jiraAssigneeName: "morgan lee" }, matchSet)).toBe(true);
     expect(taskHasAssignedPerson({ jiraAssigneeName: "Guest Engineer" }, matchSet)).toBe(false);
     expect(taskHasAssignedPerson({ jiraAssigneeName: null }, matchSet)).toBe(false);
   });
@@ -75,11 +75,11 @@ describe("taskHasAssignedPerson", () => {
   it("matches a Jira subtask assignee, by nickname too, and any of several picked people", () => {
     const task = {
       jiraAssigneeName: "Engineering Manager",
-      jira: linked({ subtasks: [{ key: "VEN-2", role: "fe", assigneeName: "Sara", hours: 4 }] }),
+      jira: linked({ subtasks: [{ key: "VEN-2", role: "fe", assigneeName: "Jordan", hours: 4 }] }),
     };
-    expect(taskHasAssignedPerson(task, buildOwnerPeopleMatchSet(["Sara Nabil"], resources))).toBe(true);
-    expect(taskHasAssignedPerson(task, buildOwnerPeopleMatchSet(["Omar Fathy", "Sara Nabil"], resources))).toBe(true);
-    expect(taskHasAssignedPerson(task, buildOwnerPeopleMatchSet(["Omar Fathy"], resources))).toBe(false);
+    expect(taskHasAssignedPerson(task, buildOwnerPeopleMatchSet(["Jordan Park"], resources))).toBe(true);
+    expect(taskHasAssignedPerson(task, buildOwnerPeopleMatchSet(["Morgan Lee", "Jordan Park"], resources))).toBe(true);
+    expect(taskHasAssignedPerson(task, buildOwnerPeopleMatchSet(["Morgan Lee"], resources))).toBe(false);
   });
 
   it("matches the QC Engineer and Product Manager fields Jira holds", () => {
@@ -91,14 +91,14 @@ describe("taskHasAssignedPerson", () => {
   it("ignores planner-only assignments that Jira does not have", () => {
     const plannerOnly = {
       ...emptyTask,
-      beDevs: ["Omar Fathy"],
+      beDevs: ["Morgan Lee"],
       qcs: ["Quinn Adel"],
       jira: linked(),
     };
-    expect(taskHasAssignedPerson(plannerOnly, buildOwnerPeopleMatchSet(["Omar Fathy"], resources))).toBe(false);
+    expect(taskHasAssignedPerson(plannerOnly, buildOwnerPeopleMatchSet(["Morgan Lee"], resources))).toBe(false);
     expect(taskHasAssignedPerson(plannerOnly, buildOwnerPeopleMatchSet(["Quinn Adel"], resources))).toBe(false);
-    const unlinked = { ...emptyTask, beDevs: ["Omar Fathy"], jiraAssigneeName: null };
-    expect(taskHasAssignedPerson(unlinked, buildOwnerPeopleMatchSet(["Omar Fathy"], resources))).toBe(false);
+    const unlinked = { ...emptyTask, beDevs: ["Morgan Lee"], jiraAssigneeName: null };
+    expect(taskHasAssignedPerson(unlinked, buildOwnerPeopleMatchSet(["Morgan Lee"], resources))).toBe(false);
   });
 });
 
@@ -129,11 +129,11 @@ describe("taskMatchesOwnerBuckets", () => {
   });
 
   it("narrows a group to the picked person's Jira workload", () => {
-    const teamPeople = buildOwnerPeopleMatchSet(["Sara Nabil"], resources);
+    const teamPeople = buildOwnerPeopleMatchSet(["Jordan Park"], resources);
     const buckets = new Set<"em" | "team" | "pm">(["team", "em"]);
-    expect(taskMatchesOwnerBuckets(row(false, "Sara"), buckets, false, teamPeople, none)).toBe(true);
+    expect(taskMatchesOwnerBuckets(row(false, "Jordan"), buckets, false, teamPeople, none)).toBe(true);
     expect(taskMatchesOwnerBuckets(row(true, "Someone else"), buckets, false, teamPeople, none)).toBe(true);
-    expect(taskMatchesOwnerBuckets(row(false, "Omar Fathy"), buckets, false, teamPeople, none)).toBe(false);
+    expect(taskMatchesOwnerBuckets(row(false, "Morgan Lee"), buckets, false, teamPeople, none)).toBe(false);
   });
 });
 
@@ -141,6 +141,6 @@ describe("isOwnerPeopleMatch", () => {
   it("is false for everyone when nobody is picked", () => {
     const matchSet = buildOwnerPeopleMatchSet([], resources);
     expect(matchSet.size).toBe(0);
-    expect(isOwnerPeopleMatch("Sara Nabil", matchSet)).toBe(false);
+    expect(isOwnerPeopleMatch("Jordan Park", matchSet)).toBe(false);
   });
 });

@@ -743,7 +743,7 @@ Proposed endpoint layout (E-5):
 | ID | Priority | Issue | Fix |
 | --- | --- | --- | --- |
 | T-1 | High | ✅ (board storage) Tests for the row diff and the board save (`boardRows.test.ts`, `squadStorage.write.test.ts`). Route tests follow with the endpoint move (E-5) | Add route tests with a mocked Prisma |
-| T-2 | Medium | Tests use the company email domain and real squad names | Neutral sample data |
+| T-2 | Medium | ✅ (part 1) Tests no longer use the company email domain or real people's names (neutral names, `@example.com`). Part 2, neutral squad ids, comes with A-2 because the default squad id is still in code | Neutral sample data |
 | T-3 | Medium | In-app Help (`HelpDocs.tsx`) still mentions worklogs, the 6-sprint history limit, old tab names | Rewrite to match this README |
 | T-4 | Low | 29 migrations | Squash into one baseline (needs a careful, separate plan) |
 | T-5 | Low | ✅ Old `docs/chatgpt-handoff-prompt.md` deleted | Done |
