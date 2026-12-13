@@ -9,6 +9,7 @@ import {
 } from "@/lib/access/server";
 import { resolveSquadPmRosterNames } from "@/lib/integrations/jira/squadPmNames";
 import { logger } from "@/lib/logging/logger";
+import { withRoute } from "@/lib/http/apiError";
 
 const getSquadIdFromRequest = (request: Request): string | null => {
   const url = new URL(request.url);
@@ -20,7 +21,7 @@ const getSquadIdFromRequest = (request: Request): string | null => {
 };
 
 /** Return squad PM emails and resolved roster names for the Owner PM filter. */
-export async function GET(request: Request) {
+async function handleGET(request: Request) {
   const session = await auth();
   const access = getSessionAccess(session);
   if (!access) return forbidden();
@@ -51,3 +52,5 @@ export async function GET(request: Request) {
     );
   }
 }
+
+export const GET = withRoute("api.squad-pms.get", "Something went wrong. Please try again.", handleGET);

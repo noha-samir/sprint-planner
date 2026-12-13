@@ -3,8 +3,9 @@ import { auth } from "@/auth";
 import { readAccessRegistry } from "@/lib/access/registry";
 import { forbidden, getSessionAccess } from "@/lib/access/server";
 import { sanitizeSquadKey } from "@/lib/authz/permissions";
+import { withRoute } from "@/lib/http/apiError";
 
-export async function GET() {
+async function handleGET() {
   const session = await auth();
   const access = getSessionAccess(session);
   if (!access) return forbidden();
@@ -21,3 +22,5 @@ export async function GET() {
     squads: squads.map((s) => ({ id: s.id, name: s.name })),
   });
 }
+
+export const GET = withRoute("api.squads.get", "Something went wrong. Please try again.", handleGET);

@@ -1,10 +1,12 @@
 import { readJsonBody } from "@/lib/http/readJsonBody";
 import { NextResponse } from "next/server";
-import { jiraRouteErrorResponse, requireReadAccess, requireWriteAccess } from "@/lib/integrations/jira/apiAuth";
+import { requireReadAccess, requireWriteAccess } from "@/lib/integrations/jira/apiAuth";
+import { toErrorResponse } from "@/lib/http/apiError";
 import { requireJiraApiCredentials } from "@/lib/authz/sessionJiraCredentials";
 import { parseJiraIssueKey } from "@/lib/integrations/jira/issueKey";
 import { addIssueComment, listIssueComments } from "@/lib/integrations/jira/comments";
 import { jiraCommentWriteSchema } from "@/lib/validation/apiBodies";
+import { withRoute } from "@/lib/http/apiError";
 
 type CommentsContext = { params: Promise<{ issueKey: string }> };
 
@@ -14,7 +16,7 @@ const invalidIssueKey = () => NextResponse.json({ error: "A valid Jira issue key
  * Newest comments on a Jira story (read access), read with the signed-in user's Jira token.
  * Response: { comments: JiraIssueComment[], total: number }.
  */
-export async function GET(request: Request, context: CommentsContext) {
+async function handleGET(request: Request, context: CommentsContext) {
   const authResult = await requireReadAccess(request);
   if ("error" in authResult) {
     return authResult.error;
@@ -28,7 +30,7 @@ export async function GET(request: Request, context: CommentsContext) {
     const credentials = await requireJiraApiCredentials(authResult.squadId, authResult.access.email);
     return NextResponse.json(await listIssueComments(credentials, issueKey, authResult.access.jiraAccountId));
   } catch (error) {
-    return jiraRouteErrorResponse(error, "Failed to load Jira comments.");
+    return toErrorResponse(error, "Failed to load Jira comments.", "api.jira");
   }
 }
 
@@ -36,7 +38,7 @@ export async function GET(request: Request, context: CommentsContext) {
  * Add a comment to a Jira story as the signed-in user (editors only).
  * Body: { text: string, mentions?: { accountId, displayName }[] }. Response: { comment }.
  */
-export async function POST(request: Request, context: CommentsContext) {
+async function handlePOST(request: Request, context: CommentsContext) {
   const authResult = await requireWriteAccess(request);
   if ("error" in authResult) {
     return authResult.error;
@@ -58,6 +60,9 @@ export async function POST(request: Request, context: CommentsContext) {
     const comment = await addIssueComment(credentials, issueKey, parsed.data);
     return NextResponse.json({ comment }, { status: 201 });
   } catch (error) {
-    return jiraRouteErrorResponse(error, "Failed to add the Jira comment.");
+    return toErrorResponse(error, "Failed to add the Jira comment.", "api.jira");
   }
 }
+
+export const GET = withRoute("api.integrations.jira.issues.issueKey.comments.get", "Something went wrong. Please try again.", handleGET);
+export const POST = withRoute("api.integrations.jira.issues.issueKey.comments.post", "Something went wrong. Please try again.", handlePOST);

@@ -5,6 +5,7 @@ import { forbidden, getSessionAccess } from "@/lib/access/server";
 import { publicErrorResponse } from "@/lib/http/publicErrorResponse";
 import { readJsonBody, unreadableBodyResponse } from "@/lib/http/readJsonBody";
 import { readSharedSprintSettings, writeSharedSprintSettings } from "@/lib/planner/sprintSettingsStore";
+import { withRoute } from "@/lib/http/apiError";
 
 const settingsSchema = z.object({
   hoursPerDay: z.number().int(),
@@ -17,7 +18,7 @@ const settingsSchema = z.object({
 });
 
 /** Shared sprint settings and holiday calendar. Every signed-in role may read them. */
-export async function GET() {
+async function handleGET() {
   const access = getSessionAccess(await auth());
   if (!access) return forbidden();
   try {
@@ -31,7 +32,7 @@ export async function GET() {
 }
 
 /** Save the shared sprint settings. Super admin only. */
-export async function PUT(request: Request) {
+async function handlePUT(request: Request) {
   const access = getSessionAccess(await auth());
   if (!access || (access.role !== "super_admin" && !access.globalAdmin)) {
     return NextResponse.json({ error: "Only a super admin can change the sprint settings." }, { status: 403 });
@@ -56,3 +57,6 @@ export async function PUT(request: Request) {
     });
   }
 }
+
+export const GET = withRoute("api.sprint-settings.get", "Something went wrong. Please try again.", handleGET);
+export const PUT = withRoute("api.sprint-settings.put", "Something went wrong. Please try again.", handlePUT);

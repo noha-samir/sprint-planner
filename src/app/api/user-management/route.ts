@@ -27,7 +27,7 @@ import {
 import { jiraRosterByEmail } from "@/lib/access/syncAccessJiraName";
 import { personIsTracked } from "@/lib/planner/personPlacement";
 import { assertPlannerAccessMatchesJira, PlannerAccessCheckError } from "@/lib/access/verifyPlannerAccess";
-import { ensureMissingAccessProfilesOnce } from "@/lib/access/ensureMissingAccessProfiles";
+import { withRoute } from "@/lib/http/apiError";
 
 const plannerAccessSchema = z.object({
   email: z.string().trim().toLowerCase().email().max(320),
@@ -37,7 +37,7 @@ const plannerAccessSchema = z.object({
 /** True when at least one person can still sign in and manage Access. */
 const hasSuperAdmin = (registry: AccessRegistry) => registry.users.some(isActiveSuperAdmin);
 
-export async function GET() {
+async function handleGET() {
   const session = await auth();
   const access = getSessionAccess(session);
   if (
@@ -50,8 +50,6 @@ export async function GET() {
     return forbidden();
   }
   try {
-    // Backfill Access profiles for roster people (e.g. Marina) and squad EM/PM (e.g. Khalaf).
-    await ensureMissingAccessProfilesOnce();
     const registry = await readAccessRegistry();
     const allowedSquadIds = allowedSquadIdsForUserManagement(access);
     const scoped = scopeAccessRegistry(registry, allowedSquadIds);
@@ -80,7 +78,7 @@ export async function GET() {
 }
 
 /** Turn Sprint Planner sign-in on or off. Does not call Jira and does not change the sync flag. */
-export async function PATCH(request: Request) {
+async function handlePATCH(request: Request) {
   const session = await auth();
   const access = getSessionAccess(session);
   if (!access || access.role !== "super_admin") return forbidden();
@@ -106,7 +104,7 @@ export async function PATCH(request: Request) {
   }
 }
 
-export async function PUT(request: Request) {
+async function handlePUT(request: Request) {
   const session = await auth();
   const access = getSessionAccess(session);
   if (!access || access.role !== "super_admin") return forbidden();
@@ -198,3 +196,7 @@ export async function PUT(request: Request) {
 
   return NextResponse.json({ ok: true, revokedSessions: revoked.length, jiraMessages });
 }
+
+export const GET = withRoute("api.user-management.get", "Something went wrong. Please try again.", handleGET);
+export const PATCH = withRoute("api.user-management.patch", "Something went wrong. Please try again.", handlePATCH);
+export const PUT = withRoute("api.user-management.put", "Something went wrong. Please try again.", handlePUT);

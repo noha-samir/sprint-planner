@@ -12,6 +12,9 @@ import {
 import type { Config, Resource, Task } from "@/lib/scheduler/types";
 import type { SprintHistoryEntry, SprintHistoryListItem } from "@/lib/history/types";
 import { prisma } from "@/lib/db/prisma";
+import { isSameArchive } from "@/lib/history/sameSnapshot";
+import { publicErrorResponse } from "@/lib/http/publicErrorResponse";
+import { withRoute } from "@/lib/http/apiError";
 
 const asJson = (value: unknown): Prisma.InputJsonValue => value as Prisma.InputJsonValue;
 
@@ -68,7 +71,7 @@ const toEntry = (row: {
   config: row.configSnapshot as Config,
 });
 
-export async function GET(request: Request) {
+async function handleGET(request: Request) {
   const session = await auth();
   const access = getSessionAccess(session);
   if (!access) return forbidden();
@@ -109,7 +112,7 @@ export async function GET(request: Request) {
   return NextResponse.json({ items: rows.map(toListItem) });
 }
 
-export async function POST(request: Request) {
+async function handlePOST(request: Request) {
   const session = await auth();
   const access = getSessionAccess(session);
   if (!access) return forbidden();
@@ -148,9 +151,40 @@ export async function POST(request: Request) {
   }
 
   const squadId = requestedSquadId;
+  try {
+    return await archiveSprint(squadId, tasks, resources, config);
+  } catch (error) {
+    return publicErrorResponse(error, "Could not archive the sprint.", { event: "history_archive_failed", context: { squadId } });
+  }
+}
+
+/**
+ * Save one archive. When the squad's latest archive already holds exactly this board
+ * (a retried Start New Sprint, or a second Restore), that archive is returned instead of a duplicate.
+ */
+const archiveSprint = async (squadId: string, tasks: Task[], resources: Resource[], config: Config) => {
   const squadExists = await prisma.squad.findUnique({ where: { id: squadId }, select: { id: true } });
   if (!squadExists) {
     return NextResponse.json({ error: `Unknown squad "${squadId}".` }, { status: 400 });
+  }
+
+  const latest = await prisma.sprintHistory.findFirst({
+    where: { squadId, sprintStartDate: config.sprintStartDate },
+    orderBy: { archivedAt: "desc" },
+  });
+  if (
+    latest &&
+    isSameArchive(
+      {
+        sprintStartDate: latest.sprintStartDate,
+        tasks: latest.tasksSnapshot,
+        resources: latest.resourcesSnapshot,
+        config: latest.configSnapshot,
+      },
+      { sprintStartDate: config.sprintStartDate, tasks, resources, config },
+    )
+  ) {
+    return NextResponse.json({ ok: true, item: toEntry(latest), alreadyArchived: true });
   }
 
   const entry: SprintHistoryEntry = {
@@ -188,3 +222,6 @@ export async function POST(request: Request) {
 
   return NextResponse.json({ ok: true, item: entry });
 }
+
+export const GET = withRoute("api.history.get", "Something went wrong. Please try again.", handleGET);
+export const POST = withRoute("api.history.post", "Something went wrong. Please try again.", handlePOST);

@@ -10,8 +10,9 @@ import { sanitizeSquadKey } from "@/lib/authz/permissions";
 import { resolveEntitlements } from "@/lib/authz/resolveEntitlements";
 import { signInSquadsForMemberships } from "@/lib/authz/sessionScope";
 import { clientIpFromRequest, consumeRateLimit } from "@/lib/security/rateLimit";
+import { withRoute } from "@/lib/http/apiError";
 
-export async function POST(request: Request) {
+async function handlePOST(request: Request) {
   const ip = clientIpFromRequest(request);
   const limited = consumeRateLimit(`pre-sign-in:${ip}`, 20, 60_000);
   if (!limited.ok) {
@@ -119,3 +120,5 @@ export async function POST(request: Request) {
     squads,
   });
 }
+
+export const POST = withRoute("api.auth.pre-sign-in.post", "Something went wrong. Please try again.", handlePOST);

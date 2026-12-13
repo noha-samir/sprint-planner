@@ -3,13 +3,14 @@ import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { getSessionAccess } from "@/lib/access/server";
 import { readEmailDomainSettings, writeAllowedEmailDomain } from "@/lib/config/appConfig";
+import { withRoute } from "@/lib/http/apiError";
 
 export const dynamic = "force-dynamic";
 
 /**
  * Effective sign-in domain. Public so the sign-in page can show the saved domain.
  */
-export async function GET() {
+async function handleGET() {
   const settings = await readEmailDomainSettings();
   return NextResponse.json(settings);
 }
@@ -17,7 +18,7 @@ export async function GET() {
 /**
  * Super admin saves the sign-in domain. An environment variable still wins at sign-in.
  */
-export async function PUT(request: Request) {
+async function handlePUT(request: Request) {
   const session = await auth();
   const access = getSessionAccess(session);
   if (!access || (access.role !== "super_admin" && !access.globalAdmin)) {
@@ -43,3 +44,6 @@ export async function PUT(request: Request) {
   const settings = await readEmailDomainSettings();
   return NextResponse.json(settings);
 }
+
+export const GET = withRoute("api.app-config.get", "Something went wrong. Please try again.", handleGET);
+export const PUT = withRoute("api.app-config.put", "Something went wrong. Please try again.", handlePUT);

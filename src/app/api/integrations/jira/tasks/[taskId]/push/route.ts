@@ -7,8 +7,9 @@ import { readSquadJiraConfig } from "@/lib/integrations/jira/configStore";
 import { JiraApiError } from "@/lib/integrations/jira/client";
 import { syncTaskToJira } from "@/lib/integrations/jira/pushSubtasks";
 import { parseJiraSingleTaskBody } from "@/lib/validation/apiBodies";
+import { withRoute } from "@/lib/http/apiError";
 
-export async function POST(request: Request, context: { params: Promise<{ taskId: string }> }) {
+async function handlePOST(request: Request, context: { params: Promise<{ taskId: string }> }) {
   const authResult = await requireWriteAccess(request);
   if ("error" in authResult) {
     return authResult.error;
@@ -45,3 +46,5 @@ export async function POST(request: Request, context: { params: Promise<{ taskId
     return NextResponse.json({ error: "Failed to push subtasks to Jira" }, { status: 500 });
   }
 }
+
+export const POST = withRoute("api.integrations.jira.tasks.taskId.push.post", "Something went wrong. Please try again.", handlePOST);

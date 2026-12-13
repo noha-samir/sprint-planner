@@ -211,51 +211,6 @@ export const releaseMembership = async (squadId: string, accountIds: string[]) =
 };
 
 /**
- * Give a home squad to each Jira account that is saved on exactly one squad.
- * Accounts on more than one squad stay unresolved until a super admin picks.
- */
-let ensuredHomes: Promise<void> | null = null;
-
-const ensureSingleSquadHomes = async () => {
-  const [maps, homes] = await Promise.all([
-    prisma.jiraAssigneeMap.findMany({
-      select: { jiraAccountId: true, squadId: true, resourceName: true },
-    }),
-    prisma.personHome.findMany({ select: { jiraAccountId: true } }),
-  ]);
-  const known = new Set(homes.map((row) => row.jiraAccountId));
-  const byAccount = new Map<string, { squadId: string; resourceName: string }[]>();
-  for (const row of maps) {
-    const list = byAccount.get(row.jiraAccountId) ?? [];
-    if (!list.some((item) => item.squadId === row.squadId)) {
-      list.push({ squadId: row.squadId, resourceName: row.resourceName });
-    }
-    byAccount.set(row.jiraAccountId, list);
-  }
-  const creates: Array<{ jiraAccountId: string; squadId: string; resourceName: string }> = [];
-  for (const [accountId, list] of byAccount) {
-    const only = list[0];
-    if (known.has(accountId) || list.length !== 1 || !only) continue;
-    creates.push({ jiraAccountId: accountId, squadId: only.squadId, resourceName: only.resourceName });
-  }
-  if (creates.length === 0) return;
-  await prisma.personHome.createMany({ data: creates, skipDuplicates: true });
-  for (const row of creates) {
-    await mirrorAccessUserHome(row.jiraAccountId);
-  }
-};
-
-const ensureSingleSquadHomesOnce = () => {
-  if (!ensuredHomes) {
-    ensuredHomes = ensureSingleSquadHomes().catch((error) => {
-      ensuredHomes = null;
-      throw error;
-    });
-  }
-  return ensuredHomes;
-};
-
-/**
  * People on the open squad: home vs borrow, vacations, and hours lent to other squads.
  * @param squadId - Squad that is open.
  * @param options - Super admins also receive accounts that still need a home squad.
@@ -263,7 +218,6 @@ const ensureSingleSquadHomesOnce = () => {
 export const loadSquadPeople = async (squadId: string, options?: { includeDuplicates?: boolean }) => {
   const safe = sanitizeSquadKey(squadId);
   if (!safe) return { people: [], duplicates: [] };
-  await ensureSingleSquadHomesOnce();
   const [homes, borrows, duplicates] = await Promise.all([
     prisma.personHome.findMany({
       where: { squadId: safe },

@@ -7,6 +7,7 @@ import { projectKeyFromIssueKey } from "@/lib/integrations/jira/issueKey";
 import { partitionJiraSprintAdd, type OpenJiraSprint } from "@/lib/integrations/jira/jiraSprint";
 import { listOpenJiraSprints, moveJiraIssueToSprint } from "@/lib/integrations/jira/jiraSprintRemote";
 import { requireJiraApiCredentials } from "@/lib/authz/sessionJiraCredentials";
+import { withRoute } from "@/lib/http/apiError";
 
 const addSprintSchema = z.object({
   tasks: z
@@ -23,7 +24,7 @@ const addSprintSchema = z.object({
   sprintIdByProject: z.record(z.string().trim().min(1).max(32), z.number().int().positive()).optional(),
 });
 
-export async function POST(request: Request) {
+async function handlePOST(request: Request) {
   const authResult = await requireWriteAccess(request);
   if ("error" in authResult) {
     return authResult.error;
@@ -130,3 +131,5 @@ export async function POST(request: Request) {
     ...(choices.length > 0 ? { choices } : {}),
   });
 }
+
+export const POST = withRoute("api.integrations.jira.sprints.add.post", "Something went wrong. Please try again.", handlePOST);

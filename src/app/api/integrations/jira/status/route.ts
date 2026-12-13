@@ -6,8 +6,9 @@ import { isJiraSiteConfigured, normalizeJiraSiteUrl } from "@/lib/integrations/j
 import { resolveJiraSiteUrl } from "@/lib/integrations/jira/configStore";
 import { getSessionJiraCredentials } from "@/lib/authz/sessionJiraCredentials";
 import { getSquadIdFromRequest } from "@/lib/integrations/jira/apiAuth";
+import { withRoute } from "@/lib/http/apiError";
 
-export async function GET(request: Request) {
+async function handleGET(request: Request) {
   const session = await auth();
   const access = getSessionAccess(session);
   if (!access) {
@@ -29,3 +30,5 @@ export async function GET(request: Request) {
     displayName: verified?.displayName ?? null,
   });
 }
+
+export const GET = withRoute("api.integrations.jira.status.get", "Something went wrong. Please try again.", handleGET);

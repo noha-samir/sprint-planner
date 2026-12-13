@@ -507,26 +507,40 @@ Request bodies are validated with Zod ([src/lib/validation/apiBodies.ts](src/lib
 
 ## 12. Errors
 
-Every error response is JSON: `{ "error": "<safe message>" }`, sometimes with extra fields.
+Every API error has the same JSON shape ([src/lib/http/apiError.ts](src/lib/http/apiError.ts)):
 
-| Status | When | Extra fields |
-| --- | --- | --- |
-| 400 | Invalid input or invalid JSON | `details` (some routes) |
-| 401 | No session, or session revoked | |
-| 403 | Signed in but not allowed (role, squad, sprint guard) | |
-| 404 | Not found | |
-| 409 | Board changed since you loaded it | `code: "STALE_WRITE"`, `serverUpdatedAt` |
-| 413 | Request body too large | |
-| 429 | Too many sign-in attempts | `Retry-After` header |
-| 500 / 502 / 503 | Server, Jira or database failure | |
+```json
+{ "error": "Message safe to show the user", "code": "FORBIDDEN" }
+```
 
-How errors are produced ([src/lib/http/](src/lib/http/)):
+`error` is always a readable string; `code` is a fixed value the client can check. Some errors add fields (listed below).
 
-- `PublicError(message, status)`: a message that is safe to show. Domain errors (`AccessPersonError`, `JiraApiError`, `SetPersonHomeError`, ...) extend it.
-- `publicErrorResponse(error, fallback)`: returns a `PublicError` as is. Any other error is logged on the server and the user gets the generic fallback, so internal details never reach the browser.
-- `readJsonBody` / `unreadableBodyResponse`: 413 for too large, 400 for invalid JSON.
+| Status | `code` | When | Extra fields |
+| --- | --- | --- | --- |
+| 400 | `BAD_REQUEST` | Invalid request or invalid JSON | |
+| 400 | `VALIDATION` | Body failed its schema | `fields`: names of the fields that failed (some routes still send `details`) |
+| 401 | `UNAUTHENTICATED` | No session, or session revoked | |
+| 403 | `FORBIDDEN` | Signed in but not allowed (role, squad, sprint guard) | |
+| 404 | `NOT_FOUND` | Not found | |
+| 409 | `STALE_WRITE` | Board changed since you loaded it | `serverUpdatedAt` |
+| 409 | `CONFLICT` | Other conflicts (for example a duplicate name) | |
+| 413 | `PAYLOAD_TOO_LARGE` | Request body too large | |
+| 429 | `RATE_LIMITED` | Too many sign-in attempts | `Retry-After` header |
+| 502 | `UPSTREAM` | Jira failed | |
+| 503 | `UNAVAILABLE` | Database busy or unreachable | |
+| 500 | `INTERNAL` | Anything unexpected (details are logged, never returned) | |
 
-Not consistent yet. See the [improvement plan](#17-improvement-plan) (E-1 to E-4).
+How it works:
+
+- Every route handler is wrapped in `withRoute(event, fallback, handler)`. A thrown error never reaches the browser as a crash page: it becomes a JSON error. Error responses a handler builds by hand get their `code` added.
+- `toErrorResponse(error, fallback, event)` is the one error map:
+  - `PublicError` → its own message and status;
+  - `ZodError` → 400 `VALIDATION`;
+  - `SyntaxError` → 400;
+  - Prisma "not found" → 404, database busy → 503;
+  - anything else → logged and answered with the fallback.
+- `PublicError(message, status)` is for messages safe to show. Domain errors (`AccessPersonError`, `JiraApiError`, `SetPersonHomeError`, ...) extend it.
+- Helpers built on the same map: `apiError(status, message, extra)`, `forbidden()`, `publicErrorResponse()`, `unreadableBodyResponse()`.
 
 ---
 
@@ -634,7 +648,7 @@ Status: ✅ done · 🔜 next · ⏳ later. Nothing below changes behaviour with
 | S-1 | **Critical** | ✅ Turning off access, changing a role or squad, or removing a person now signs them out | `SessionVersion` bump in `user-management` PATCH and `user-management/person` POST/DELETE |
 | S-2 | **High** | ✅ The last active super admin can no longer be disabled, demoted or removed | `assertActiveSuperAdminRemains` in `src/lib/access/registry.ts` |
 | S-3 | **High** | The rate limiter is in memory, so each Vercel instance has its own count | Shared store (e.g. Upstash / Vercel KV) |
-| S-4 | **High** | `GET /api/user-management` and `GET /api/people` write to the database, and any role can trigger it | Move the writes to explicit admin actions |
+| S-4 | **High** | ✅ `GET /api/user-management` and `GET /api/people` no longer write. The old one-time backfills had nothing left to do on staging or production and were removed; the Access save still creates missing profiles | Done |
 | S-5 | Medium | CSP allows `unsafe-inline`/`unsafe-eval` and any `https:` host | Nonce-based CSP; limit `connect-src` |
 | S-6 | Medium | Session check fails open when the database is down | Fail closed |
 | S-7 | Medium | Jira tokens stay stored until sign-out | Expiry and cleanup job |
@@ -652,9 +666,9 @@ Status: ✅ done · 🔜 next · ⏳ later. Nothing below changes behaviour with
 | --- | --- | --- | --- |
 | D-1 | **Critical** | ✅ Squads and people can no longer be permanently deleted. Squads are hidden (Hide / Restore) and people removed (Remove / Restore); history and stories are kept. A registry save soft-deletes people missing from it instead of erasing them | Permanent-delete routes, buttons and helpers removed |
 | D-2 | **Critical** | ✅ Removing a person from their home squad keeps them (with no home squad), so their vacations and borrows survive | `releaseMembership` in `src/lib/planner/personRoster.ts` |
-| D-3 | **High** | Every board save unlinks the Jira assignee map (`JiraAssigneeMap.resourceId` set to null) | Relink after save, or stop delete-and-recreate (P-1) |
+| D-3 | **High** | ✅ The board save relinks the Jira assignee map and Access users in one statement each (this also removed a per-person query loop) | Done |
 | D-4 | **High** | Server-side people changes don't bump the board version, so a stale tab can overwrite them | Bump the version on those writes |
-| D-5 | **High** | Start New Sprint archives first and saves later; a failed save leaves a stray archive, and a retry duplicates it | One server action in one transaction |
+| D-5 | **High** | ✅ (part 1) Archiving the same board twice (a retried Start New Sprint, or a second Restore) returns the existing archive instead of a duplicate. Part 2, moving Start New Sprint to one server transaction, needs the schedule engine on the server and stays open | `src/lib/history/sameSnapshot.ts` |
 | D-6 | Medium | First save of a new squad has nothing to lock (race) | Create the `SprintConfig` row up front |
 | D-7 | Medium | Board order depends on `createdAt`, which is the same for every row in a save | Explicit `position` column |
 | D-8 | Medium | Two admins saving Access at once: last write wins | Version check on the registry |
@@ -666,7 +680,7 @@ Status: ✅ done · 🔜 next · ⏳ later. Nothing below changes behaviour with
 | ID | Priority | Issue | Fix | Expected gain |
 | --- | --- | --- | --- | --- |
 | P-1 | **High** | Every autosave deletes and recreates the whole board (~20 queries) | Save only changed rows | Much faster saves, fewer conflicts |
-| P-2 | **High** | Missing indexes: `JiraAccount.accountId`, `JiraAssigneeMap.jiraAccountId`, `TaskAssignee.resourceId`, `JiraAssigneeMap.resourceId` | Add indexes | No table scans on save and person lookups |
+| P-2 | **High** | ✅ Added indexes: `JiraAccount.accountId`, `JiraAssigneeMap.jiraAccountId`, `TaskAssignee.resourceId`, `JiraAssigneeMap.resourceId` | Migration `20261213200000_add_lookup_indexes` | No table scans on save and person lookups |
 | P-3 | **High** | PM refresh re-calls Jira for all stories on any link change, then patches tasks one by one | Debounce; one batched patch | Fewer Jira calls and re-renders |
 | P-4 | Medium | Read-only polling sends the full board every 30 s, even in a hidden tab | ETag / 304; pause when hidden | Less traffic |
 | P-5 | Medium | N+1 queries: `updateMany` per user in the save, upsert per squad in the registry, one Jira call per issue when moving to a sprint | Batch | Fewer round trips |
@@ -678,9 +692,9 @@ Status: ✅ done · 🔜 next · ⏳ later. Nothing below changes behaviour with
 
 | ID | Priority | Issue | Fix |
 | --- | --- | --- | --- |
-| E-1 | **High** | Some routes throw without try/catch and return a non-JSON 500 (squads, app-config, history, Jira config/status, parts of push, discover-em, pre-sign-in, user-management) | One `withRoute()` wrapper: auth, body parse, Zod, `PublicError` mapping, logging |
+| E-1 | **High** | ✅ Every route is wrapped in `withRoute()`: no route can return a non-JSON 500 any more | Done |
 | E-2 | **High** | ✅ Pull no longer returns raw internal error text | `pullFailureResponse` uses `publicErrorResponse` |
-| E-3 | Medium | Five different error builders; the same errors map to 500 in some routes and 503 in others; 401 vs 403 mixed; bad JSON sometimes becomes a 400 validation message or 500 | One error map: `{ error: { code, message, details? } }` with fixed codes (`UNAUTHENTICATED`, `FORBIDDEN`, `VALIDATION`, `NOT_FOUND`, `CONFLICT`, `STALE_WRITE`, `PAYLOAD_TOO_LARGE`, `RATE_LIMITED`, `UPSTREAM_JIRA`, `INTERNAL`) |
+| E-3 | Medium | ✅ (part 1) One error map and a fixed `code` on every error response (section 12); the duplicate Jira error helper is gone. Part 2: remove the per-route catch blocks that still pick their own status (some use 503 for generic failures) and the `details` dumps (S-11) | Part 2 during the endpoint move (E-5) |
 | E-4 | Medium | Several catches swallow errors silently (`squadPmNames`, `provisionSquadJira`, `appConfig`, ...) | Log, or return a typed result |
 | E-5 | Medium | Inconsistent paths: verbs in URLs (`/add`, `/clear`, `/refresh`, `/pull`, `/push`), ids sometimes in the query, two resources under `/api/people`, squad delete under `user-management`, POSTs that only read | New layout below, with the old paths kept as aliases during the move |
 | E-6 | Low | The same squad-id reader exists 4 times; the super-admin check is written inline in about 8 places | One helper each |
@@ -729,7 +743,7 @@ Proposed endpoint layout (E-5):
 ### Suggested order
 
 1. ✅ **Batch 1 (Critical):** S-1, S-2, D-1, D-2, E-2
-2. **Batch 2 (High, safe):** P-2, E-1 + E-3 (wrapper and error map), S-4, D-3, D-5
+2. ✅ **Batch 2 (High, safe):** P-2, E-1 + E-3 (wrapper and error map), S-4, D-3, D-5 (part 1)
 3. **Batch 3 (High):** S-3, P-1, P-3, D-4, T-1
 4. **Batch 4 (Medium):** A-2 settings, E-5 endpoint layout, P-4 to P-7, S-5 to S-9, A-3
 5. **Batch 5:** A-1 tracker interface, A-4 splits, docs and comments, Low items

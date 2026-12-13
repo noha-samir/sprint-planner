@@ -6,8 +6,9 @@ import { requireWriteAccess } from "@/lib/integrations/jira/apiAuth";
 import { loadPullContext, pullFailureResponse } from "@/lib/integrations/jira/pullContext";
 import { syncTaskFromJira } from "@/lib/integrations/jira/pullFromJira";
 import { parseJiraSingleTaskBody } from "@/lib/validation/apiBodies";
+import { withRoute } from "@/lib/http/apiError";
 
-export async function POST(request: Request, context: { params: Promise<{ taskId: string }> }) {
+async function handlePOST(request: Request, context: { params: Promise<{ taskId: string }> }) {
   try {
     const authResult = await requireWriteAccess(request);
     if ("error" in authResult) {
@@ -41,3 +42,5 @@ export async function POST(request: Request, context: { params: Promise<{ taskId
     return pullFailureResponse(error);
   }
 }
+
+export const POST = withRoute("api.integrations.jira.tasks.taskId.pull.post", "Something went wrong. Please try again.", handlePOST);

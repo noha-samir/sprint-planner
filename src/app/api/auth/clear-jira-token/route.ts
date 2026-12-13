@@ -2,11 +2,12 @@ import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { clearJiraApiToken } from "@/lib/authz/jiraAccountsStore";
 import { logger } from "@/lib/logging/logger";
+import { withRoute } from "@/lib/http/apiError";
 
 /**
  * Clears the encrypted Jira API token for the signed-in user (call before client signOut).
  */
-export async function POST() {
+async function handlePOST() {
   const session = await auth();
   const email = session?.user?.email?.trim().toLowerCase();
   if (!email) {
@@ -24,3 +25,5 @@ export async function POST() {
     return NextResponse.json({ error: "Failed to clear Jira token" }, { status: 500 });
   }
 }
+
+export const POST = withRoute("api.auth.clear-jira-token.post", "Something went wrong. Please try again.", handlePOST);

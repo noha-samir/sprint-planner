@@ -14,12 +14,13 @@ import {
   updatePersonVacation,
 } from "@/lib/planner/personRoster";
 import { canEditPersonVacation } from "@/lib/planner/vacationAccess";
+import { withRoute } from "@/lib/http/apiError";
 
 const membershipError = (error: unknown, fallback: string) =>
   publicErrorResponse(error, fallback, { event: "people_route_failed" });
 
 /** Home people, borrows, vacations, and unresolved duplicate accounts for the open squad. */
-export async function GET(request: Request) {
+async function handleGET(request: Request) {
   const authResult = await requireReadAccess(request);
   if ("error" in authResult) return authResult.error;
   try {
@@ -60,7 +61,7 @@ const vacationActor = (access: SessionAccess, squadId: string) => ({
 });
 
 /** Super admin picks which squad owns an account that was saved on more than one squad. */
-export async function PUT(request: Request) {
+async function handlePUT(request: Request) {
   const authResult = await requireSuperAdminAccess(request);
   if ("error" in authResult) return authResult.error;
   try {
@@ -76,7 +77,7 @@ export async function PUT(request: Request) {
 }
 
 /** EM or super admin adds days off for anyone. An editor adds days off only for their own account. */
-export async function POST(request: Request) {
+async function handlePOST(request: Request) {
   const authResult = await requireWriteAccess(request);
   if ("error" in authResult) return authResult.error;
   try {
@@ -99,7 +100,7 @@ export async function POST(request: Request) {
 }
 
 /** Change the dates of one vacation the caller is allowed to edit. */
-export async function PATCH(request: Request) {
+async function handlePATCH(request: Request) {
   const authResult = await requireWriteAccess(request);
   if ("error" in authResult) return authResult.error;
   try {
@@ -129,7 +130,7 @@ export async function PATCH(request: Request) {
 }
 
 /** Remove one vacation the caller is allowed to edit. */
-export async function DELETE(request: Request) {
+async function handleDELETE(request: Request) {
   const authResult = await requireWriteAccess(request);
   if ("error" in authResult) return authResult.error;
   const vacationId = new URL(request.url).searchParams.get("id") ?? "";
@@ -147,3 +148,9 @@ export async function DELETE(request: Request) {
     return membershipError(error, "Failed to remove days off");
   }
 }
+
+export const GET = withRoute("api.people.get", "Something went wrong. Please try again.", handleGET);
+export const PUT = withRoute("api.people.put", "Something went wrong. Please try again.", handlePUT);
+export const POST = withRoute("api.people.post", "Something went wrong. Please try again.", handlePOST);
+export const PATCH = withRoute("api.people.patch", "Something went wrong. Please try again.", handlePATCH);
+export const DELETE = withRoute("api.people.delete", "Something went wrong. Please try again.", handleDELETE);

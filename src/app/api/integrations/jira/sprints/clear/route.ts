@@ -6,6 +6,7 @@ import { JiraApiError } from "@/lib/integrations/jira/client";
 import { partitionJiraSprintClear } from "@/lib/integrations/jira/jiraSprint";
 import { moveJiraIssueToBacklog } from "@/lib/integrations/jira/jiraSprintRemote";
 import { requireJiraApiCredentials } from "@/lib/authz/sessionJiraCredentials";
+import { withRoute } from "@/lib/http/apiError";
 
 const clearSprintSchema = z.object({
   tasks: z
@@ -21,7 +22,7 @@ const clearSprintSchema = z.object({
     .max(500),
 });
 
-export async function POST(request: Request) {
+async function handlePOST(request: Request) {
   const authResult = await requireWriteAccess(request);
   if ("error" in authResult) {
     return authResult.error;
@@ -76,3 +77,5 @@ export async function POST(request: Request) {
     skipped: [...skipped, ...failed],
   });
 }
+
+export const POST = withRoute("api.integrations.jira.sprints.clear.post", "Something went wrong. Please try again.", handlePOST);

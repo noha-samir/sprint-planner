@@ -80,7 +80,7 @@ flowchart TB
 2. The route reads the session with `getSessionAccess()` (`src/lib/access/server.ts`) and the squad with `resolveRequestedSquadId()`. A non-admin can only reach the squad picked at sign-in.
 3. The role check: `canReadFromSession`, `canWriteFromSession`, `canManageSprintFromSession`, or super admin. Jira routes use `requireReadAccess` / `requireWriteAccess` / `requireSuperAdminAccess` (`src/lib/integrations/jira/apiAuth.ts`).
 4. The body is read with `readJsonBody()` (size limit) and validated with Zod.
-5. Errors go through `publicErrorResponse()`.
+5. Errors go through the shared error map (`withRoute` / `toErrorResponse`, section 5).
 
 ### Saving the board (`src/lib/authz/squadStorage.ts`)
 
@@ -133,10 +133,10 @@ Every call uses the signed-in person's own Jira token. Site URLs are limited to 
 
 ## 5. Error model
 
-- `PublicError` (`src/lib/http/publicError.ts`, safe to import on the client): a message plus an HTTP status, safe to show.
-- `publicErrorResponse()` / `publicErrorMessage()` (`src/lib/http/publicErrorResponse.ts`, server only): return a `PublicError` as is; log anything else and return a generic message.
-- Domain errors extend `PublicError`: `AccessPersonError`, `PersonMembershipError`, `SetPersonHomeError`, `PlannerAccessCheckError`, `JiraApiError`.
-- Response shape today: `{ error: string, ...extra }`. The planned unified format is in the README (E-3).
+- Every route handler is exported through `withRoute(event, fallback, handler)` (`src/lib/http/apiError.ts`). It turns any thrown error into a JSON error and adds a fixed `code` to every error response.
+- `toErrorResponse()` is the single error map (PublicError, ZodError, bad JSON, Prisma not-found and busy, everything else hidden and logged).
+- `PublicError` (`src/lib/http/publicError.ts`, safe to import on the client): a message plus an HTTP status, safe to show. Domain errors extend it: `AccessPersonError`, `PersonMembershipError`, `SetPersonHomeError`, `PlannerAccessCheckError`, `JiraApiError`.
+- Response shape: `{ error: string, code: ApiErrorCode, ...extra }`. The codes are listed in the README (section 12).
 
 ---
 

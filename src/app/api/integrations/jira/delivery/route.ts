@@ -4,10 +4,12 @@ import { requireJiraApiCredentials } from "@/lib/authz/sessionJiraCredentials";
 import { getCapabilities } from "@/lib/access/control";
 import { forbidden, type SessionAccess } from "@/lib/access/server";
 import { normalizeJiraSiteUrl } from "@/lib/integrations/jira/credentials";
-import { jiraRouteErrorResponse, requireReadAccess } from "@/lib/integrations/jira/apiAuth";
+import { requireReadAccess } from "@/lib/integrations/jira/apiAuth";
+import { toErrorResponse } from "@/lib/http/apiError";
 import { readSquadJiraConfig } from "@/lib/integrations/jira/configStore";
 import { loadDeliveryDetails, loadDeliveryReport } from "@/lib/integrations/jira/deliveryReportFetch";
 import type { DeliveryMode, DeliveryPreset, DeliveryReport } from "@/lib/integrations/jira/deliveryReport";
+import { withRoute } from "@/lib/http/apiError";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
@@ -50,7 +52,7 @@ const deliveryForbidden = (access: SessionAccess, squadId: string) => {
 const ISSUE_KEY = /^[A-Z][A-Z0-9_]*-\d+$/;
 const MAX_DETAIL_KEYS = 200;
 
-export async function GET(request: Request) {
+async function handleGET(request: Request) {
   const authResult = await requireReadAccess(request);
   if ("error" in authResult) {
     return authResult.error;
@@ -110,14 +112,14 @@ export async function GET(request: Request) {
     }
     return NextResponse.json({ ...report, siteUrl: normalizeJiraSiteUrl(credentials.siteUrl) });
   } catch (error) {
-    return jiraRouteErrorResponse(error, "Failed to build the delivery report.");
+    return toErrorResponse(error, "Failed to build the delivery report.", "api.jira");
   }
 }
 
 /**
  * Excel file from the rows already on screen, so export does not call Jira again.
  */
-export async function POST(request: Request) {
+async function handlePOST(request: Request) {
   const authResult = await requireReadAccess(request);
   if ("error" in authResult) {
     return authResult.error;
@@ -140,6 +142,9 @@ export async function POST(request: Request) {
       },
     });
   } catch (error) {
-    return jiraRouteErrorResponse(error, "Failed to export the delivery report.");
+    return toErrorResponse(error, "Failed to export the delivery report.", "api.jira");
   }
 }
+
+export const GET = withRoute("api.integrations.jira.delivery.get", "Something went wrong. Please try again.", handleGET);
+export const POST = withRoute("api.integrations.jira.delivery.post", "Something went wrong. Please try again.", handlePOST);

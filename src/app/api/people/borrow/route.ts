@@ -13,6 +13,7 @@ import {
   NO_HOME_BORROW_SOURCE,
 } from "@/lib/planner/noHomeBorrow";
 import { PersonMembershipError } from "@/lib/planner/personRoster";
+import { withRoute } from "@/lib/http/apiError";
 
 const borrowSchema = z.object({
   accountId: z.string().trim().min(1).max(128),
@@ -25,7 +26,7 @@ const borrowSchema = z.object({
  * Use homeSquadId=no-home for borrow-only floats. Without homeSquadId only the squads are returned.
  * Removed people are left out.
  */
-export async function GET(request: Request) {
+async function handleGET(request: Request) {
   const authResult = await requireWriteAccess(request);
   if ("error" in authResult) return authResult.error;
   const { access, squadId } = authResult;
@@ -108,7 +109,7 @@ export async function GET(request: Request) {
  * Borrow a person onto the open squad by name only (no join hours).
  * Super admin or EM (write access on the squad).
  */
-export async function POST(request: Request) {
+async function handlePOST(request: Request) {
   const authResult = await requireWriteAccess(request);
   if ("error" in authResult) return authResult.error;
   const { access, squadId } = authResult;
@@ -161,3 +162,6 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: message }, { status });
   }
 }
+
+export const GET = withRoute("api.people.borrow.get", "Something went wrong. Please try again.", handleGET);
+export const POST = withRoute("api.people.borrow.post", "Something went wrong. Please try again.", handlePOST);

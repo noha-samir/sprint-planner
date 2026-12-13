@@ -716,23 +716,23 @@ export async function writeSquadPlannerState(
       await tx.resource.createMany({ data: resourceRows });
     }
 
-    // Relink userId for any account that already has an Access User.
-    const accountIds = [
-      ...new Set(resourceRows.map((row) => row.jiraAccountId).filter((id): id is string => Boolean(id))),
-    ];
-    if (accountIds.length > 0) {
-      const users = await tx.user.findMany({
-        where: { jiraAccountId: { in: accountIds } },
-        select: { id: true, jiraAccountId: true },
-      });
-      for (const user of users) {
-        if (!user.jiraAccountId) continue;
-        await tx.resource.updateMany({
-          where: { squadId: safe, jiraAccountId: user.jiraAccountId },
-          data: { userId: user.id },
-        });
-      }
-    }
+    // Relink the new rows in one statement each (no per-person queries):
+    // - Resource.userId to the Access User with the same Jira account;
+    // - JiraAssigneeMap.resourceId, which the resource delete above set to null.
+    await tx.$executeRaw`
+      UPDATE "Resource" AS r SET "userId" = u."id"
+      FROM "User" AS u
+      WHERE r."squadId" = ${safe}
+        AND r."jiraAccountId" IS NOT NULL
+        AND u."jiraAccountId" = r."jiraAccountId"
+        AND r."userId" IS DISTINCT FROM u."id"`;
+    await tx.$executeRaw`
+      UPDATE "JiraAssigneeMap" AS m SET "resourceId" = r."id"
+      FROM "Resource" AS r
+      WHERE m."squadId" = ${safe}
+        AND r."squadId" = ${safe}
+        AND r."name" = m."resourceName"
+        AND m."resourceId" IS DISTINCT FROM r."id"`;
 
     const resourceIdByName = new Map(
       (

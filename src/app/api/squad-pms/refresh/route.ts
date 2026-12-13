@@ -12,6 +12,7 @@ import {
 } from "@/lib/access/server";
 import { resolvePmStoryFlagsByIssueKeys } from "@/lib/integrations/jira/squadPmNames";
 import { logger } from "@/lib/logging/logger";
+import { withRoute } from "@/lib/http/apiError";
 
 const refreshBodySchema = z.object({
   issueKeys: z.array(z.string().trim().max(80)).max(500),
@@ -27,7 +28,7 @@ const getSquadIdFromRequest = (request: Request): string | null => {
 };
 
 /** Mark which dashboard Jira keys are currently assigned to a squad PM. */
-export async function POST(request: Request) {
+async function handlePOST(request: Request) {
   const session = await auth();
   const access = getSessionAccess(session);
   if (!access) return forbidden();
@@ -71,3 +72,5 @@ export async function POST(request: Request) {
     );
   }
 }
+
+export const POST = withRoute("api.squad-pms.refresh.post", "Something went wrong. Please try again.", handlePOST);

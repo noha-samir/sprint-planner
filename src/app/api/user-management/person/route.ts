@@ -14,6 +14,7 @@ import { bumpSessionVersions } from "@/lib/authz/sessionRevocation";
 import { PublicError } from "@/lib/http/publicError";
 import { forbidden, getSessionAccess } from "@/lib/access/server";
 import { invalidateSquadPeopleCache } from "@/lib/planner/squadPeopleClient";
+import { withRoute } from "@/lib/http/apiError";
 
 const personSchema = z.object({
   email: z.string().trim().toLowerCase().email().max(320),
@@ -35,7 +36,7 @@ const deletePersonSchema = z.object({
 });
 
 /** Super admin adds or updates a person in Access Control (Jira name verified). */
-export async function POST(request: Request) {
+async function handlePOST(request: Request) {
   const session = await auth();
   const access = getSessionAccess(session);
   if (!access || access.role !== "super_admin") return forbidden();
@@ -68,7 +69,7 @@ export async function POST(request: Request) {
 }
 
 /** Super admin removes an Access person (soft delete: kept under Removed, can be restored). */
-export async function DELETE(request: Request) {
+async function handleDELETE(request: Request) {
   const session = await auth();
   const access = getSessionAccess(session);
   if (!access || access.role !== "super_admin") return forbidden();
@@ -94,3 +95,6 @@ export async function DELETE(request: Request) {
     return NextResponse.json({ error: message }, { status: 503 });
   }
 }
+
+export const POST = withRoute("api.user-management.person.post", "Something went wrong. Please try again.", handlePOST);
+export const DELETE = withRoute("api.user-management.person.delete", "Something went wrong. Please try again.", handleDELETE);

@@ -1,11 +1,10 @@
-import { NextResponse } from "next/server";
+import type { NextResponse } from "next/server";
+import { apiError } from "./apiError";
 import { PublicError } from "./publicError";
 
 /** Response for a body that could not be read: 413 when too large, otherwise 400. */
 export const unreadableBodyResponse = (error: unknown): NextResponse =>
-  error instanceof PublicError
-    ? NextResponse.json({ error: error.message }, { status: error.status })
-    : NextResponse.json({ error: "Invalid JSON body." }, { status: 400 });
+  error instanceof PublicError ? apiError(error.status, error.message) : apiError(400, "Invalid JSON body.");
 
 /** Most API bodies are small forms. */
 export const DEFAULT_JSON_BODY_LIMIT = 256 * 1024;

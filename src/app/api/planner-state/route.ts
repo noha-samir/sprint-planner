@@ -18,6 +18,7 @@ import {
 } from "@/lib/authz/squadStorage";
 import { logger } from "@/lib/logging/logger";
 import { parsePlannerStateWriteBody } from "@/lib/validation/apiBodies";
+import { withRoute } from "@/lib/http/apiError";
 
 const getSquadIdFromRequest = (request: Request): string | null => {
   const url = new URL(request.url);
@@ -31,7 +32,7 @@ const getSquadIdFromRequest = (request: Request): string | null => {
 const isSuperAdmin = (access: { role: string; globalAdmin: boolean }) =>
   access.role === "super_admin" || access.globalAdmin;
 
-export async function GET(request: Request) {
+async function handleGET(request: Request) {
   const session = await auth();
   const access = getSessionAccess(session);
   if (!access) return forbidden();
@@ -51,7 +52,7 @@ export async function GET(request: Request) {
   }
 }
 
-export async function POST(request: Request) {
+async function handlePOST(request: Request) {
   const session = await auth();
   const access = getSessionAccess(session);
   if (!access) return forbidden();
@@ -127,3 +128,6 @@ export async function POST(request: Request) {
     });
   }
 }
+
+export const GET = withRoute("api.planner-state.get", "Something went wrong. Please try again.", handleGET);
+export const POST = withRoute("api.planner-state.post", "Something went wrong. Please try again.", handlePOST);

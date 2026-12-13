@@ -4,8 +4,9 @@ import { requireJiraApiCredentials } from "@/lib/authz/sessionJiraCredentials";
 import { JiraApiError } from "@/lib/integrations/jira/client";
 import { parseJiraIssueKey } from "@/lib/integrations/jira/issueKey";
 import { fetchJiraIssuePreview } from "@/lib/integrations/jira/issuePreview";
+import { withRoute } from "@/lib/http/apiError";
 
-export async function GET(request: Request) {
+async function handleGET(request: Request) {
   const authResult = await requireReadAccess(request);
   if ("error" in authResult) {
     return authResult.error;
@@ -30,3 +31,5 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "Failed to load Jira issue preview." }, { status: 500 });
   }
 }
+
+export const GET = withRoute("api.integrations.jira.issues.preview.get", "Something went wrong. Please try again.", handleGET);

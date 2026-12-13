@@ -6,13 +6,14 @@ import { requireJiraApiCredentials } from "@/lib/authz/sessionJiraCredentials";
 import { JiraApiError } from "@/lib/integrations/jira/client";
 import { findRemoteJiraChanges } from "@/lib/integrations/jira/remoteChanges";
 import { parseJiraRemoteChangesBody } from "@/lib/validation/apiBodies";
+import { withRoute } from "@/lib/http/apiError";
 
 /**
  * Before push: report stories whose Jira parent or subtasks changed after our last pull/push.
  * Body: { tasks: [{ taskId, storyLink, lastPulledAt, lastPushedAt }] }
  * Returns: { changed: [{ taskId, keys, latestUpdatedAt, neverPulled }] } — read-only Jira search.
  */
-export async function POST(request: Request) {
+async function handlePOST(request: Request) {
   const authResult = await requireWriteAccess(request);
   if ("error" in authResult) {
     return authResult.error;
@@ -45,3 +46,5 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Could not check Jira for newer changes" }, { status: 500 });
   }
 }
+
+export const POST = withRoute("api.integrations.jira.tasks.check-remote-changes.post", "Something went wrong. Please try again.", handlePOST);

@@ -1,5 +1,6 @@
-import { NextResponse } from "next/server";
+import type { NextResponse } from "next/server";
 import { logger } from "@/lib/logging/logger";
+import { apiError } from "./apiError";
 import { PublicError } from "./publicError";
 
 /**
@@ -25,11 +26,11 @@ export const publicErrorResponse = (
   options: { event: string; status?: number; context?: Record<string, unknown> },
 ): NextResponse => {
   if (error instanceof PublicError) {
-    return NextResponse.json({ error: error.message }, { status: error.status });
+    return apiError(error.status, error.message);
   }
   logger.error(options.event, {
     ...options.context,
     reason: error instanceof Error ? error.message : "unknown",
   });
-  return NextResponse.json({ error: fallback }, { status: options.status ?? 500 });
+  return apiError(options.status ?? 500, fallback);
 };

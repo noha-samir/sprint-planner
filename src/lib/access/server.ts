@@ -1,5 +1,5 @@
 import type { Session } from "next-auth";
-import { NextResponse } from "next/server";
+import { apiError } from "@/lib/http/apiError";
 import { readAccessRegistry } from "@/lib/access/registry";
 import { canReadSquad, canWriteSquad, sanitizeSquadKey } from "@/lib/authz/permissions";
 import type { SquadMembershipRole } from "@/lib/authz/types";
@@ -16,7 +16,8 @@ export interface SessionAccess {
   jiraAccountId?: string | null;
 }
 
-export const forbidden = () => NextResponse.json({ error: "Forbidden" }, { status: 403 });
+/** Standard 403 response for a signed-in caller who may not do this. */
+export const forbidden = () => apiError(403, "Forbidden");
 
 function coerceSquadRoles(value: unknown): Record<string, SquadMembershipRole> {
   if (!value || typeof value !== "object") return {};

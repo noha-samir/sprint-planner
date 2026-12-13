@@ -11,7 +11,7 @@ export default auth((req) => {
       const limited = consumeRateLimit(`auth-post:${ip}`, 30, 60_000);
       if (!limited.ok) {
         return Response.json(
-          { error: "Too many authentication attempts. Try again later." },
+          { error: "Too many authentication attempts. Try again later.", code: "RATE_LIMITED" },
           {
             status: 429,
             headers: { "Retry-After": String(limited.retryAfterSec) },
@@ -36,7 +36,7 @@ export default auth((req) => {
   if (!req.auth || revoked || missingRole) {
     if (path.startsWith("/api/")) {
       return Response.json(
-        { error: revoked || missingRole ? "Session revoked" : "Unauthorized" },
+        { error: revoked || missingRole ? "Session revoked" : "Unauthorized", code: "UNAUTHENTICATED" },
         { status: 401 },
       );
     }

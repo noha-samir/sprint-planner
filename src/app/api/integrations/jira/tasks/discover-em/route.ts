@@ -17,6 +17,7 @@ import { resolveIsEmStory } from "@/lib/integrations/jira/emStoryFlag";
 import { resolveIsPmStory } from "@/lib/planner/pmStoryFlag";
 import { resolveSquadEmAccountId } from "@/lib/integrations/jira/squadEmAccount";
 import { resolveSquadPmAccountIds } from "@/lib/integrations/jira/squadPmNames";
+import { withRoute } from "@/lib/http/apiError";
 
 const discoverEmStoriesSchema = z.object({
   existingIssueKeys: z.array(z.string().max(80)).max(500).optional(),
@@ -27,7 +28,7 @@ const discoverEmStoriesSchema = z.object({
     .optional(),
 });
 
-export async function POST(request: Request) {
+async function handlePOST(request: Request) {
   const authResult = await requireWriteAccess(request);
   if ("error" in authResult) {
     return authResult.error;
@@ -98,3 +99,5 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Failed to search Jira for squad stories" }, { status: 500 });
   }
 }
+
+export const POST = withRoute("api.integrations.jira.tasks.discover-em.post", "Something went wrong. Please try again.", handlePOST);

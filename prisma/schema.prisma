@@ -187,6 +187,9 @@ model JiraAccount {
   apiTokenEnc String?
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
+
+  /// Person lookups by Jira account id (people, borrow, sync).
+  @@index([accountId])
 }
 
 model SprintConfig {
@@ -375,6 +378,8 @@ model TaskAssignee {
 
   @@unique([taskId, role, resourceName])
   @@index([taskId, role])
+  /// ON DELETE SET NULL from Resource scans this column on every board save.
+  @@index([resourceId])
 }
 
 model TaskTag {
@@ -458,6 +463,9 @@ model JiraAssigneeMap {
   updatedAt     DateTime        @updatedAt
 
   @@unique([squadId, resourceName])
+  @@index([jiraAccountId])
+  /// ON DELETE SET NULL from Resource scans this column on every board save.
+  @@index([resourceId])
 }
 
 /** One Jira account has at most one home. squadId null means borrow-only (no home). */

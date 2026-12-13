@@ -6,8 +6,9 @@ import { requireSuperAdminAccess } from "@/lib/integrations/jira/apiAuth";
 import { readSquadJiraConfig, writeSquadJiraConfig } from "@/lib/integrations/jira/configStore";
 import { defaultParentStoryFieldIds, type SquadJiraConfig } from "@/lib/integrations/jira/types";
 import { parseSquadJiraConfigWriteBody } from "@/lib/validation/apiBodies";
+import { withRoute } from "@/lib/http/apiError";
 
-export async function GET(request: Request) {
+async function handleGET(request: Request) {
   const authResult = await requireSuperAdminAccess(request);
   if ("error" in authResult) {
     return authResult.error;
@@ -17,7 +18,7 @@ export async function GET(request: Request) {
   return NextResponse.json(config);
 }
 
-export async function PUT(request: Request) {
+async function handlePUT(request: Request) {
   const authResult = await requireSuperAdminAccess(request);
   if ("error" in authResult) {
     return authResult.error;
@@ -60,3 +61,6 @@ export async function PUT(request: Request) {
   await writeSquadJiraConfig(authResult.squadId, next);
   return NextResponse.json(await readSquadJiraConfig(authResult.squadId));
 }
+
+export const GET = withRoute("api.integrations.jira.config.get", "Something went wrong. Please try again.", handleGET);
+export const PUT = withRoute("api.integrations.jira.config.put", "Something went wrong. Please try again.", handlePUT);
