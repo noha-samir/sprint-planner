@@ -278,7 +278,7 @@ flowchart LR
 | Delivery | `/delivery` | Jira-based delivery report for a date range, filters, **Export to Excel** | EM, super admin |
 | Squad → My People | `/squad?tab=people` | People by title, their capacity and load; **Borrow** a person from another squad | All view · borrow: EM, super admin |
 | Squad → Vacations | `/squad?tab=vacation` | Vacation calendar per person | EM and super admin edit anyone; editors edit their own |
-| Squad → Sprint | `/squad?tab=sprint` | This squad's sprint dates and release order; **shared** sprint settings (hours per day, start time, length, public holidays) | Squad sprint: EM · shared settings: super admin (others view) |
+| Squad → Sprint | `/squad?tab=sprint` | This squad's sprint dates and release order; **shared** sprint settings (hours per day, development hours per day, start time, length, public holidays) | Squad sprint: EM · shared settings: super admin (others view) |
 | Squad → Jira fields | `/squad?tab=jira` | Jira site, project, field ids, issue types left out of Delivery | Super admin |
 | Squad → Access Control | `/squad?tab=access` | Squads, people, titles, roles, access on/off | Super admin |
 | Help | `/docs` | In-app guide | All |
@@ -301,7 +301,7 @@ Old routes `/config`, `/resources` and `/jira-settings` redirect to the matching
 
 - FE, BE and Mobile run in parallel, then Integration → QC → Buffer → UAT → Production.
 - Working days: Sunday–Thursday. Every other Sunday is a planning day (all meetings, no development).
-- Capacity: hours per day × working days. 6 hours a day count as development time; the rest is breaks and meetings.
+- Capacity: hours per day × working days. The shared development hours per day (6 by default) count as development time; the rest is breaks and meetings.
 - Production is the next business day, with a 16:00 cutoff and a 10:00 release.
 - Release order per squad: *earliest stories first* or *latest release only*.
 
@@ -744,7 +744,7 @@ Proposed endpoint layout (E-5):
 | --- | --- | --- | --- |
 | T-1 | High | ✅ (board storage) Tests for the row diff and the board save (`boardRows.test.ts`, `squadStorage.write.test.ts`). Route tests follow with the endpoint move (E-5) | Add route tests with a mocked Prisma |
 | T-2 | Medium | ✅ (part 1) Tests no longer use the company email domain or real people's names (neutral names, `@example.com`). Part 2, neutral squad ids, comes with A-2 because the default squad id is still in code | Neutral sample data |
-| T-3 | Medium | In-app Help (`HelpDocs.tsx`) still mentions worklogs, the 6-sprint history limit, old tab names | Rewrite to match this README |
+| T-3 | Medium | ✅ In-app Help (`HelpDocs.tsx`) matches the user guide: full role table, every page and Squad tab, shared development hours, no History limit, Delivery's worked rule and worklogs described as they work | Done |
 | T-4 | Low | 29 migrations | Squash into one baseline (needs a careful, separate plan) |
 | T-5 | Low | ✅ Old `docs/chatgpt-handoff-prompt.md` deleted | Done |
 

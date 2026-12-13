@@ -65,7 +65,7 @@ Push writes real Jira tickets, including from the staging site.
 | --- | --- |
 | **My People** | Everyone on the squad by title, with capacity and load. Borrowed people appear at the bottom. EMs can **Borrow** someone from another squad |
 | **Vacations** | Vacation calendar. Vacations reduce that person's capacity |
-| **Sprint** | This squad's sprint (dates, release order) and the **shared** settings: hours per day, workday start, sprint length, public holidays |
+| **Sprint** | This squad's sprint (dates, release order) and the **shared** settings: hours per day, development hours per day, workday start, sprint length, public holidays |
 | **Jira fields** | Super admin: Jira site, project, field ids, issue types left out of Delivery |
 | **Access Control** | Super admin: squads, people, titles, roles, access on/off |
 
@@ -78,13 +78,13 @@ Push writes real Jira tickets, including from the staging site.
 3. Use **Mark Progress Now** to freeze the Estimated dates for the sprint.
 4. To go back to an older sprint, open **History** and click **Restore**. The current board is archived first, so nothing is lost.
 
-**Capacity:** hours per day × working days. The planning day doesn't count as a working day. 6 hours a day are development time; the rest is breaks and meetings. With 8 hours a day and 9 working days, a person has 72 hours, of which 54 are development hours.
+**Capacity:** hours per day × working days. The planning day doesn't count as a working day. Development hours per day (6 by default) are story time; the rest is breaks and meetings. With 8 hours a day, 6 of them development, and 9 working days, a person has 72 hours, of which 54 are development hours.
 
 ---
 
 ## 7. Shared sprint settings (super admin)
 
-Open **Squad → Sprint**, change hours per day, workday start, normal sprint length or public holidays, and click **Save**. The app asks:
+Open **Squad → Sprint**, change hours per day, development hours per day, workday start, normal sprint length or public holidays, and click **Save**. The app asks:
 
 - **Now:** update every squad's current sprint.
 - **From each squad's next sprint:** each squad gets the new values when its EM starts the next sprint.

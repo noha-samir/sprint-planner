@@ -13,9 +13,51 @@ import {
   SPRINT_FILTER_OPEN_HINT,
 } from "@/lib/planner/jiraTaskFlowCopy";
 
+/** What each role can do; one row per action, in the order of docs/USER_GUIDE.md section 2. */
+const ROLE_ROWS: Array<{ action: string; reviewer: string; editor: string; em: string; superAdmin: string }> = [
+  { action: "See the board, timeline, history", reviewer: "Yes", editor: "Yes", em: "Yes", superAdmin: "Yes" },
+  { action: "Edit stories, hours, assignees, status", reviewer: "—", editor: "Yes", em: "Yes", superAdmin: "Yes" },
+  { action: "Push / Pull with Jira", reviewer: "—", editor: "Yes", em: "Yes", superAdmin: "Yes" },
+  {
+    action: "Sprint dates, Start New Sprint, Restore, Mark Progress, buffer hours",
+    reviewer: "—",
+    editor: "—",
+    em: "Yes",
+    superAdmin: "Yes",
+  },
+  { action: "Release order for the squad", reviewer: "—", editor: "—", em: "Yes", superAdmin: "Yes" },
+  { action: "Borrow a person from another squad", reviewer: "—", editor: "—", em: "Yes", superAdmin: "Yes" },
+  { action: "Edit vacations", reviewer: "—", editor: "Own only", em: "Yes", superAdmin: "Yes" },
+  { action: "Delivery report", reviewer: "—", editor: "—", em: "Yes", superAdmin: "Yes" },
+  {
+    action: "Shared sprint settings, Jira fields, Access Control",
+    reviewer: "—",
+    editor: "—",
+    em: "—",
+    superAdmin: "Yes",
+  },
+  { action: "Switch between squads", reviewer: "—", editor: "—", em: "—", superAdmin: "Yes" },
+];
+
+/** Pages in the left banner and what each one is for. */
+const PAGES: Array<{ name: string; desc: string }> = [
+  { name: "Dashboard", desc: "Stories, hours, assignees, status, dates, Jira push and pull, Start New Sprint." },
+  { name: "Timeline", desc: "Each story's phases on a calendar: FE/BE/Mobile → Integration → QC → Buffer → UAT → Production." },
+  { name: "History", desc: "Every archived sprint, recalculated. An EM or super admin can Restore one; the live board is archived first." },
+  { name: "Delivery", desc: "What the squad worked on and released in Jira for a date range, with Export to Excel. EM and super admin." },
+  { name: "Squad → My People", desc: "Everyone on the squad by title, with capacity and load. An EM can Borrow someone from another squad." },
+  { name: "Squad → Vacations", desc: "Vacation calendar. Editors edit their own days off; an EM or super admin edits anyone on the squad." },
+  {
+    name: "Squad → Sprint",
+    desc: "This squad's sprint dates and release order, and the shared settings: hours per day, development hours per day, workday start, sprint length, public holidays.",
+  },
+  { name: "Squad → Jira fields", desc: "Super admin: Jira site, project, field ids, issue types left out of Delivery." },
+  { name: "Squad → Access Control", desc: "Super admin: squads, people, titles, roles, access on/off." },
+];
+
 /**
- * In-app Help content: roles, tabs, workflows (mirrors docs/USER_GUIDE.md + README section 3).
- * Diagrams are static SVG / structured layouts (no Mermaid dependency).
+ * In-app Help: roles, pages and workflows. Keep it in step with docs/USER_GUIDE.md and README
+ * section 6. Diagrams are plain layouts (no Mermaid dependency).
  */
 export function HelpDocs() {
   return (
@@ -34,42 +76,29 @@ export function HelpDocs() {
           <table className="w-full min-w-[36rem] text-left text-[13px]">
             <thead className="bg-slate-100 text-[11px] font-semibold uppercase tracking-wide text-slate-600">
               <tr>
-                <th className="px-3 py-2">Role</th>
-                <th className="px-3 py-2">Plan board</th>
-                <th className="px-3 py-2">Sprint lifecycle*</th>
-                <th className="px-3 py-2">People / Settings / Users</th>
+                <th className="px-3 py-2">Action</th>
+                <th className="px-3 py-2">Reviewer</th>
+                <th className="px-3 py-2">Editor</th>
+                <th className="px-3 py-2">EM</th>
+                <th className="px-3 py-2">Super Admin</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200 bg-white">
-              <tr>
-                <td className="px-3 py-2 font-semibold">Super Admin</td>
-                <td className="px-3 py-2">Edit all squads</td>
-                <td className="px-3 py-2">Yes</td>
-                <td className="px-3 py-2">See + edit</td>
-              </tr>
-              <tr>
-                <td className="px-3 py-2 font-semibold">EM</td>
-                <td className="px-3 py-2">Edit own squad</td>
-                <td className="px-3 py-2">Yes</td>
-                <td className="px-3 py-2">See only</td>
-              </tr>
-              <tr>
-                <td className="px-3 py-2 font-semibold">Editor</td>
-                <td className="px-3 py-2">Edit own squad</td>
-                <td className="px-3 py-2">No</td>
-                <td className="px-3 py-2">See only</td>
-              </tr>
-              <tr>
-                <td className="px-3 py-2 font-semibold">Reviewer</td>
-                <td className="px-3 py-2">View only</td>
-                <td className="px-3 py-2">No</td>
-                <td className="px-3 py-2">See only</td>
-              </tr>
+              {ROLE_ROWS.map((row) => (
+                <tr key={row.action}>
+                  <td className="px-3 py-2 font-semibold">{row.action}</td>
+                  <td className="px-3 py-2">{row.reviewer}</td>
+                  <td className="px-3 py-2">{row.editor}</td>
+                  <td className="px-3 py-2">{row.em}</td>
+                  <td className="px-3 py-2">{row.superAdmin}</td>
+                </tr>
+              ))}
             </tbody>
           </table>
         </div>
         <p className="text-[12px] text-slate-500">
-          *Lifecycle = set buffer hours, Mark Progress Now, New Sprint. Jira sprint membership is a separate filter.
+          A session opens one squad with one role. The server checks every request again, so a hidden button is
+          only a convenience. Access changes sign the person out.
         </p>
       </section>
 
@@ -99,15 +128,9 @@ export function HelpDocs() {
       </section>
 
       <section className="space-y-3">
-        <h2 className="text-lg font-bold text-slate-900">Tabs</h2>
+        <h2 className="text-lg font-bold text-slate-900">Pages</h2>
         <ul className="grid gap-2 sm:grid-cols-2">
-          {[
-            { name: "Dashboard", desc: "Stories, hours, assignees, status, dates, Jira sync" },
-            { name: "Timeline", desc: "Phase view of the schedule" },
-            { name: "History", desc: "Archived sprint snapshots" },
-            { name: "Delivery", desc: "Jira delivery history for the active squad (super admin and engineering managers)" },
-            { name: "Squad", desc: "People, vacations, sprint, Jira fields, and access management. Open them from the left banner. Public holidays are added only on Sprint, and that sprint calendar shows the holiday plus who is off. An editor edits their own days off. An EM edits anyone on their squad and adds people. A super admin edits Jira fields and who can sign in, and switches squads." },
-          ].map((item) => (
+          {PAGES.map((item) => (
             <li
               key={item.name}
               className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 shadow-sm"
@@ -184,9 +207,11 @@ export function HelpDocs() {
         <h2 className="text-lg font-bold text-slate-900">People utilization</h2>
         <ul className="list-disc space-y-2 pl-5 text-sm text-slate-700">
           <li>
-            Each working day = sprint hours/day total: <strong>6h dev</strong> (story work counted in Taken) +{" "}
-            <strong>2h preparations</strong> (meetings, planning, standups — reserved, not in Taken).
+            Each working day is the shared hours per day: <strong>development hours</strong> (story work, counted in
+            Taken) plus <strong>preparations</strong> for the rest of the day (meetings, planning, stand-ups; reserved,
+            not in Taken). A super admin sets both under Squad → Sprint (8 and 6 by default).
           </li>
+          <li>The planning day that opens a sprint is all meetings, so it is not a working day.</li>
           <li>
             <strong>New this sprint</strong> stories (including Next Sprint rows reset to To Do) use full remaining
             hours by status.
@@ -204,8 +229,7 @@ export function HelpDocs() {
         <h2 className="text-lg font-bold text-slate-900">Delivery</h2>
         <p className="text-sm text-slate-700">
           Delivery reads Jira for the squad selected in the sidebar. Super admins and engineering managers
-          open this tab. It does not use the planner board or History
-          snapshots. History still keeps the last six sprint boards from Start New Sprint.
+          open this tab. It does not use the planner board or History snapshots.
         </p>
         <ul className="list-disc space-y-2 pl-5 text-sm text-slate-700">
           <li>
@@ -221,7 +245,7 @@ export function HelpDocs() {
             never entered a sprint is left out. Automation and design tickets are left out, and so are the issue types saved under People & Jira.
           </li>
           <li>
-            Worked means a status change, logged time, or a sprint inside the dates. A move to Production or Closed by itself
+            Worked means a status change, another change in the ticket&apos;s Jira history, or a sprint inside the dates. A move to Production or Closed by itself
             is not work. Completed means a move to Done or Completed inside the dates. Released means a move to
             Production, Released, or Closed inside the dates. A Bug, Production Bug, Task, Technical Task, or Spike that is still Done uses its Done
             day as the release date. A subtask kept because its parent is another squad uses that parent&apos;s release
@@ -231,7 +255,7 @@ export function HelpDocs() {
           <li>
             The hours column is the Development and Testing estimate fields. Dev is the development estimate. Test is
             the testing estimate. Total is those two added. An empty field is -, not zero. Each story keeps its own
-            hours. Logged worklogs are kept and are not shown.
+            hours. Logged work (worklogs) is not read.
           </li>
           <li>Durations are calendar days. Export Excel is optional and downloads only when you click it.</li>
         </ul>
