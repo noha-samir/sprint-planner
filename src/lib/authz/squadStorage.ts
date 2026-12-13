@@ -2,10 +2,8 @@ import { PublicError } from "@/lib/http/publicError";
 import { SPRINT_SETTINGS_DEFAULTS } from "@/lib/scheduler/sharedSprintSettings";
 import {
   Prisma,
-  type AssigneeRole,
   type OwnershipMode,
   type ResourceType,
-  type TaskReplanStep,
   type Theme,
   type ReleaseStrategy,
 } from "@prisma/client";
@@ -14,6 +12,18 @@ import { normalizeMobileAppFlag } from "@/lib/scheduler/mobilePlatform";
 import { buildJiraSyncedFields, normalizeJiraSyncedFields } from "@/lib/integrations/jira/syncedFields";
 import { sharedSettingsViolations, sprintLifecycleViolations } from "@/lib/planner/sprintLifecycleGuard";
 import { sanitizeSquadKey } from "./permissions";
+import {
+  buildResourceRow,
+  buildTaskRows,
+  childrenFromStored,
+  diffRows,
+  rowKey,
+  sortedChildren,
+  taskDataFromStored,
+  type RowDiff,
+  type StoredTaskFallback,
+  type TaskRows,
+} from "./boardRows";
 
 const EMPTY_PLANNER_PAYLOAD = {
   tasks: [],
@@ -55,30 +65,6 @@ const toReleaseStrategy = (value: unknown): ReleaseStrategy => {
   return "earliestStoriesFirst";
 };
 
-const toJiraSprintState = (value: unknown): "active" | "future" | "closed" | "none" | null => {
-  if (value === "active" || value === "future" || value === "closed" || value === "none") return value;
-  return null;
-};
-
-const toReplanStep = (value: unknown): TaskReplanStep | null => {
-  if (
-    value === "Start" ||
-    value === "FE" ||
-    value === "Integration" ||
-    value === "QC" ||
-    value === "Buffer"
-  ) {
-    return value;
-  }
-  return null;
-};
-
-const parseDateTime = (value: unknown): Date | null => {
-  if (typeof value !== "string" || !value.trim()) return null;
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? null : date;
-};
-
 export class StalePlannerWriteError extends Error {
   serverUpdatedAt: string | null;
 
@@ -104,6 +90,20 @@ export type WriteSquadPlannerOptions = {
 };
 
 const DEFAULT_MAX_TASKS = 500;
+
+/** Above this many changed rows, one delete plus one insert beats a round trip per row. */
+const BULK_REWRITE_THRESHOLD = 25;
+
+/**
+ * When many rows changed (a reorder, or the first save after a column was added), rewrite them in bulk:
+ * the changed rows join the removed and added lists. Links to them are restored by name after the save.
+ * @param diff - The row diff.
+ * @param keyOf - Key of a row (task id or person name).
+ */
+const bulkIfMany = <T>(diff: RowDiff<T>, keyOf: (row: T) => string): RowDiff<T> =>
+  diff.changed.length > BULK_REWRITE_THRESHOLD
+    ? { removed: [...diff.removed, ...diff.changed.map(keyOf)], added: [...diff.added, ...diff.changed], changed: [] }
+    : diff;
 const DEFAULT_MAX_RESOURCES = 200;
 
 async function ensureSquadExists(squadId: string): Promise<void> {
@@ -135,9 +135,12 @@ export async function readSquadPlannerState(squadId: string): Promise<Record<str
         tags: true,
         jiraLink: { include: { subtasks: true } },
       },
-      orderBy: { createdAt: "asc" },
+      orderBy: [{ position: "asc" }, { createdAt: "asc" }, { id: "asc" }],
     }),
-    prisma.resource.findMany({ where: { squadId: safe }, orderBy: { createdAt: "asc" } }),
+    prisma.resource.findMany({
+      where: { squadId: safe },
+      orderBy: [{ position: "asc" }, { createdAt: "asc" }, { id: "asc" }],
+    }),
   ]);
 
   if (!config && !meta && tasks.length === 0 && resources.length === 0) {
@@ -503,11 +506,15 @@ export async function writeSquadPlannerState(
       writtenUpdatedAt = configAfter.updatedAt.toISOString();
     }
 
-    await tx.squadHoliday.deleteMany({ where: { squadId: safe } });
-    if (holidays.length > 0) {
-      await tx.squadHoliday.createMany({
-        data: [...new Set(holidays)].map((date) => ({ squadId: safe, date })),
-      });
+    const nextHolidays = [...new Set(holidays)].sort();
+    const storedHolidays = (await tx.squadHoliday.findMany({ where: { squadId: safe }, select: { date: true } }))
+      .map((row) => row.date)
+      .sort();
+    if (rowKey(storedHolidays) !== rowKey(nextHolidays)) {
+      await tx.squadHoliday.deleteMany({ where: { squadId: safe } });
+      if (nextHolidays.length > 0) {
+        await tx.squadHoliday.createMany({ data: nextHolidays.map((date) => ({ squadId: safe, date })) });
+      }
     }
 
     await tx.plannerMeta.upsert({
@@ -553,155 +560,70 @@ export async function writeSquadPlannerState(
       },
     });
 
-    await tx.taskEstimatedBaseline.deleteMany({ where: { squadId: safe } });
-    await tx.taskNeedRemark.deleteMany({ where: { squadId: safe } });
-    await tx.dashboardTaskOrder.deleteMany({ where: { squadId: safe } });
+    // ----- Read what is stored (one query per table) -----
+    const [storedTasks, previousResources, mapRows, storedBaselines, storedRemarks, storedOrder] = await Promise.all([
+      tx.task.findMany({
+        where: { squadId: safe },
+        include: {
+          assignees: { select: { role: true, resourceName: true } },
+          tags: { select: { tag: true } },
+          jiraLink: { include: { subtasks: true } },
+        },
+      }),
+      tx.resource.findMany({
+        where: { squadId: safe },
+        select: {
+          name: true,
+          position: true,
+          type: true,
+          capacityHours: true,
+          ownershipMode: true,
+          ourSquadHours: true,
+          nickname: true,
+          jiraAccountId: true,
+          userId: true,
+        },
+      }),
+      tx.jiraAssigneeMap.findMany({ where: { squadId: safe }, select: { resourceName: true, jiraAccountId: true } }),
+      tx.taskEstimatedBaseline.findMany({ where: { squadId: safe }, select: { taskId: true, releaseAt: true } }),
+      tx.taskNeedRemark.findMany({ where: { squadId: safe }, select: { taskId: true } }),
+      tx.dashboardTaskOrder.findMany({ where: { squadId: safe }, orderBy: { position: "asc" }, select: { taskId: true } }),
+    ]);
 
-    // Clients without subtask status support (stale tabs, older deploys) must not wipe saved statuses.
-    const previousSubtaskStatuses = await tx.taskJiraSubtask.findMany({
-      where: { jiraLink: { task: { squadId: safe } }, status: { not: null } },
-      select: { taskId: true, key: true, status: true },
-    });
-    const previousSubtaskStatusByKey = new Map(
-      previousSubtaskStatuses.map((row) => [`${row.taskId}:${row.key}`, row.status]),
-    );
-    // Same for Needs push snapshots: a save without one keeps the stored snapshot for the same Jira issue.
-    const previousSyncedFieldRows = await tx.taskJiraLink.findMany({
-      where: { task: { squadId: safe }, syncedFields: { not: Prisma.DbNull } },
-      select: { taskId: true, parentIssueKey: true, syncedFields: true },
-    });
-    const previousSyncedFieldsByTaskId = new Map(
-      previousSyncedFieldRows.map((row) => [row.taskId, row]),
-    );
-    // Same for the Jira issue assignee: a task saved without the field (stale tab) keeps the stored name.
-    const previousJiraAssigneeRows = await tx.task.findMany({
-      where: { squadId: safe, jiraAssigneeName: { not: null } },
-      select: { id: true, jiraAssigneeName: true },
-    });
-    const previousJiraAssigneeByTaskId = new Map(
-      previousJiraAssigneeRows.map((row) => [row.id, row.jiraAssigneeName]),
-    );
-    const previousJiraSprintRows = await tx.task.findMany({
-      where: { squadId: safe, jiraSprintState: { not: null } },
-      select: { id: true, jiraSprintId: true, jiraSprintName: true, jiraSprintState: true },
-    });
-    const previousJiraSprintByTaskId = new Map(previousJiraSprintRows.map((row) => [row.id, row]));
-
-    // Preserve person keys across replace-all so capacity stays linked to User.
-    const previousResources = await tx.resource.findMany({
-      where: { squadId: safe },
-      select: {
-        name: true,
-        type: true,
-        capacityHours: true,
-        ownershipMode: true,
-        ourSquadHours: true,
-        nickname: true,
-        jiraAccountId: true,
-        userId: true,
-      },
-    });
-    const previousAccountByName = new Map(
-      previousResources
-        .filter((row) => row.jiraAccountId)
-        .map((row) => [row.name.trim().toLowerCase(), row.jiraAccountId as string] as const),
-    );
+    // ----- People (capacity rows), keyed by name -----
+    // Person keys survive a stale client that leaves them out: saved rows and the Jira map both know them.
+    const previousAccountByName = new Map<string, string>();
+    for (const row of [...previousResources, ...mapRows.map((m) => ({ name: m.resourceName, jiraAccountId: m.jiraAccountId }))]) {
+      const key = row.name.trim().toLowerCase();
+      if (row.jiraAccountId && !previousAccountByName.has(key)) previousAccountByName.set(key, row.jiraAccountId);
+    }
     const previousUserByAccount = new Map(
       previousResources
         .filter((row) => row.jiraAccountId && row.userId)
         .map((row) => [row.jiraAccountId as string, row.userId as string] as const),
     );
-    const mapRows = await tx.jiraAssigneeMap.findMany({
-      where: { squadId: safe },
-      select: { resourceName: true, jiraAccountId: true },
-    });
-    for (const row of mapRows) {
-      const key = row.resourceName.trim().toLowerCase();
-      if (!previousAccountByName.has(key) && row.jiraAccountId) {
-        previousAccountByName.set(key, row.jiraAccountId);
-      }
-    }
-
-    await tx.task.deleteMany({ where: { squadId: safe } });
-    await tx.resource.deleteMany({ where: { squadId: safe } });
-
-    const resourceRows = resources
+    const seenResourceNames = new Set<string>();
+    const nextResources = resources
       .filter((item): item is Record<string, unknown> => !!item && typeof item === "object")
-      .map((resource) => {
-        const type: ResourceType =
-          resource.type === "FE" ||
-          resource.type === "BE" ||
-          resource.type === "MO" ||
-          resource.type === "QC" ||
-          resource.type === "PM" ||
-          resource.type === "OtherSquad"
-            ? resource.type
-            : "BE";
-        const ownershipMode: OwnershipMode | null =
-          resource.ownershipMode === "fullyMine" || resource.ownershipMode === "shared"
-            ? resource.ownershipMode
-            : null;
-        const name = typeof resource.name === "string" ? resource.name : "Unnamed";
-        const fromPayload =
-          typeof resource.jiraAccountId === "string" && resource.jiraAccountId.trim()
-            ? resource.jiraAccountId.trim()
-            : null;
-        const jiraAccountId =
-          fromPayload ?? previousAccountByName.get(name.trim().toLowerCase()) ?? null;
-        return {
-          name,
-          type,
-          capacityHours:
-            resource.capacityHours === undefined || resource.capacityHours === null
-              ? undefined
-              : Number(resource.capacityHours),
-          ownershipMode: ownershipMode ?? undefined,
-          ourSquadHours:
-            resource.ourSquadHours === undefined || resource.ourSquadHours === null
-              ? undefined
-              : Number(resource.ourSquadHours),
-          nickname: typeof resource.nickname === "string" ? resource.nickname : undefined,
-          jiraAccountId,
-          userId: jiraAccountId ? previousUserByAccount.get(jiraAccountId) ?? null : null,
-        };
-      })
-      .map((resource) => ({
-        squadId: safe,
-        name: resource.name,
-        type: resource.type,
-        capacityHours: resource.capacityHours ?? null,
-        ownershipMode: resource.ownershipMode ?? null,
-        ourSquadHours: resource.ourSquadHours ?? null,
-        nickname: resource.nickname ?? null,
-        jiraAccountId: resource.jiraAccountId,
-        userId: resource.userId,
-      }));
+      .map((raw, index) => buildResourceRow(raw, index, previousAccountByName))
+      .filter((row) => {
+        if (seenResourceNames.has(row.name)) return false;
+        seenResourceNames.add(row.name);
+        return true;
+      });
 
     // A person whose home or borrow is this squad keeps their capacity row even when this save does not list it:
-    // Access / People & Jira / Borrow add rows on the server, and a board opened before that must not erase them.
+    // Access / Borrow add rows on the server, and a board opened before that must not erase them.
     // Removing someone from a squad goes through releaseMembership, which drops the home/borrow first.
-    const memberAccounts = new Set([
-      ...(
-        await tx.personHome.findMany({ where: { squadId: safe }, select: { jiraAccountId: true } })
-      ).map((row) => row.jiraAccountId),
-      ...(
-        await tx.personBorrow.findMany({ where: { borrowingSquadId: safe }, select: { homeAccountId: true } })
-      ).map((row) => row.homeAccountId),
+    const [homeRows, borrowRows] = await Promise.all([
+      tx.personHome.findMany({ where: { squadId: safe }, select: { jiraAccountId: true } }),
+      tx.personBorrow.findMany({ where: { borrowingSquadId: safe }, select: { homeAccountId: true } }),
     ]);
-    const keptRows = pickKeptMemberResources(previousResources, resourceRows, memberAccounts);
-    for (const row of keptRows) {
-      resourceRows.push({
-        squadId: safe,
-        name: row.name,
-        type: row.type,
-        capacityHours: row.capacityHours,
-        ownershipMode: row.ownershipMode,
-        ourSquadHours: row.ourSquadHours,
-        nickname: row.nickname,
-        jiraAccountId: row.jiraAccountId,
-        userId: row.userId,
-      });
-    }
+    const memberAccounts = new Set([
+      ...homeRows.map((row) => row.jiraAccountId),
+      ...borrowRows.map((row) => row.homeAccountId),
+    ]);
+    const keptRows = pickKeptMemberResources(previousResources, nextResources, memberAccounts);
     keptResources = keptRows.map((row) => ({
       name: row.name,
       type: row.type,
@@ -711,14 +633,137 @@ export async function writeSquadPlannerState(
       ...(row.nickname ? { nickname: row.nickname } : {}),
       jiraAccountId: row.jiraAccountId as string,
     }));
+    const keptNames = new Set(keptRows.map((row) => row.name));
 
-    if (resourceRows.length > 0) {
-      await tx.resource.createMany({ data: resourceRows });
+    const storedResourceText = new Map(
+      // userId is relinked separately below, so it is not part of the comparison.
+      previousResources.map((row) => [
+        row.name,
+        rowKey({
+          name: row.name,
+          position: row.position,
+          type: row.type,
+          capacityHours: row.capacityHours,
+          ownershipMode: row.ownershipMode,
+          ourSquadHours: row.ourSquadHours,
+          nickname: row.nickname,
+          jiraAccountId: row.jiraAccountId,
+        }),
+      ] as const),
+    );
+    const resourceDiff = bulkIfMany(diffRows(storedResourceText, nextResources, (row) => row.name, rowKey), (row) => row.name);
+    const removedResourceNames = resourceDiff.removed.filter((name) => !keptNames.has(name));
+    if (removedResourceNames.length > 0) {
+      await tx.resource.deleteMany({ where: { squadId: safe, name: { in: removedResourceNames } } });
+    }
+    for (const row of resourceDiff.changed) {
+      // Updated in place: the row id stays, so task assignees and the Jira map stay linked.
+      await tx.resource.update({ where: { squadId_name: { squadId: safe, name: row.name } }, data: row });
+    }
+    if (resourceDiff.added.length > 0) {
+      await tx.resource.createMany({
+        data: resourceDiff.added.map((row) => ({
+          ...row,
+          squadId: safe,
+          userId: row.jiraAccountId ? (previousUserByAccount.get(row.jiraAccountId) ?? null) : null,
+        })),
+      });
     }
 
-    // Relink the new rows in one statement each (no per-person queries):
-    // - Resource.userId to the Access User with the same Jira account;
-    // - JiraAssigneeMap.resourceId, which the resource delete above set to null.
+    // ----- Tasks, keyed by id; child rows are replaced only for tasks whose children changed -----
+    const fallbackByTaskId = new Map<string, StoredTaskFallback>(
+      storedTasks.map((row) => [
+        row.id,
+        {
+          jiraAssigneeName: row.jiraAssigneeName,
+          jiraSprintId: row.jiraSprintId,
+          jiraSprintName: row.jiraSprintName,
+          jiraSprintState: row.jiraSprintState,
+          parentIssueKey: row.jiraLink?.parentIssueKey ?? null,
+          syncedFields: row.jiraLink?.syncedFields ?? null,
+          subtaskStatusByKey: new Map((row.jiraLink?.subtasks ?? []).map((sub) => [sub.key, sub.status])),
+        },
+      ]),
+    );
+    const seenTaskIds = new Set<string>();
+    const nextTasks: TaskRows[] = [];
+    tasks
+      .filter((item): item is Record<string, unknown> => !!item && typeof item === "object")
+      .forEach((raw) => {
+        const id = typeof raw.id === "string" && raw.id ? raw.id : crypto.randomUUID();
+        if (seenTaskIds.has(id)) return;
+        seenTaskIds.add(id);
+        nextTasks.push(buildTaskRows(raw, nextTasks.length, id, fallbackByTaskId.get(id)));
+      });
+    const taskIds = new Set(nextTasks.map((row) => row.data.id));
+
+    const storedTaskText = new Map(storedTasks.map((row) => [row.id, rowKey(taskDataFromStored(row))] as const));
+    const storedChildrenText = new Map(
+      storedTasks.map((row) => [row.id, rowKey(sortedChildren(childrenFromStored(row)))] as const),
+    );
+    const taskDiff = bulkIfMany(
+      diffRows(storedTaskText, nextTasks, (row) => row.data.id, (row) => rowKey(row.data)),
+      (row) => row.data.id,
+    );
+    const recreatedIds = new Set(taskDiff.removed);
+    const childrenChanged = nextTasks.filter((row) => {
+      const before = storedChildrenText.get(row.data.id);
+      return before !== undefined && !recreatedIds.has(row.data.id) && before !== rowKey(sortedChildren(row.children));
+    });
+
+    if (taskDiff.removed.length > 0) {
+      await tx.task.deleteMany({ where: { squadId: safe, id: { in: taskDiff.removed } } });
+    }
+    if (taskDiff.added.length > 0) {
+      await tx.task.createMany({ data: taskDiff.added.map((row) => ({ ...row.data, squadId: safe })) });
+    }
+    for (const row of taskDiff.changed) {
+      const { id, ...data } = row.data;
+      await tx.task.update({ where: { id }, data });
+    }
+
+    const replaceChildIds = childrenChanged.map((row) => row.data.id);
+    if (replaceChildIds.length > 0) {
+      await tx.taskAssignee.deleteMany({ where: { taskId: { in: replaceChildIds } } });
+      await tx.taskTag.deleteMany({ where: { taskId: { in: replaceChildIds } } });
+      await tx.taskJiraLink.deleteMany({ where: { taskId: { in: replaceChildIds } } });
+    }
+    const childWrites = [...taskDiff.added, ...childrenChanged];
+    const assigneeRows = childWrites.flatMap((row) =>
+      row.children.assignees.map((item) => ({ taskId: row.data.id, role: item.role, resourceName: item.resourceName })),
+    );
+    const tagRows = childWrites.flatMap((row) => row.children.tags.map((tag) => ({ taskId: row.data.id, tag })));
+    const linkRows = childWrites.flatMap((row) =>
+      row.children.link
+        ? [
+            {
+              taskId: row.data.id,
+              parentIssueKey: row.children.link.parentIssueKey,
+              lastPushedAt: row.children.link.lastPushedAt,
+              lastPulledAt: row.children.link.lastPulledAt,
+              syncedFields:
+                row.children.link.syncedFields == null ? Prisma.DbNull : asJson(row.children.link.syncedFields),
+            },
+          ]
+        : [],
+    );
+    const subtaskRows = childWrites.flatMap((row) =>
+      row.children.link ? row.children.subtasks.map((sub) => ({ taskId: row.data.id, ...sub })) : [],
+    );
+    if (assigneeRows.length > 0) await tx.taskAssignee.createMany({ data: assigneeRows });
+    if (tagRows.length > 0) await tx.taskTag.createMany({ data: tagRows });
+    if (linkRows.length > 0) await tx.taskJiraLink.createMany({ data: linkRows });
+    if (subtaskRows.length > 0) await tx.taskJiraSubtask.createMany({ data: subtaskRows });
+
+    // ----- Relink by name / account in one statement each (no per-row queries) -----
+    await tx.$executeRaw`
+      UPDATE "TaskAssignee" AS a SET "resourceId" = r."id"
+      FROM "Task" AS t, "Resource" AS r
+      WHERE a."taskId" = t."id"
+        AND t."squadId" = ${safe}
+        AND r."squadId" = ${safe}
+        AND r."name" = a."resourceName"
+        AND a."resourceId" IS DISTINCT FROM r."id"`;
     await tx.$executeRaw`
       UPDATE "Resource" AS r SET "userId" = u."id"
       FROM "User" AS u
@@ -734,254 +779,31 @@ export async function writeSquadPlannerState(
         AND r."name" = m."resourceName"
         AND m."resourceId" IS DISTINCT FROM r."id"`;
 
-    const resourceIdByName = new Map(
-      (
-        await tx.resource.findMany({
-          where: { squadId: safe },
-          select: { id: true, name: true },
-        })
-      ).map((row) => [row.name, row.id] as const),
-    );
-
-    const normalizedTasks = tasks
-      .filter((item): item is Record<string, unknown> => !!item && typeof item === "object")
-      .map((task) => {
-        const id = typeof task.id === "string" && task.id ? task.id : crypto.randomUUID();
-        const flags = asRecord(task.integrationFlags);
-        return { id, task, flags };
-      });
-    const taskIds = new Set(normalizedTasks.map((row) => row.id));
-
-    if (normalizedTasks.length > 0) {
-      await tx.task.createMany({
-        data: normalizedTasks.map(({ id, task, flags }) => ({
-          id,
-          squadId: safe,
-          storyName: typeof task.storyName === "string" ? task.storyName : "",
-          storyLink: typeof task.storyLink === "string" ? task.storyLink : "",
-          taskNotes: typeof task.taskNotes === "string" ? task.taskNotes : "",
-          poPriority:
-            task.poPriority === null || task.poPriority === undefined ? null : Number(task.poPriority) || null,
-          status: typeof task.status === "string" ? task.status : "TODO",
-          feHours: Number(task.feHours) || 0,
-          beHours: Number(task.beHours) || 0,
-          androidHours: Number(task.androidHours ?? task.moHours) || 0,
-          iosHours: Number(task.iosHours) || 0,
-          needsIos: Boolean(task.needsIos),
-          mobileApp: (() => {
-            const raw = typeof task.mobileApp === "string" ? task.mobileApp.trim().toLowerCase() : "none";
-            return raw === "star" || raw === "hubs" ? raw : "none";
-          })(),
-          moStartDate: (() => {
-            const raw = typeof task.moStartDate === "string" ? task.moStartDate.trim() : "";
-            if (!/^\d{4}-\d{2}-\d{2}$/.test(raw)) return null;
-            return new Date(`${raw}T00:00:00.000Z`);
-          })(),
-          integrationHours: Number(task.integrationHours) || 0,
-          qcHours: Number(task.qcHours) || 0,
-          bufferHours: Number(task.bufferHours) || 0,
-          needsDevOps: Boolean(flags.needsDevOps),
-          needsCdc: Boolean(flags.needsCdc),
-          needsDbSync: Boolean(flags.needsDbSync),
-          needsOtherSquad: Boolean(flags.needsOtherSquad),
-          needsThirdParty: Boolean(flags.needsThirdParty),
-          replanFromStep: toReplanStep(task.replanFromStep),
-          carryToNextSprint: Boolean(task.carryToNextSprint),
-          carriedFromPreviousSprint: Boolean(task.carriedFromPreviousSprint),
-          remainingFeHours:
-            task.remainingFeHours != null && Number.isFinite(Number(task.remainingFeHours))
-              ? Number(task.remainingFeHours)
-              : null,
-          remainingBeHours:
-            task.remainingBeHours != null && Number.isFinite(Number(task.remainingBeHours))
-              ? Number(task.remainingBeHours)
-              : null,
-          remainingAndroidHours:
-            task.remainingAndroidHours != null && Number.isFinite(Number(task.remainingAndroidHours))
-              ? Number(task.remainingAndroidHours)
-              : null,
-          remainingIosHours:
-            task.remainingIosHours != null && Number.isFinite(Number(task.remainingIosHours))
-              ? Number(task.remainingIosHours)
-              : null,
-          remainingQcHours:
-            task.remainingQcHours != null && Number.isFinite(Number(task.remainingQcHours))
-              ? Number(task.remainingQcHours)
-              : null,
-          remainingIntegrationHours:
-            task.remainingIntegrationHours != null && Number.isFinite(Number(task.remainingIntegrationHours))
-              ? Number(task.remainingIntegrationHours)
-              : null,
-          remainingBufferHours:
-            task.remainingBufferHours != null && Number.isFinite(Number(task.remainingBufferHours))
-              ? Number(task.remainingBufferHours)
-              : null,
-          releaseGroup: typeof task.releaseGroup === "string" ? task.releaseGroup : null,
-          issueType: typeof task.issueType === "string" && task.issueType.trim() ? task.issueType.trim() : null,
-          isEmStory: Boolean(task.isEmStory),
-          isPmStory: Boolean(task.isPmStory),
-          jiraAssigneeName:
-            task.jiraAssigneeName === undefined
-              ? (previousJiraAssigneeByTaskId.get(id) ?? null)
-              : typeof task.jiraAssigneeName === "string" && task.jiraAssigneeName.trim()
-                ? task.jiraAssigneeName.trim()
-                : null,
-          ...(() => {
-            if (task.jiraSprintState === undefined) {
-              const previous = previousJiraSprintByTaskId.get(id);
-              return {
-                jiraSprintId: previous?.jiraSprintId ?? null,
-                jiraSprintName: previous?.jiraSprintName ?? null,
-                jiraSprintState: previous?.jiraSprintState ?? null,
-              };
-            }
-            const state = toJiraSprintState(task.jiraSprintState);
-            if (state === "active" || state === "future" || state === "closed") {
-              const idValue = Number(task.jiraSprintId);
-              return {
-                jiraSprintId: Number.isFinite(idValue) ? idValue : null,
-                jiraSprintName:
-                  typeof task.jiraSprintName === "string" && task.jiraSprintName.trim()
-                    ? task.jiraSprintName.trim()
-                    : null,
-                jiraSprintState: state,
-              };
-            }
-            return {
-              jiraSprintId: null,
-              jiraSprintName: null,
-              jiraSprintState: state,
-            };
-          })(),
-        })),
-      });
-    }
-
-    const assigneeRows: Array<{
-      taskId: string;
-      role: AssigneeRole;
-      resourceName: string;
-      resourceId: string | null;
-    }> = [];
-    const tagRows: Array<{ taskId: string; tag: string }> = [];
-    const jiraLinks: Array<{
-      taskId: string;
-      parentIssueKey: string;
-      lastPushedAt: Date | null;
-      lastPulledAt: Date | null;
-      syncedFields: Prisma.InputJsonValue | typeof Prisma.DbNull;
-    }> = [];
-    const jiraSubtasks: Array<{
-      taskId: string;
-      key: string;
-      role: "fe" | "be" | "android" | "ios";
-      assigneeName: string;
-      hours: number;
-      status: string | null;
-    }> = [];
-
-    for (const { id, task } of normalizedTasks) {
-      const pushAssignees = (names: string[], role: AssigneeRole) => {
-        for (const name of names) {
-          const trimmed = name.trim();
-          if (!trimmed) continue;
-          assigneeRows.push({
-            taskId: id,
-            role,
-            resourceName: trimmed,
-            resourceId: resourceIdByName.get(trimmed) ?? null,
-          });
-        }
-      };
-      pushAssignees(asStringArray(task.feDevs), "FE");
-      pushAssignees(asStringArray(task.beDevs), "BE");
-      const androidNames =
-        asStringArray(task.androidDevs).length > 0
-          ? asStringArray(task.androidDevs)
-          : asStringArray(task.moDevs);
-      pushAssignees(androidNames, "ANDROID");
-      pushAssignees(asStringArray(task.iosDevs), "IOS");
-      pushAssignees(asStringArray(task.qcs), "QC");
-      pushAssignees(asStringArray(task.productManagers), "PM");
-
-      for (const tag of [...new Set(asStringArray(task.tags))]) {
-        tagRows.push({ taskId: id, tag });
-      }
-
-      const jira = asRecord(task.jira);
-      const parentIssueKey = typeof jira.parentIssueKey === "string" ? jira.parentIssueKey : "";
-      if (parentIssueKey) {
-        const previousSynced = previousSyncedFieldsByTaskId.get(id);
-        const syncedFields =
-          normalizeJiraSyncedFields(jira.syncedFields) ??
-          (previousSynced?.parentIssueKey === parentIssueKey
-            ? normalizeJiraSyncedFields(previousSynced.syncedFields)
-            : undefined);
-        jiraLinks.push({
-          taskId: id,
-          parentIssueKey,
-          lastPushedAt: parseDateTime(jira.lastPushedAt),
-          lastPulledAt: parseDateTime(jira.lastPulledAt),
-          syncedFields: syncedFields ? asJson(syncedFields) : Prisma.DbNull,
-        });
-        const subtasks = Array.isArray(jira.subtasks) ? jira.subtasks : [];
-        for (const row of subtasks) {
-          if (!row || typeof row !== "object") continue;
-          const sub = row as Record<string, unknown>;
-          const key = typeof sub.key === "string" ? sub.key : "";
-          if (!key) continue;
-          const role =
-            sub.role === "be"
-              ? "be"
-              : sub.role === "ios"
-                ? "ios"
-                : sub.role === "android" || sub.role === "mo"
-                  ? "android"
-                  : "fe";
-          jiraSubtasks.push({
-            taskId: id,
-            key,
-            role,
-            assigneeName: typeof sub.assigneeName === "string" ? sub.assigneeName : "",
-            hours: Number(sub.hours) || 0,
-            status:
-              typeof sub.status === "string" && sub.status.trim()
-                ? sub.status.trim()
-                : (previousSubtaskStatusByKey.get(`${id}:${key}`) ?? null),
-          });
-        }
-      }
-    }
-
-    if (assigneeRows.length > 0) await tx.taskAssignee.createMany({ data: assigneeRows });
-    if (tagRows.length > 0) await tx.taskTag.createMany({ data: tagRows });
-    if (jiraLinks.length > 0) await tx.taskJiraLink.createMany({ data: jiraLinks });
-    if (jiraSubtasks.length > 0) await tx.taskJiraSubtask.createMany({ data: jiraSubtasks });
-
+    // ----- Mark Progress baselines, Need remark, dashboard order: rewritten only when they changed -----
     const baselineRows = Object.entries(snapshot1)
       .filter(([taskId, releaseAt]) => taskIds.has(taskId) && typeof releaseAt === "string")
-      .map(([taskId, releaseAt]) => ({
-        squadId: safe,
-        taskId,
-        releaseAt: releaseAt as string,
-      }));
-    if (baselineRows.length > 0) {
-      await tx.taskEstimatedBaseline.createMany({ data: baselineRows });
+      .map(([taskId, releaseAt]) => ({ squadId: safe, taskId, releaseAt: releaseAt as string }));
+    const baselineText = (rows: Array<{ taskId: string; releaseAt: string }>) =>
+      rowKey([...rows].map((row) => `${row.taskId}=${row.releaseAt}`).sort());
+    if (baselineText(storedBaselines) !== baselineText(baselineRows)) {
+      await tx.taskEstimatedBaseline.deleteMany({ where: { squadId: safe } });
+      if (baselineRows.length > 0) await tx.taskEstimatedBaseline.createMany({ data: baselineRows });
     }
 
-    const remarkRows = needRemark.filter((taskId) => taskIds.has(taskId)).map((taskId) => ({
-      squadId: safe,
-      taskId,
-    }));
-    if (remarkRows.length > 0) {
-      await tx.taskNeedRemark.createMany({ data: remarkRows });
+    const remarkRows = [...new Set(needRemark)].filter((taskId) => taskIds.has(taskId)).map((taskId) => ({ squadId: safe, taskId }));
+    if (rowKey(storedRemarks.map((row) => row.taskId).sort()) !== rowKey(remarkRows.map((row) => row.taskId).sort())) {
+      await tx.taskNeedRemark.deleteMany({ where: { squadId: safe } });
+      if (remarkRows.length > 0) await tx.taskNeedRemark.createMany({ data: remarkRows });
     }
 
-    const orderRows = dashboardOrder
-      .map((taskId, position) => ({ squadId: safe, taskId, position }))
-      .filter((row) => taskIds.has(row.taskId));
-    if (orderRows.length > 0) {
-      await tx.dashboardTaskOrder.createMany({ data: orderRows });
+    const orderIds = [...new Set(dashboardOrder)].filter((taskId) => taskIds.has(taskId));
+    if (rowKey(storedOrder.map((row) => row.taskId)) !== rowKey(orderIds)) {
+      await tx.dashboardTaskOrder.deleteMany({ where: { squadId: safe } });
+      if (orderIds.length > 0) {
+        await tx.dashboardTaskOrder.createMany({
+          data: orderIds.map((taskId, position) => ({ squadId: safe, taskId, position })),
+        });
+      }
     }
   },
     { maxWait: 20_000, timeout: 120_000 },

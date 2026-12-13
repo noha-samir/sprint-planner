@@ -274,6 +274,8 @@ model Task {
   id                String          @id
   squadId           String
   squad             Squad           @relation(fields: [squadId], references: [id], onDelete: Cascade)
+  /// Place on the board list (0-based). Rows saved before this column existed are 0 and fall back to createdAt.
+  position          Int             @default(0)
   storyName         String          @default("")
   storyLink         String          @default("")
   taskNotes         String          @default("")
@@ -343,6 +345,8 @@ model Resource {
   id            String         @id @default(cuid())
   squadId       String
   squad         Squad          @relation(fields: [squadId], references: [id], onDelete: Cascade)
+  /// Place in the people list (0-based). Rows saved before this column existed are 0 and fall back to createdAt.
+  position      Int            @default(0)
   name          String
   type          ResourceType
   capacityHours Float?

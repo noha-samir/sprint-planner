@@ -8,17 +8,19 @@ describe("pooledDatabaseUrl", () => {
     expect(pooledDatabaseUrl(undefined)).toBeUndefined();
   });
 
-  it("tells Prisma the Neon pooler is PgBouncer and caps the pool", () => {
+  it("caps the pool on the Neon pooler and keeps prepared statements on", () => {
     const pooled =
       "postgresql://user:secret@ep-example-pooler.c-4.eu-central-1.aws.neon.tech/neondb?sslmode=require";
     expect(pooledDatabaseUrl(pooled)).toBe(
-      "postgresql://user:secret@ep-example-pooler.c-4.eu-central-1.aws.neon.tech/neondb?sslmode=require&pgbouncer=true&connection_limit=5",
+      "postgresql://user:secret@ep-example-pooler.c-4.eu-central-1.aws.neon.tech/neondb?sslmode=require&connection_limit=5",
     );
   });
 
-  it("keeps an explicit pool limit", () => {
+  it("removes pgbouncer=true and keeps an explicit pool limit", () => {
     const pooled =
       "postgresql://user:secret@ep-example-pooler.c-4.eu-central-1.aws.neon.tech/neondb?pgbouncer=true&connection_limit=1";
-    expect(pooledDatabaseUrl(pooled)).toBe(pooled);
+    expect(pooledDatabaseUrl(pooled)).toBe(
+      "postgresql://user:secret@ep-example-pooler.c-4.eu-central-1.aws.neon.tech/neondb?connection_limit=1",
+    );
   });
 });
