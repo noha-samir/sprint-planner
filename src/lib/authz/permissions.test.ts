@@ -8,9 +8,10 @@ import {
 import type { ResolvedEntitlements } from "./types";
 
 describe("sanitizeSquadKey", () => {
-  it("normalizes default aliases", () => {
-    expect(sanitizeSquadKey("Default")).toBe("ventures");
-    expect(sanitizeSquadKey("ship")).toBe("ship");
+  it("treats an empty or placeholder id as no squad (no built-in default squad)", () => {
+    expect(sanitizeSquadKey("Default")).toBeNull();
+    expect(sanitizeSquadKey("  ")).toBeNull();
+    expect(sanitizeSquadKey("Beta")).toBe("beta");
   });
 
   it("rejects unsafe ids", () => {

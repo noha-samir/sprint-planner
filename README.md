@@ -101,7 +101,7 @@ Values are never committed. `.env*` is git-ignored, except `.env.example`.
 | `NEXT_PUBLIC_AUTH_ALLOWED_EMAIL_DOMAIN` | Recommended | The same domain, shown on the sign-in page |
 | `AUTH_SUPER_ADMIN_EMAIL` | First boot | Break-glass super admin email(s), comma-separated |
 | `ALLOW_REGISTRY_BOOTSTRAP` | First boot | `1` lets the app create the first registry on an empty database |
-| `DEFAULT_SQUAD_ID` | Optional | Squad used when none is selected |
+| `DEFAULT_SQUAD_ID` | Optional | Squad used for a row that has none. Not set: the first visible squad. There is no built-in squad id in the code |
 | `JIRA_TOKEN_ENCRYPTION_KEY` | Recommended | Separate key for encrypting stored Jira tokens. Falls back to `AUTH_SECRET`. Safe to set at any time: tokens saved under the old key are still read and re-encrypted on next use |
 | `JIRA_TOKEN_ENCRYPTION_KEY_PREVIOUS` | Only while rotating | The key being replaced. Set it to the old value when changing `JIRA_TOKEN_ENCRYPTION_KEY`; remove it after 14 days (every token is then re-encrypted or expired) |
 | `AUTH_URL` | Optional | Public app URL in production |
@@ -731,7 +731,7 @@ Proposed endpoint layout (E-5):
 | ID | Priority | Issue | Fix |
 | --- | --- | --- | --- |
 | A-1 | Medium | Jira is not swappable (see section 14) | 1) neutral person id; 2) sign-in not tied to Jira; 3) a `Tracker` interface with Jira as the first implementation; 4) neutral `external*` columns; 5) neutral UI wording |
-| A-2 | Medium | Hard-coded company values: default squad id, the two mobile app names, Friday/Saturday weekend, 16:00 cutoff, statuses | Settings edited by the super admin; squads as data, ids from the squad name |
+| A-2 | Medium | (part 1 ✅) No squad id is built into the code: the default comes from `DEFAULT_SQUAD_ID` or the first visible squad, and an empty squad id falls back to the caller's own squad instead of a fixed one. Still open (needs an owner decision on the design): the two mobile app names (stored on tasks and used in Jira sub-task titles), Friday/Saturday weekend, 16:00 cutoff, statuses, squad ids from names | Settings edited by the super admin |
 | A-3 | Medium | Seven places create users, homes or Jira accounts; four `jiraFetch` copies | One person service, one Jira client |
 | A-4 | Medium | Big files: `TaskTable.tsx` (6,000 lines), `deliveryReport.ts` (2,000), `usePlannerStore.ts` (1,500), `bulkTaskPaste.ts` (1,400), `squadStorage.ts` (1,000) | Split by feature |
 | A-5 | Medium | `DEV_HOURS_PER_DAY = 6` is fixed and doesn't follow the shared hours per day | Make it a shared setting |

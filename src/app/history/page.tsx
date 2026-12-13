@@ -115,7 +115,7 @@ export default function HistoryPage() {
     () => ({
       id: "__current_sprint__",
       archivedAt: new Date().toISOString(),
-      squadId: activeSquadId ?? "ventures",
+      squadId: activeSquadId ?? "",
       sprintStartDate: currentConfig.sprintStartDate,
       planningSunday: currentConfig.planningSunday,
       tasks: currentTasks,

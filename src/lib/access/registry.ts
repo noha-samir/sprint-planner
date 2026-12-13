@@ -42,13 +42,18 @@ export interface AccessRegistry {
   squadAccounts: UserAccount[];
 }
 
+/** Squad used when a row has none: DEFAULT_SQUAD_ID if set, else the first visible squad (see firstSquadId). */
 const DEFAULT_SQUAD_ID = appEnv.defaultSquadId;
+
+/** The configured default squad, else the first visible squad, else the first squad. */
+const firstSquadId = (squads: Array<{ id: string; hidden?: boolean }>): string =>
+  DEFAULT_SQUAD_ID || squads.find((item) => !item.hidden)?.id || squads[0]?.id || "squad";
 const SUPER_ADMIN_EMAIL = authEnv.superAdminEmail;
 
 const defaultRegistry = (): AccessRegistry => ({
   squads: [
     {
-      id: DEFAULT_SQUAD_ID,
+      id: DEFAULT_SQUAD_ID || "squad",
       name: "Squad",
       emEmail: SUPER_ADMIN_EMAIL || "admin@localhost",
       pmEmails: [],
@@ -79,14 +84,9 @@ const normalizePmEmails = (value: unknown): string[] => {
     .filter(Boolean);
   return emails.filter((email, index, arr) => arr.indexOf(email) === index).slice(0, 20);
 };
-const normalizeSquadId = (squadId: string | null | undefined): string => {
+const normalizeSquadId = (squadId: string | null | undefined, fallback: string): string => {
   const normalized = (squadId ?? "").trim().toLowerCase();
-  if (!normalized || normalized === "default") {
-    return DEFAULT_SQUAD_ID;
-  }
-  if (normalized === "ventures") {
-    return DEFAULT_SQUAD_ID;
-  }
+  if (!normalized || normalized === "default") return fallback;
   return normalized;
 };
 
@@ -107,7 +107,7 @@ const normalizeRegistry = (value: AccessRegistry): AccessRegistry => {
   const squads = value.squads
     .filter((item) => !!item && typeof item.id === "string" && typeof item.name === "string")
     .map((item) => ({
-      id: normalizeSquadId(item.id),
+      id: normalizeSquadId(item.id, firstSquadId(value.squads)),
       name: item.name.trim() || "Unnamed Squad",
       emEmail: normalizeEmail(item.emEmail ?? ""),
       pmEmails: normalizePmEmails(item.pmEmails),
@@ -123,7 +123,7 @@ const normalizeRegistry = (value: AccessRegistry): AccessRegistry => {
       return {
         email: normalizeEmail(item.email),
         role,
-        squadId: item.squadId?.trim() ? normalizeSquadId(item.squadId) : null,
+        squadId: item.squadId?.trim() ? normalizeSquadId(item.squadId, firstSquadId(uniqueSquads)) : null,
         title: personTitleOrNull(item.title),
         jiraDisplayName:
           typeof item.jiraDisplayName === "string" && item.jiraDisplayName.trim()
@@ -141,7 +141,7 @@ const normalizeRegistry = (value: AccessRegistry): AccessRegistry => {
     .map((item) => ({
       email: normalizeEmail(item.email),
       role: coerceRegistryRole(item.role),
-      squadId: normalizeSquadId(item.squadId),
+      squadId: normalizeSquadId(item.squadId, firstSquadId(uniqueSquads)),
     }));
   if (SUPER_ADMIN_EMAIL && !users.some((user) => user.role === "super_admin")) {
     if (!users.some((user) => user.email === SUPER_ADMIN_EMAIL)) {
@@ -408,7 +408,7 @@ const writeRegistryRows = async (normalized: AccessRegistry): Promise<void> => {
         data: normalized.squadAccounts.map((user) => ({
           email: user.email,
           role: toPrismaRole(user.role),
-          squadId: user.squadId ?? DEFAULT_SQUAD_ID,
+          squadId: user.squadId ?? firstSquadId(normalized.squads),
         })),
       });
     }
@@ -423,7 +423,7 @@ export const resolveUserAccount = async (email: string): Promise<UserAccount | n
   const normalized = normalizeEmail(email);
   const registry = await readAccessRegistry();
   const fallbackSquadId =
-    registry.squads.find((item) => !item.hidden)?.id ?? registry.squads[0]?.id ?? DEFAULT_SQUAD_ID;
+    registry.squads.find((item) => !item.hidden)?.id ?? firstSquadId(registry.squads);
   const user = registry.users.find((item) => item.email === normalized);
   const squadAccount = registry.squadAccounts.find((item) => item.email === normalized);
   if (user) {

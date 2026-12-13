@@ -4,12 +4,13 @@ const SAFE_SQUAD = /^[a-z0-9_-]{1,64}$/;
 
 /**
  * Normalize a squad id for storage and comparison.
- * Maps empty/"default" → ventures; rejects unsafe characters.
+ * Empty (or the old "default" placeholder) means "no squad given" and returns null, so callers fall back
+ * to the session's squad. Unsafe characters are rejected.
  */
 export function sanitizeSquadKey(raw: string | null | undefined): string | null {
   if (raw == null) return null;
   const trimmed = raw.trim().toLowerCase();
-  if (!trimmed || trimmed === "default") return "ventures";
+  if (!trimmed || trimmed === "default") return null;
   if (!SAFE_SQUAD.test(trimmed)) return null;
   return trimmed;
 }

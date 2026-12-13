@@ -19,6 +19,7 @@ export const authEnv = {
 
 export const appEnv = {
   get defaultSquadId(): string {
-    return trim(process.env.DEFAULT_SQUAD_ID) || "ventures";
+    // No built-in squad: without this setting, the first visible squad in the database is used.
+    return trim(process.env.DEFAULT_SQUAD_ID);
   },
 };
