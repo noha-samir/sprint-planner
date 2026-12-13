@@ -1,3 +1,4 @@
+import { logHandledError } from "@/lib/logging/logger";
 import type { JiraApiCredentials } from "./credentials";
 import { JiraApiError } from "./client";
 import { publicJiraErrorMessage } from "./jiraErrors";
@@ -74,7 +75,8 @@ const fetchJiraAccountEmail = async (
     if (!response.ok) return null;
     const body = (await response.json()) as { email?: string };
     return body.email?.trim().toLowerCase() || null;
-  } catch {
+  } catch (error) {
+    logHandledError("jira_user_email_lookup_failed", error);
     return null;
   }
 };

@@ -1,3 +1,4 @@
+import { logHandledError } from "@/lib/logging/logger";
 import { prisma } from "@/lib/db/prisma";
 import { requireJiraApiCredentials } from "@/lib/authz/sessionJiraCredentials";
 import { sanitizeSquadKey } from "@/lib/authz/permissions";
@@ -40,7 +41,8 @@ const firstProductManager = async (
       if (user?.accountId && user.displayName) {
         return { displayName: user.displayName, accountId: user.accountId };
       }
-    } catch {
+    } catch (error) {
+      logHandledError("jira_provision_user_lookup_failed", error);
       return null;
     }
   }
@@ -100,7 +102,8 @@ export const provisionMissingSquadJiraConfigs = async (
   let credentials: Awaited<ReturnType<typeof requireJiraApiCredentials>>;
   try {
     credentials = await requireJiraApiCredentials(templateId, sessionEmail);
-  } catch {
+  } catch (error) {
+    logHandledError("jira_provision_credentials_failed", error);
     return pending.map(
       (squad) =>
         `Jira fields for "${squad.name}" were not filled. Sign in with a Jira API token and save this squad again.`,
@@ -125,7 +128,8 @@ export const provisionMissingSquadJiraConfigs = async (
           ? `Jira fields for "${squad.name}" were filled from Jira. Squad option ${optionId}.`
           : `Jira field ids for "${squad.name}" were copied. No Jira ticket has Squad "${squad.name}", so set the Squad option under People & Jira.`,
       );
-    } catch {
+    } catch (error) {
+      logHandledError("jira_provision_fields_failed", error);
       messages.push(`Jira fields for "${squad.name}" could not be filled. Set them under People & Jira.`);
     }
   }

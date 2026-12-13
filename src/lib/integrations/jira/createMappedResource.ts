@@ -1,3 +1,4 @@
+import { logHandledError } from "@/lib/logging/logger";
 import { PublicError } from "@/lib/http/publicError";
 import { ensureBorrowedAccessProfile, grantReviewerAccess } from "@/lib/access/grantReviewerAccess";
 import { personTitleOrNull } from "@/lib/access/personTitle";
@@ -145,7 +146,8 @@ export const createMappedResource = async (
   const config = await pruneAssigneeMapToRoster(safe);
   try {
     await syncPersonFromAccount(safe, renamedTo, accountId, accessEmail);
-  } catch {
+  } catch (error) {
+    logHandledError("person_jira_sync_failed", error);
     // The person stays on the roster. The lookup stores Needs sync when it can.
   }
 

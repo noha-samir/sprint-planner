@@ -34,3 +34,11 @@ export const logger = {
   warn: (message: string, fields?: LogFields) => write("warn", message, fields),
   error: (message: string, fields?: LogFields) => write("error", message, fields),
 };
+
+/**
+ * Log an error that the caller handles with a fallback value (so the failure is not lost).
+ * @param event - Log event name.
+ * @param error - The caught value.
+ */
+export const logHandledError = (event: string, error: unknown) =>
+  logger.warn(event, { reason: error instanceof Error ? error.message : "unknown" });

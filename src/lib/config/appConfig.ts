@@ -1,3 +1,4 @@
+import { logHandledError } from "@/lib/logging/logger";
 import { prisma } from "@/lib/db/prisma";
 import { normalizeEmailDomain } from "@/constants/signIn";
 
@@ -19,7 +20,8 @@ export const refreshAppConfigCache = async (): Promise<void> => {
   try {
     const row = await prisma.appConfig.findUnique({ where: { id: 1 } });
     cachedDomain = row?.allowedEmailDomain?.trim().toLowerCase() || null;
-  } catch {
+  } catch (error) {
+    logHandledError("app_config_read_failed", error);
     cachedDomain = null;
   } finally {
     cacheLoaded = true;
@@ -48,7 +50,8 @@ export const readEmailDomainSettings = async (): Promise<{
       select: { allowedEmailDomain: true },
     });
     stored = row?.allowedEmailDomain?.trim().toLowerCase() || "";
-  } catch {
+  } catch (error) {
+    logHandledError("app_config_read_failed", error);
     stored = "";
   }
   return {

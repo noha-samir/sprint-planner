@@ -1,3 +1,4 @@
+import { logHandledError } from "@/lib/logging/logger";
 import { prisma } from "@/lib/db/prisma";
 import { requireJiraApiCredentials } from "@/lib/authz/sessionJiraCredentials";
 import { readSquadJiraConfig } from "@/lib/integrations/jira/configStore";
@@ -49,7 +50,8 @@ export async function resolveSquadPmRosterNames(squadId: string): Promise<SquadP
     assigneeMap = config.assigneeMap ?? {};
     productManagerName = config.productManagerName?.trim() ?? "";
     productManagerJiraAccountId = config.productManagerJiraAccountId?.trim() ?? "";
-  } catch {
+  } catch (error) {
+    logHandledError("squad_pm_config_read_failed", error);
     assigneeMap = {};
   }
   const byAccountId = namesByAccountId(assigneeMap);
@@ -66,7 +68,8 @@ export async function resolveSquadPmRosterNames(squadId: string): Promise<SquadP
   let credentials: Awaited<ReturnType<typeof requireJiraApiCredentials>> | null = null;
   try {
     credentials = await requireJiraApiCredentials(squadId);
-  } catch {
+  } catch (error) {
+    logHandledError("squad_pm_credentials_failed", error);
     credentials = null;
   }
 
@@ -152,7 +155,8 @@ export async function resolveSquadPmRosterNames(squadId: string): Promise<SquadP
       addAccountAliases(accountId);
       const users = await searchJiraUsers(credentials, email);
       addName(users[0]?.displayName);
-    } catch {
+    } catch (error) {
+      logHandledError("squad_pm_email_lookup_failed", error);
       // Skip unresolvable emails; filter still works for resolved PMs.
     }
   }
@@ -200,7 +204,8 @@ export async function resolvePmStoryFlagsByIssueKeys(
   let credentials: Awaited<ReturnType<typeof requireJiraApiCredentials>>;
   try {
     credentials = await requireJiraApiCredentials(squadId);
-  } catch {
+  } catch (error) {
+    logHandledError("squad_pm_flags_credentials_failed", error);
     return {};
   }
 

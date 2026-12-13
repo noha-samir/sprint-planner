@@ -1,3 +1,4 @@
+import { logHandledError } from "@/lib/logging/logger";
 import { prisma } from "@/lib/db/prisma";
 import { requireJiraApiCredentials } from "@/lib/authz/sessionJiraCredentials";
 import { resolveEmJiraAccountId } from "./discoverEmStories";
@@ -13,7 +14,8 @@ export async function resolveSquadEmAccountId(squadId: string): Promise<string |
     if (!emEmail) return null;
     const credentials = await requireJiraApiCredentials(squadId);
     return await resolveEmJiraAccountId(credentials, emEmail);
-  } catch {
+  } catch (error) {
+    logHandledError("squad_em_account_lookup_failed", error);
     return null;
   }
 }

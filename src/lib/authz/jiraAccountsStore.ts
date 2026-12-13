@@ -3,6 +3,7 @@
  * Tokens expire after JIRA_TOKEN_TTL_MS without use; reads refresh the "last used" time at most daily
  * and re-encrypt tokens still under an older key.
  */
+import { logHandledError } from "@/lib/logging/logger";
 import { prisma } from "@/lib/db/prisma";
 import { decryptSecretWithRotation, encryptSecret } from "@/lib/crypto/secretBox";
 
@@ -59,7 +60,8 @@ export const getJiraApiToken = async (email: string): Promise<string | null> => 
     const result = decryptSecretWithRotation(row.apiTokenEnc);
     token = result.text.trim();
     stale = result.stale;
-  } catch {
+  } catch (error) {
+    logHandledError("jira_token_decrypt_failed", error);
     return null;
   }
   if (!token) return null;

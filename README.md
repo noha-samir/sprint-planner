@@ -703,7 +703,7 @@ Status: ✅ done · 🔜 next · ⏳ later. Nothing below changes behaviour with
 | E-1 | **High** | ✅ Every route is wrapped in `withRoute()`: no route can return a non-JSON 500 any more | Done |
 | E-2 | **High** | ✅ Pull no longer returns raw internal error text | `pullFailureResponse` uses `toErrorResponse` |
 | E-3 | Medium | ✅ One error map (`toErrorResponse`) and a fixed `code` on every error response (section 12). Route catch blocks no longer pick their own status: generic failures are 500, only database outages are 503. Domain errors thrown with a status are now `PublicError`, so their message is shown instead of a generic one. `publicErrorResponse` removed | Done |
-| E-4 | Medium | Several catches swallow errors silently (`squadPmNames`, `provisionSquadJira`, `appConfig`, ...) | Log, or return a typed result |
+| E-4 | Medium | ✅ Server catches that fall back to a default now log the failure (`logHandledError`): Jira provisioning, squad PM and EM lookups, Jira user email lookup, app config reads, person sync, token decryption. The fallbacks themselves are unchanged | Done |
 | E-5 | Medium | Inconsistent paths: verbs in URLs (`/add`, `/clear`, `/refresh`, `/pull`, `/push`), ids sometimes in the query, two resources under `/api/people`, squad delete under `user-management`, POSTs that only read | New layout below, with the old paths kept as aliases during the move |
 | E-6 | Low | ✅ One squad-id reader (`getSquadIdFromRequest`) and one super-admin check (`isSuperAdminAccess`) in `src/lib/access/server.ts`; the route copies are gone (`isUnrestrictedUserManagement` stays for client code) | Done |
 
