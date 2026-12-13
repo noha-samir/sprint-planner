@@ -90,6 +90,11 @@ export type WriteSquadPlannerOptions = {
    * unless a new sprint takes the shared settings (the super admin's).
    */
   guardSprintLifecycle?: "editor" | "em";
+  /**
+   * Extra writes that must commit with this save or not at all (e.g. the archive of the sprint
+   * being closed). Runs inside the save's transaction after the version check and the sprint guard.
+   */
+  inTransaction?: (tx: Prisma.TransactionClient) => Promise<void>;
 };
 
 const DEFAULT_MAX_TASKS = 500;
@@ -485,6 +490,8 @@ export async function writeSquadPlannerState(
         }
       }
     }
+
+    if (options?.inTransaction) await options.inTransaction(tx);
 
     await tx.sprintConfig.upsert({
       where: { squadId: safe },

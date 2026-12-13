@@ -463,7 +463,7 @@ sequenceDiagram
 ### Start a new sprint (EM)
 
 1. Pick the start date and, if needed, a custom end date. Set the remaining hours for unfinished stories.
-2. The current board is archived to History.
+2. The app saves pending edits, then sends one request (`POST /api/board/sprints`) that archives the current board to History and saves the new board in one transaction. If either fails, nothing changes.
 3. The new sprint takes the **shared** settings (hours per day, start time, length, public holidays inside the sprint).
 4. Unfinished stories carry over, and **everyone** gets the sprint's full capacity.
 
@@ -483,7 +483,8 @@ All routes are under `src/app/api/`. All except `/api/auth/*` need a session. Th
 | `/api/auth/pre-sign-in` | POST | Public, rate-limited | Check the tracker API key, list squads | |
 | `/api/auth/clear-jira-token` | POST | Session | Delete the stored tracker token | |
 | `/api/board` | GET · PUT | Read · write (+ sprint guard) | Load / save the board (POST also saves) | `/api/planner-state` |
-| `/api/history` | GET · POST | Read · EM, super admin | List or read archives · archive a sprint | |
+| `/api/board/sprints` | POST | EM, super admin | Start a new sprint: archive + new board in one transaction | |
+| `/api/history` | GET · POST | Read · EM, super admin | List or read archives · archive a sprint (used by Restore) | |
 | `/api/squads` | GET | Session | Squads you can see | |
 | `/api/squads/pms` | GET | Read | Product manager names | `/api/squad-pms` |
 | `/api/squads/pms/story-flags` | POST | Read | PM flags for issue keys (POST because the keys are in the body) | `/api/squad-pms/refresh` |
@@ -624,7 +625,7 @@ An ESLint rule (`no-restricted-imports` in `eslint.config.mjs`) stops any code o
 
 | Check | Command | Status |
 | --- | --- | --- |
-| Unit tests | `npm test` | 127 files, 860 tests passing |
+| Unit tests | `npm test` | 128 files, 865 tests passing |
 | Types | `npm run typecheck` | Clean |
 | Build | `npm run build` (also run by the pre-commit hook) | Passing |
 | Lint | `npm run lint` | Errors remain in files not yet cleaned (mostly `TaskTable.tsx`) |
@@ -693,7 +694,7 @@ Status: ✅ done · 🔜 next · ⏳ later. Nothing below changes behaviour with
 | D-2 | **Critical** | ✅ Removing a person never deletes their home record, so their vacations and borrows survive. People leave a squad through Access (soft remove) or a home move; the unused `releaseMembership` helper was removed with its old route | `src/lib/planner/personRoster.ts` |
 | D-3 | **High** | ✅ The board save relinks the Jira assignee map and Access users in one statement each (this also removed a per-person query loop) | Done |
 | D-4 | **High** | ✅ Server-side people changes (borrow, add person, home moves, Jira renames) now bump the board version, so a stale tab gets 409 instead of overwriting them. The tab that made the change keeps working without a false conflict | `src/lib/planner/boardVersion.ts` |
-| D-5 | **High** | ✅ (part 1) Archiving the same board twice (a retried Start New Sprint, or a second Restore) returns the existing archive instead of a duplicate. Part 2, moving Start New Sprint to one server transaction, needs the schedule engine on the server and stays open | `src/lib/history/sameSnapshot.ts` |
+| D-5 | **High** | ✅ Start New Sprint is one request (`POST /api/board/sprints`): the archive and the new board are saved in one transaction, after the version check and the sprint guard, so both happen or neither does. A repeated archive of the same board returns the existing one. The new board is still built in the browser (same rules as before) and checked by the server guard | `src/lib/history/archive.ts`, `inTransaction` in `writeSquadPlannerState` |
 | D-6 | Medium | ✅ Board saves take a per-squad lock first (`pg_advisory_xact_lock`), so two first saves of a new squad no longer race: the second waits and gets 409 | `writeSquadPlannerState` |
 | D-7 | Medium | ✅ Tasks and people keep their board order through an explicit `position` column | Migration `20261213210000_board_positions` |
 | D-8 | Medium | ✅ `GET /api/access` returns `registryVersion`; the Access save sends it back and gets 409 if someone else changed Access in between. Both reads skip the 30 s cache. Saves without a version still work | `src/lib/access/registryVersion.ts` |

@@ -31,3 +31,39 @@ export const archiveSprintSnapshot = async (payload: ArchiveSprintPayload): Prom
     throw new Error(`Failed to archive sprint to History (HTTP ${response.status})${detail}`);
   }
 };
+
+/** What the server returns after a new sprint starts. */
+export type StartedSprint = { updatedAt: string | null; keptResources: Resource[] };
+
+/**
+ * Start a new sprint on the server: archive the closing board and save the new one in one
+ * transaction (POST /api/board/sprints). Throws with a readable message when nothing was saved.
+ */
+export const startSprintOnServer = async (input: {
+  squadId: string;
+  archive: { tasks: Task[]; resources: Resource[]; config: Config };
+  board: Record<string, unknown>;
+}): Promise<StartedSprint> => {
+  const response = await fetch("/api/board/sprints", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "x-squad-id": input.squadId },
+    body: JSON.stringify({ archive: input.archive, board: input.board }),
+  });
+  const data = (await response.json().catch(() => null)) as {
+    error?: string;
+    updatedAt?: string;
+    keptResources?: Resource[];
+  } | null;
+  if (response.status === 409) {
+    throw new Error("Someone else saved this board just now. Reload the board, then start the new sprint again.");
+  }
+  if (!response.ok) {
+    const detail = data?.error?.trim() ? `: ${data.error.trim()}` : "";
+    throw new Error(`Could not start the new sprint (HTTP ${response.status})${detail}. The live board was left unchanged.`);
+  }
+  return {
+    updatedAt: typeof data?.updatedAt === "string" ? data.updatedAt : null,
+    keptResources: Array.isArray(data?.keptResources) ? data.keptResources : [],
+  };
+};
+

@@ -11,6 +11,7 @@ import { sessionCapabilities } from "@/lib/access/control";
 import { daysPastSprintWindowEnd, getSprintWindowEnd, parseCalendarDate } from "@/lib/scheduler/calendar";
 import { listBoardOpenSprints } from "@/lib/tracker/shared";
 import { usePlannerStore } from "@/store/usePlannerStore";
+import { flushPlannerStateToServer } from "@/lib/planner/flushPlannerState";
 
 function SprintWindowSummary() {
   const hasHydrated = usePlannerStore((state) => state.hasHydrated);
@@ -118,6 +119,11 @@ function NewSprintButton() {
               const sharedSettings = await fetchSharedSprintSettings();
               if (!sharedSettings) {
                 throw new Error("Could not load the shared sprint settings. The live board was left unchanged.");
+              }
+              // Save pending edits first, so the new sprint starts from the board everyone sees.
+              const flushed = await flushPlannerStateToServer(usePlannerStore.getState().activeSquadId);
+              if (flushed === "conflict") {
+                throw new Error("Someone else saved this board just now. Reload the board, then start the new sprint again.");
               }
               await startNewSprint({
                 sprintStartDate,

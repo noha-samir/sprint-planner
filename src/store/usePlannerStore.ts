@@ -44,7 +44,7 @@ import {
   mergeFrozenScheduleWithFresh,
   serializeScheduleResult,
 } from "@/lib/planner/scheduleSnapshot";
-import { archiveSprintSnapshot } from "@/lib/history/client";
+import { startSprintOnServer } from "@/lib/history/client";
 import type { BulkPasteRow } from "@/lib/planner/bulkTaskPaste";
 import { coerceAssigneeNamesToRoster, coerceAssigneesForRole } from "@/lib/planner/resourceIdentity";
 import { isTechnicalTaskIssueType } from "@/lib/planner/taskIssueFilters";
@@ -1227,13 +1227,6 @@ export const usePlannerStore = create<PlannerState>()(
           !Number.isNaN(parseCalendarDate(requestedStart).getTime())
             ? requestedStart
             : todayDateKey();
-        // Must succeed before changing the live board — otherwise the sprint is only in memory.
-        await archiveSprintSnapshot({
-          tasks,
-          resources,
-          config,
-          squadId: get().activeSquadId,
-        });
         const requestedEnd = options?.sprintEndDate?.trim() ?? "";
         const customEnd =
           options?.normalSprint === false &&
@@ -1277,16 +1270,35 @@ export const usePlannerStore = create<PlannerState>()(
           preservedOrder.length > 0
             ? preservedOrder
             : buildDashboardTaskOrder(activeSprintTasks(built.tasks), built.result);
+        const nextPlannerMeta: PlannerMeta = {
+          ...built.plannerMeta,
+          uatTrackingEnabled: plannerMeta.uatTrackingEnabled,
+          dashboardTaskOrder,
+        };
+        // Archive the closing sprint and save the new board in one server transaction; the live
+        // board only changes here once both are saved.
+        const squadId = get().activeSquadId;
+        if (!squadId) throw new Error("No squad is open. The live board was left unchanged.");
+        const started = await startSprintOnServer({
+          squadId,
+          archive: { tasks, resources, config },
+          board: {
+            tasks: built.tasks,
+            resources: built.resources,
+            config: built.config,
+            plannerMeta: nextPlannerMeta,
+            timelineStartDate: get().timelineStartDate,
+            baseUpdatedAt: get().lastServerUpdatedAt,
+          },
+        });
         set({
           ...built,
-          plannerMeta: {
-            ...built.plannerMeta,
-            uatTrackingEnabled: plannerMeta.uatTrackingEnabled,
-            dashboardTaskOrder,
-          },
+          plannerMeta: nextPlannerMeta,
           sprintBoardGeneration: get().sprintBoardGeneration + 1,
           ...touchMutation(),
         });
+        get().markPlannerSyncedToServer(started.updatedAt, get().lastLocalMutationAt);
+        if (started.keptResources.length > 0) get().mergeServerResources(started.keptResources);
       },
       restoreSprintFromHistory: (snapshot) => {
         const nextConfig = normalizeConfig(

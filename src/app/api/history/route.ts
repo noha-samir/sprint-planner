@@ -4,16 +4,12 @@
  */
 import { LARGE_JSON_BODY_LIMIT, readJsonBody, unreadableBodyResponse } from "@/lib/http/readJsonBody";
 import { NextResponse } from "next/server";
-import { Prisma } from "@prisma/client";
 import { auth } from "@/auth";
 import { canManageSprintFromSession, canReadFromSession, forbidden, getSessionAccess, resolveRequestedSquadId, getSquadIdFromRequest } from "@/lib/access/server";
 import type { Config, Resource, Task } from "@/lib/scheduler/types";
-import type { SprintHistoryEntry, SprintHistoryListItem } from "@/lib/history/types";
 import { prisma } from "@/lib/db/prisma";
-import { isSameArchive } from "@/lib/history/sameSnapshot";
+import { toHistoryEntry, toHistoryListItem, writeSprintArchive } from "@/lib/history/archive";
 import { withRoute, validationError, toErrorResponse } from "@/lib/http/apiError";
-
-const asJson = (value: unknown): Prisma.InputJsonValue => value as Prisma.InputJsonValue;
 
 const normalizePayload = (
   payload: Partial<{
@@ -25,47 +21,6 @@ const normalizePayload = (
   tasks: Array.isArray(payload.tasks) ? payload.tasks : [],
   resources: Array.isArray(payload.resources) ? payload.resources : [],
   config: payload.config,
-});
-
-const toListItem = (row: {
-  id: string;
-  squadId: string;
-  archivedAt: Date;
-  sprintStartDate: string;
-  planningSunday: string;
-  totalTasks: number;
-  carryOverTasks: number;
-  totalResources: number;
-}): SprintHistoryListItem => ({
-  id: row.id,
-  archivedAt: row.archivedAt.toISOString(),
-  squadId: row.squadId,
-  sprintStartDate: row.sprintStartDate,
-  planningSunday: row.planningSunday,
-  summary: {
-    totalTasks: row.totalTasks,
-    carryOverTasks: row.carryOverTasks,
-    totalResources: row.totalResources,
-  },
-});
-
-const toEntry = (row: {
-  id: string;
-  squadId: string;
-  archivedAt: Date;
-  sprintStartDate: string;
-  planningSunday: string;
-  tasksSnapshot: unknown;
-  resourcesSnapshot: unknown;
-  configSnapshot: unknown;
-  totalTasks: number;
-  carryOverTasks: number;
-  totalResources: number;
-}): SprintHistoryEntry => ({
-  ...toListItem(row),
-  tasks: Array.isArray(row.tasksSnapshot) ? (row.tasksSnapshot as Task[]) : [],
-  resources: Array.isArray(row.resourcesSnapshot) ? (row.resourcesSnapshot as Resource[]) : [],
-  config: row.configSnapshot as Config,
 });
 
 async function handleGET(request: Request) {
@@ -89,7 +44,7 @@ async function handleGET(request: Request) {
     if (!row) {
       return NextResponse.json({ error: "History entry not found." }, { status: 404 });
     }
-    return NextResponse.json({ item: toEntry(row) });
+    return NextResponse.json({ item: toHistoryEntry(row) });
   }
 
   const rows = await prisma.sprintHistory.findMany({
@@ -106,7 +61,7 @@ async function handleGET(request: Request) {
       totalResources: true,
     },
   });
-  return NextResponse.json({ items: rows.map(toListItem) });
+  return NextResponse.json({ items: rows.map(toHistoryListItem) });
 }
 
 async function handlePOST(request: Request) {
@@ -146,75 +101,11 @@ async function handlePOST(request: Request) {
 
   const squadId = requestedSquadId;
   try {
-    return await archiveSprint(squadId, tasks, resources, config);
+    const { item, alreadyArchived } = await writeSprintArchive(prisma, squadId, { tasks, resources, config });
+    return NextResponse.json(alreadyArchived ? { ok: true, item, alreadyArchived } : { ok: true, item });
   } catch (error) {
     return toErrorResponse(error, "Could not archive the sprint.", "api.history.post", { squadId });
   }
-}
-
-/**
- * Save one archive. When the squad's latest archive already holds exactly this board
- * (a retried Start New Sprint, or a second Restore), that archive is returned instead of a duplicate.
- */
-const archiveSprint = async (squadId: string, tasks: Task[], resources: Resource[], config: Config) => {
-  const squadExists = await prisma.squad.findUnique({ where: { id: squadId }, select: { id: true } });
-  if (!squadExists) {
-    return NextResponse.json({ error: `Unknown squad "${squadId}".` }, { status: 400 });
-  }
-
-  const latest = await prisma.sprintHistory.findFirst({
-    where: { squadId, sprintStartDate: config.sprintStartDate },
-    orderBy: { archivedAt: "desc" },
-  });
-  if (
-    latest &&
-    isSameArchive(
-      {
-        sprintStartDate: latest.sprintStartDate,
-        tasks: latest.tasksSnapshot,
-        resources: latest.resourcesSnapshot,
-        config: latest.configSnapshot,
-      },
-      { sprintStartDate: config.sprintStartDate, tasks, resources, config },
-    )
-  ) {
-    return NextResponse.json({ ok: true, item: toEntry(latest), alreadyArchived: true });
-  }
-
-  const entry: SprintHistoryEntry = {
-    id: crypto.randomUUID(),
-    archivedAt: new Date().toISOString(),
-    squadId,
-    sprintStartDate: config.sprintStartDate,
-    planningSunday: config.planningSunday,
-    tasks,
-    resources,
-    config,
-    summary: {
-      totalTasks: tasks.length,
-      carryOverTasks: tasks.filter((task) => !!task.carryToNextSprint).length,
-      totalResources: resources.length,
-    },
-  };
-
-  // Sprint history is kept in full; nothing is ever pruned.
-  await prisma.sprintHistory.create({
-    data: {
-      id: entry.id,
-      squadId,
-      archivedAt: new Date(entry.archivedAt),
-      sprintStartDate: entry.sprintStartDate,
-      planningSunday: entry.planningSunday,
-      tasksSnapshot: asJson(tasks),
-      resourcesSnapshot: asJson(resources),
-      configSnapshot: asJson(config),
-      totalTasks: entry.summary.totalTasks,
-      carryOverTasks: entry.summary.carryOverTasks,
-      totalResources: entry.summary.totalResources,
-    },
-  });
-
-  return NextResponse.json({ ok: true, item: entry });
 }
 
 export const GET = withRoute("api.history.get", "Something went wrong. Please try again.", handleGET);

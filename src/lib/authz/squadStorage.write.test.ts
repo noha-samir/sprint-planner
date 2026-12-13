@@ -114,6 +114,33 @@ describe("writeSquadPlannerState", () => {
     ).rejects.toBeInstanceOf(StalePlannerWriteError);
   });
 
+  it("runs the in-transaction work in the save's transaction, before the board rows", async () => {
+    const board = payload([taskPayload()]);
+    seedStored(board);
+    const order: string[] = [];
+    tx.sprintConfig.upsert.mockImplementation(async () => {
+      order.push("board");
+      return {};
+    });
+    await writeSquadPlannerState("squad-a", board, {
+      baseUpdatedAt: BASE,
+      inTransaction: async (client) => {
+        expect(client).toBe(tx);
+        order.push("extra");
+      },
+    });
+    expect(order).toEqual(["extra", "board"]);
+  });
+
+  it("skips the in-transaction work when the board version is stale", async () => {
+    tx.$queryRaw.mockResolvedValue([{ updatedAt: new Date("2026-12-10T11:00:00.000Z") }]);
+    const extra = vi.fn();
+    await expect(
+      writeSquadPlannerState("squad-a", payload([taskPayload()]), { baseUpdatedAt: BASE, inTransaction: extra }),
+    ).rejects.toBeInstanceOf(StalePlannerWriteError);
+    expect(extra).not.toHaveBeenCalled();
+  });
+
   it("writes no task, people or child rows when nothing changed", async () => {
     const board = payload([taskPayload()]);
     seedStored(board);
