@@ -102,7 +102,8 @@ Values are never committed. `.env*` is git-ignored, except `.env.example`.
 | `AUTH_SUPER_ADMIN_EMAIL` | First boot | Break-glass super admin email(s), comma-separated |
 | `ALLOW_REGISTRY_BOOTSTRAP` | First boot | `1` lets the app create the first registry on an empty database |
 | `DEFAULT_SQUAD_ID` | Optional | Squad used when none is selected |
-| `JIRA_TOKEN_ENCRYPTION_KEY` | Recommended | Separate key for encrypting stored Jira tokens. Falls back to `AUTH_SECRET` |
+| `JIRA_TOKEN_ENCRYPTION_KEY` | Recommended | Separate key for encrypting stored Jira tokens. Falls back to `AUTH_SECRET`. Safe to set at any time: tokens saved under the old key are still read and re-encrypted on next use |
+| `JIRA_TOKEN_ENCRYPTION_KEY_PREVIOUS` | Only while rotating | The key being replaced. Set it to the old value when changing `JIRA_TOKEN_ENCRYPTION_KEY`; remove it after 14 days (every token is then re-encrypted or expired) |
 | `AUTH_URL` | Optional | Public app URL in production |
 | `ALLOW_DB_SEED` | Scripts only | Allows `prisma/seed.ts` to run |
 
@@ -658,8 +659,8 @@ Status: ✅ done · 🔜 next · ⏳ later. Nothing below changes behaviour with
 | S-4 | **High** | ✅ `GET /api/user-management` and `GET /api/people` no longer write. The old one-time backfills had nothing left to do on staging or production and were removed; the Access save still creates missing profiles | Done |
 | S-5 | Medium | ✅ Nonce-based CSP set per request in the proxy; scripts need the nonce, the browser may only connect to this site. Checked on a production build: every script carries the nonce and the page runs with no CSP errors | `src/lib/security/csp.ts` |
 | S-6 | Medium | ✅ The session check fails closed: a known revocation applies even when the database is down, and a session not checked for 15 minutes is treated as revoked. Short outages (a database waking up) keep people signed in | `revokedWhenCheckFails` in `src/lib/authz/sessionRevocation.ts` |
-| S-7 | Medium | Jira tokens stay stored until sign-out | Expiry and cleanup job |
-| S-8 | Medium | One secret both signs sessions and encrypts Jira tokens | Set `JIRA_TOKEN_ENCRYPTION_KEY`; plan key rotation |
+| S-7 | Medium | ✅ A Jira token unused for 14 days (twice the session idle limit) is treated as gone and cleared; other expired tokens are cleared at each sign-in | `JIRA_TOKEN_TTL_MS` in `src/lib/authz/jiraAccountsStore.ts` |
+| S-8 | Medium | ✅ (code) Key rotation: tokens are read with the current key, the previous key or `AUTH_SECRET`, and re-encrypted under the current key on use. **Owner action:** set `JIRA_TOKEN_ENCRYPTION_KEY` in Vercel (Production and Preview) to a new random value | `src/lib/crypto/secretBox.ts` |
 | S-9 | Medium | ✅ (part 1) `npm audit fix` within the current majors: Next.js 16.2 → 16.5.1 (closes the critical remote-code-execution advisories), zod, postcss, sharp, nanoid. Dependabot added. Still open, needs a major upgrade: Prisma 7 (dev tooling advisories), `exceljs` (archiver/unzipper/uuid advisories; the fix npm offers is a downgrade), `next-auth` stable when released | Plan the Prisma 7 upgrade; replace or patch `exceljs` |
 | S-10 | Low | ✅ API writes (POST/PUT/PATCH/DELETE) from a browser on another site are refused with 403 | `src/lib/security/sameOrigin.ts`, `src/proxy.ts` |
 | S-11 | Low | ✅ Validation errors list only the failed field names (`validationError`); no route sends Zod `details` any more | Done |

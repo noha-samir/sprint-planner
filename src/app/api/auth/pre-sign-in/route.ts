@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { isSignInAllowedEmail } from "@/constants/signIn";
 import { getAllowedEmailDomain } from "@/lib/config/appConfig";
 import { readAccessRegistry } from "@/lib/access/registry";
-import { upsertJiraAccount } from "@/lib/authz/jiraAccountsStore";
+import { clearExpiredJiraApiTokens, upsertJiraAccount } from "@/lib/authz/jiraAccountsStore";
 import { verifyJiraEmailAndApiKey } from "@/lib/authz/jiraSignIn";
 import { sanitizeSquadKey } from "@/lib/authz/permissions";
 import { resolveEntitlements } from "@/lib/authz/resolveEntitlements";
@@ -110,6 +110,8 @@ async function handlePOST(request: Request) {
   }
 
   await upsertJiraAccount(email, jiraProfile.accountId, apiKey);
+  // Housekeeping: drop other people's Jira tokens that have not been used for the token lifetime.
+  await clearExpiredJiraApiTokens().catch(() => 0);
   return NextResponse.json({
     mode: "member" as const,
     needsSquadPicker: squads.length > 1,
