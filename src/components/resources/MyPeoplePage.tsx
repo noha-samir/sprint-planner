@@ -21,7 +21,7 @@ import {
 } from "@/lib/planner/squadPeopleClient";
 import { getSprintWorkingDayCountInWindow, totalWorkingHoursForSprint } from "@/lib/scheduler/calendar";
 import { capacityDayBreakdownCopy, sprintCapacityBreakdown } from "@/lib/scheduler/capacityBreakdown";
-import { SQUAD_CAPACITY_HOURS_MAX, type Resource } from "@/lib/scheduler/types";
+import type { Resource } from "@/lib/scheduler/types";
 import { usePlannerStore } from "@/store/usePlannerStore";
 
 type SectionKey = PersonTitle | "untitled";
@@ -127,7 +127,7 @@ export function MyPeoplePage() {
   const squadHeaders = useMemo((): Record<string, string> => (activeSquadId ? { "x-squad-id": activeSquadId } : {}), [activeSquadId]);
   const boardReady = !activeSquadId || boardSquadId === activeSquadId;
   const sprintWorkingDays = getSprintWorkingDayCountInWindow(config);
-  const totalWorkingHours = Math.min(SQUAD_CAPACITY_HOURS_MAX, totalWorkingHoursForSprint(config));
+  const totalWorkingHours = totalWorkingHoursForSprint(config);
   const capacityBreakdown = sprintCapacityBreakdown(config, sprintWorkingDays, totalWorkingHours);
 
   const resourceByName = useMemo(

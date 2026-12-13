@@ -26,7 +26,7 @@ import {
   type ResourceInsightTaskRow,
 } from "@/lib/planner/resourceInsightTasks";
 import { statusChipClass } from "@/lib/scheduler/taskStatus";
-import { SQUAD_CAPACITY_HOURS_MAX, type Resource } from "@/lib/scheduler/types";
+import type { Resource } from "@/lib/scheduler/types";
 import { useSession } from "next-auth/react";
 import { usePlannerStore } from "@/store/usePlannerStore";
 import { safeStoryHref } from "@/lib/ui/safeStoryHref";
@@ -152,7 +152,7 @@ export function ResourceInsightModal({ resourceName = null, accountId = null, on
     : person?.name ?? resolvedResourceName;
   const linksOnly = isLinksOnlyResource(resource, personTitle);
   const sprintWorkingDays = getSprintWorkingDayCountInWindow(config);
-  const totalWorkingHours = Math.min(SQUAD_CAPACITY_HOURS_MAX, totalWorkingHoursForSprint(config));
+  const totalWorkingHours = totalWorkingHoursForSprint(config);
   const capacity = sprintCapacityBreakdown(config, sprintWorkingDays, totalWorkingHours);
 
   const assignedTasks: ResourceInsightTaskRow[] = resource

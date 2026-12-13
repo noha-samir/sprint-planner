@@ -2,7 +2,6 @@ import { technicalTaskDevOwners } from "@/lib/planner/resourceIdentity";
 import { totalWorkingHoursForSprint } from "./calendar";
 import { isUtilizationExcludedStatus, resolveUtilizationEffort } from "./utilizationEffort";
 import type { Config, Resource, ScheduleResult, Task } from "./types";
-import { SQUAD_CAPACITY_HOURS_MAX } from "./types";
 
 export interface ResourceUtilization {
   name: string;
@@ -36,7 +35,7 @@ export interface SprintTaskUtilization {
 const resourceKey = (type: Resource["type"], name: string) => `${type}::${name}`;
 
 const defaultMemberCapacity = (config: Config) =>
-  Math.min(SQUAD_CAPACITY_HOURS_MAX, totalWorkingHoursForSprint(config));
+  totalWorkingHoursForSprint(config);
 
 const borrowedNameSet = (names: string[] | undefined) =>
   new Set((names ?? []).map((name) => name.trim().toLowerCase()).filter(Boolean));

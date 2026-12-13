@@ -117,9 +117,6 @@ export interface JiraSyncedFields {
   productManager: string;
 }
 
-/** Maximum per-resource squad capacity (hours); minimum allowed is 0. */
-export const SQUAD_CAPACITY_HOURS_MAX = 80;
-
 export interface Resource {
   name: string;
   /** Short label shown on the dashboard; `name` is display only once jiraAccountId is set. */
@@ -129,7 +126,7 @@ export interface Resource {
   ownershipMode?: ResourceOwnershipMode;
   /** Explicit hours assigned to this squad when shared; ignored when fullyMine. */
   ourSquadHours?: number;
-  /** Sprint capacity for this member (hours), 0…SQUAD_CAPACITY_HOURS_MAX. Falls back to nominal sprint hours when unset. */
+  /** Sprint capacity for this member (hours), 0 up to the sprint's total hours (hours per day × working days). Falls back to nominal sprint hours when unset. */
   capacityHours?: number;
   /** Stable person key (same as User.jiraAccountId). Capacity is membership of that person. */
   jiraAccountId?: string;

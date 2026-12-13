@@ -2,7 +2,8 @@ import { PublicError } from "@/lib/http/publicError";
 import { ensureBorrowedAccessProfile, grantReviewerAccess } from "@/lib/access/grantReviewerAccess";
 import { personTitleOrNull } from "@/lib/access/personTitle";
 import { prisma } from "@/lib/db/prisma";
-import { SQUAD_CAPACITY_HOURS_MAX, type ResourceType } from "@/lib/scheduler/types";
+import type { ResourceType } from "@/lib/scheduler/types";
+import { squadSprintCapacityHours } from "@/lib/planner/sprintSettingsStore";
 import { readSquadJiraConfig, writeSquadJiraConfig } from "./configStore";
 import {
   applyResourceJiraIdentities,
@@ -51,7 +52,7 @@ export const createMappedResource = async (
   const intent = params.intent === "borrow" ? "borrow" : "home";
   const capacityHours = Math.max(
     0,
-    Math.min(SQUAD_CAPACITY_HOURS_MAX, Number(params.capacityHours) || 0),
+    Math.min(await squadSprintCapacityHours(safe), Number(params.capacityHours) || 0),
   );
 
   if (!safe || !accountId || !displayName) {

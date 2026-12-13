@@ -33,6 +33,12 @@ vi.mock("@/lib/db/prisma", () => ({
 
 const linkPersonKeys = vi.fn(async (_input: Record<string, unknown>) => ({ userId: null as string | null }));
 
+const squadSprintCapacityHours = vi.fn(async (_squadId: string) => 72);
+
+vi.mock("@/lib/planner/sprintSettingsStore", () => ({
+  squadSprintCapacityHours: (squadId: string) => squadSprintCapacityHours(squadId),
+}));
+
 vi.mock("@/lib/planner/personIdentity", () => ({
   linkPersonKeys: (input: Record<string, unknown>) => linkPersonKeys(input),
 }));
@@ -140,6 +146,19 @@ describe("createMappedResource", () => {
     expect(result.config.assigneeMap["New Person"]).toBe("acct-new");
     expect(grantReviewerAccess).toHaveBeenCalledWith("ventures", "acct-new", "Backend", null);
     expect(syncPersonFromAccount).toHaveBeenCalledWith("ventures", "New Person", "acct-new", null);
+  });
+
+  it("caps hours at the squad's sprint total (hours per day × working days)", async () => {
+    const result = await createMappedResource("ventures", {
+      type: "BE",
+      accountId: "acct-new",
+      displayName: "New Person",
+      capacityHours: 80,
+    });
+
+    expect(squadSprintCapacityHours).toHaveBeenCalledWith("ventures");
+    expect(result.resource.capacityHours).toBe(72);
+    expect(result.resource.ourSquadHours).toBe(72);
   });
 
   it("passes the email from the add dialog into Access and sync", async () => {

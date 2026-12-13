@@ -56,7 +56,6 @@ import {
 } from "./taskRules";
 import { normalizeMobileAppFlag } from "@/lib/scheduler/mobilePlatform";
 import {
-  SQUAD_CAPACITY_HOURS_MAX,
   type Config,
   type Resource,
   type ScheduleResult,
@@ -411,17 +410,19 @@ const normalizeTask = (task: Task): Task => {
   };
 };
 
-const normalizeResourceCapacities = (resources: Resource[]): Resource[] =>
-  resources.map((resource) => {
+/** Clamp each person's hours to 0…the sprint's real total (hours per day × working days). */
+const normalizeResourceCapacities = (resources: Resource[], config: Config): Resource[] => {
+  const maxHours = totalWorkingHoursForSprint(config);
+  return resources.map((resource) => {
     const normalizedLegacyCapacity =
       resource.capacityHours === undefined
         ? undefined
-        : Math.max(0, Math.min(SQUAD_CAPACITY_HOURS_MAX, resource.capacityHours));
+        : Math.max(0, Math.min(maxHours, resource.capacityHours));
     const ownershipMode = resource.ownershipMode ?? "shared";
     const ourSquadHours =
       resource.ourSquadHours === undefined
         ? normalizedLegacyCapacity
-        : Math.max(0, Math.min(SQUAD_CAPACITY_HOURS_MAX, resource.ourSquadHours));
+        : Math.max(0, Math.min(maxHours, resource.ourSquadHours));
     return {
       ...resource,
       nickname: undefined,
@@ -430,6 +431,7 @@ const normalizeResourceCapacities = (resources: Resource[]): Resource[] =>
       capacityHours: normalizedLegacyCapacity,
     };
   });
+};
 
 const normalizeConfig = (config: Config): Config => ({
   ...config,
@@ -485,7 +487,7 @@ const buildState = (
   config: Config,
   options?: Pick<BuildPlannerOptions, "preserveDuplicateStoryLinks">,
 ) => {
-  const normalizedResources = normalizeResourceCapacities(resources);
+  const normalizedResources = normalizeResourceCapacities(resources, config);
   const normalizedTasks = tasks.map((task) => {
     const normalized = normalizeTask(task);
     const technical = isTechnicalTaskIssueType(normalized.issueType);
@@ -685,8 +687,8 @@ const mergePersistedWithDerived = (persistedState: unknown, currentState: Planne
     return merged;
   }
   const meta = mergePlannerMetaPatch(plannerMeta);
-  const normalizedResources = normalizeResourceCapacities(resources);
   const cfg = normalizeConfig(config);
+  const normalizedResources = normalizeResourceCapacities(resources, cfg);
   const normalizedTasks = tasks.map((task) => normalizeTask(task));
   const built = buildState(normalizedTasks, normalizedResources, cfg);
   const finalized = finalizePlannerBuild(built, meta);
@@ -1001,7 +1003,7 @@ export const usePlannerStore = create<PlannerState>()(
       },
       addResource: (type) => {
         const { tasks, resources, config, plannerMeta } = get();
-        const totalHours = Math.min(SQUAD_CAPACITY_HOURS_MAX, totalWorkingHoursForSprint(config));
+        const totalHours = totalWorkingHoursForSprint(config);
         set({
           ...buildWithPlannerMeta(
             tasks,
@@ -1315,7 +1317,7 @@ export const usePlannerStore = create<PlannerState>()(
         const normalizedConfig = normalizeConfig(data.config);
         const built = buildState(
           mergedTasks.map((t) => normalizeTask(t)),
-          normalizeResourceCapacities(data.resources),
+          normalizeResourceCapacities(data.resources, normalizedConfig),
           normalizedConfig,
         );
         const finalized = finalizePlannerBuild(built, mergedMeta);
@@ -1375,10 +1377,11 @@ export const usePlannerStore = create<PlannerState>()(
           ...serverMeta,
           taskIdsNeedRemark: [...new Set([...(serverMeta.taskIdsNeedRemark ?? []), ...localNeedRemark])],
         };
+        const serverConfig = normalizeConfig(data.config);
         const built = buildState(
           mergedTasks.map((task) => normalizeTask(task)),
-          normalizeResourceCapacities(data.resources),
-          normalizeConfig(data.config),
+          normalizeResourceCapacities(data.resources, serverConfig),
+          serverConfig,
         );
         set({
           ...finalizePlannerBuild(built, mergedMeta),
