@@ -67,7 +67,9 @@ enum TaskReplanStep {
   Buffer
 }
 
-/** Jira Agile sprint membership. `none` means Jira confirmed the issue is in the backlog. */
+/**
+ * Jira Agile sprint membership. `none` means Jira confirmed the issue is in the backlog.
+ */
 enum JiraSprintState {
   active
   future
@@ -108,7 +110,9 @@ model Squad {
   id        String   @id
   name      String
   emEmail   String
-  /** Product manager emails for this squad (User Management); used by Owner PM filter. */
+  /**
+   * Product manager emails for this squad (User Management); used by Owner PM filter.
+   */
   pmEmails  String[] @default([])
   hidden    Boolean  @default(false)
   createdAt DateTime @default(now())
@@ -130,31 +134,31 @@ model Squad {
 }
 
 model User {
-  id        String   @id @default(cuid())
-  email     String   @unique
-  role      UserRole
+  id              String     @id @default(cuid())
+  email           String     @unique
+  role            UserRole
   /// Home squad (null when borrow-only / no home).
-  squadId   String?
+  squadId         String?
   /// Stable person key shared with capacity rows, home/borrow, and Jira maps.
-  jiraAccountId String? @unique
+  jiraAccountId   String?    @unique
   /// People-tab title from Access: Backend, Frontend, Mobile, Engineering Manager, Senior Engineering Manager, Product Manager, or Quality Control. Empty until someone sets it.
-  title     String?
+  title           String?
   /// Jira display name required in Access Control (verified against Jira on add/edit).
   jiraDisplayName String?
   /// False until Access turns sign-in on. Existing accounts are backfilled to true.
-  plannerAccess Boolean @default(true)
+  plannerAccess   Boolean    @default(true)
   /// Soft delete: hidden from dropdowns; still listed in Access/My People with a Removed tag.
-  deletedAt DateTime?
+  deletedAt       DateTime?
   /// True when Access marked this person borrow-only (no home squad).
-  noHome Boolean @default(false)
+  noHome          Boolean    @default(false)
   /// Set only after a Jira lookup saved both the display name and the email. Null means Needs sync.
-  jiraSyncedAt DateTime?
+  jiraSyncedAt    DateTime?
   /// Last name-and-email lookup failure. Cleared when that lookup succeeds.
-  jiraSyncError String?
-  squad     Squad?   @relation(fields: [squadId], references: [id], onDelete: Restrict)
-  resources Resource[]
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  jiraSyncError   String?
+  squad           Squad?     @relation(fields: [squadId], references: [id], onDelete: Restrict)
+  resources       Resource[]
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
 
   @@index([squadId])
   @@index([role])
@@ -181,12 +185,12 @@ model SessionVersion {
 }
 
 model JiraAccount {
-  email      String   @id
-  accountId  String
+  email       String   @id
+  accountId   String
   /// AES-GCM ciphertext of the user's Jira API token (AUTH_SECRET). Never put in JWT/cookies.
   apiTokenEnc String?
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 
   /// Person lookups by Jira account id (people, borrow, sync).
   @@index([accountId])
@@ -244,6 +248,8 @@ model TaskEstimatedBaseline {
   taskId      String
   releaseAt   String
   plannerMeta PlannerMeta @relation(fields: [squadId], references: [squadId], onDelete: Cascade)
+  /// The story this row belongs to (rows go when the story is deleted).
+  task        Task        @relation(fields: [squadId, taskId], references: [squadId, id], onDelete: Cascade)
   createdAt   DateTime    @default(now())
   updatedAt   DateTime    @updatedAt
 
@@ -254,6 +260,8 @@ model TaskNeedRemark {
   squadId     String
   taskId      String
   plannerMeta PlannerMeta @relation(fields: [squadId], references: [squadId], onDelete: Cascade)
+  /// The story this row belongs to (rows go when the story is deleted).
+  task        Task        @relation(fields: [squadId, taskId], references: [squadId, id], onDelete: Cascade)
 
   @@id([squadId, taskId])
 }
@@ -263,44 +271,54 @@ model DashboardTaskOrder {
   taskId      String
   position    Int
   plannerMeta PlannerMeta @relation(fields: [squadId], references: [squadId], onDelete: Cascade)
+  /// The story this row belongs to (rows go when the story is deleted).
+  task        Task        @relation(fields: [squadId, taskId], references: [squadId, id], onDelete: Cascade)
 
   @@id([squadId, taskId])
   @@index([squadId, position])
 }
 
 model Task {
-  id                String          @id
-  squadId           String
-  squad             Squad           @relation(fields: [squadId], references: [id], onDelete: Cascade)
+  id                        String           @id
+  squadId                   String
+  squad                     Squad            @relation(fields: [squadId], references: [id], onDelete: Cascade)
   /// Place on the board list (0-based). Rows saved before this column existed are 0 and fall back to createdAt.
-  position          Int             @default(0)
-  storyName         String          @default("")
-  storyLink         String          @default("")
-  taskNotes         String          @default("")
-  poPriority        Int?
-  status            String
-  feHours           Float           @default(0)
-  beHours           Float           @default(0)
-  androidHours      Float           @default(0)
-  iosHours          Float           @default(0)
-  needsIos          Boolean         @default(false)
-  /** Mobile product flag for Jira subtask titles: none | star | hubs. */
-  mobileApp         String          @default("none")
-  /** Optional Mobile start date (date-only stored as calendar day). */
-  moStartDate       DateTime?       @db.Date
-  integrationHours  Float           @default(0)
-  qcHours           Float           @default(0)
-  bufferHours       Float           @default(0)
-  needsDevOps       Boolean         @default(false)
-  needsCdc          Boolean         @default(false)
-  needsDbSync       Boolean         @default(false)
-  needsOtherSquad   Boolean         @default(false)
-  needsThirdParty   Boolean         @default(false)
-  replanFromStep    TaskReplanStep?
-  carryToNextSprint Boolean         @default(false)
-  /** True when the story rolled from the previous sprint at Start New Sprint. */
-  carriedFromPreviousSprint Boolean @default(false)
-  /** EM-confirmed remaining hours for capacity (nullable = use status/replan defaults). */
+  position                  Int              @default(0)
+  storyName                 String           @default("")
+  storyLink                 String           @default("")
+  taskNotes                 String           @default("")
+  poPriority                Int?
+  status                    String
+  feHours                   Float            @default(0)
+  beHours                   Float            @default(0)
+  androidHours              Float            @default(0)
+  iosHours                  Float            @default(0)
+  needsIos                  Boolean          @default(false)
+  /**
+   * Mobile product flag for Jira subtask titles: none | star | hubs.
+   */
+  mobileApp                 String           @default("none")
+  /**
+   * Optional Mobile start date (date-only stored as calendar day).
+   */
+  moStartDate               DateTime?        @db.Date
+  integrationHours          Float            @default(0)
+  qcHours                   Float            @default(0)
+  bufferHours               Float            @default(0)
+  needsDevOps               Boolean          @default(false)
+  needsCdc                  Boolean          @default(false)
+  needsDbSync               Boolean          @default(false)
+  needsOtherSquad           Boolean          @default(false)
+  needsThirdParty           Boolean          @default(false)
+  replanFromStep            TaskReplanStep?
+  carryToNextSprint         Boolean          @default(false)
+  /**
+   * True when the story rolled from the previous sprint at Start New Sprint.
+   */
+  carriedFromPreviousSprint Boolean          @default(false)
+  /**
+   * EM-confirmed remaining hours for capacity (nullable = use status/replan defaults).
+   */
   remainingFeHours          Float?
   remainingBeHours          Float?
   remainingAndroidHours     Float?
@@ -308,27 +326,44 @@ model Task {
   remainingQcHours          Float?
   remainingIntegrationHours Float?
   remainingBufferHours      Float?
-  releaseGroup      String?
-  /** Jira issue type label e.g. Story, Bug, Task, Technical Task. */
-  issueType         String?
-  /** True when Jira assignee or EM field matches the squad EM. */
-  isEmStory           Boolean         @default(false)
-  /** True when Jira assignee matches a squad Product Manager (User Management pmEmails). */
-  isPmStory           Boolean         @default(false)
-  /** Assignee of the Jira issue itself (roster name when mapped, else Jira display name); set on Pull. */
-  jiraAssigneeName    String?
-  /** Jira sprint id from the last pull. Null when unread or when the issue has no sprint. */
-  jiraSprintId        Int?
-  /** Jira sprint name from the last pull. */
-  jiraSprintName      String?
-  /** Null until a pull reads the sprint. `none` is a confirmed backlog issue. */
-  jiraSprintState     JiraSprintState?
-  createdAt         DateTime        @default(now())
-  updatedAt         DateTime        @updatedAt
+  releaseGroup              String?
+  /**
+   * Jira issue type label e.g. Story, Bug, Task, Technical Task.
+   */
+  issueType                 String?
+  /**
+   * True when Jira assignee or EM field matches the squad EM.
+   */
+  isEmStory                 Boolean          @default(false)
+  /**
+   * True when Jira assignee matches a squad Product Manager (User Management pmEmails).
+   */
+  isPmStory                 Boolean          @default(false)
+  /**
+   * Assignee of the Jira issue itself (roster name when mapped, else Jira display name); set on Pull.
+   */
+  jiraAssigneeName          String?
+  /**
+   * Jira sprint id from the last pull. Null when unread or when the issue has no sprint.
+   */
+  jiraSprintId              Int?
+  /**
+   * Jira sprint name from the last pull.
+   */
+  jiraSprintName            String?
+  /**
+   * Null until a pull reads the sprint. `none` is a confirmed backlog issue.
+   */
+  jiraSprintState           JiraSprintState?
+  createdAt                 DateTime         @default(now())
+  updatedAt                 DateTime         @updatedAt
 
-  assignees TaskAssignee[]
-  tags      TaskTag[]
-  jiraLink  TaskJiraLink?
+  assignees          TaskAssignee[]
+  tags               TaskTag[]
+  jiraLink           TaskJiraLink?
+  estimatedBaselines TaskEstimatedBaseline[]
+  needRemarks        TaskNeedRemark[]
+  dashboardOrders    DashboardTaskOrder[]
 
   @@unique([squadId, id])
   @@index([squadId, status])
@@ -398,7 +433,9 @@ model TaskJiraLink {
   parentIssueKey String
   lastPushedAt   DateTime?
   lastPulledAt   DateTime?
-  /** Push-relevant story values as Jira held them after the last pull/push (drives "Needs push"). */
+  /**
+   * Push-relevant story values as Jira held them after the last pull/push (drives "Needs push").
+   */
   syncedFields   Json?
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
@@ -440,7 +477,9 @@ model SquadJiraConfig {
   productManagerFieldIsUser   Boolean?
   subtaskSquadFieldId         String?
   subtaskSquadOptionId        String?
-  /** Jira issue type names left out of the Delivery report. Edited under People & Jira. */
+  /**
+   * Jira issue type names left out of the Delivery report. Edited under People & Jira.
+   */
   excludedDeliveryIssueTypes  String[]  @default([])
   engineeringManagerFieldId   String?
   assigneesSyncedAt           DateTime?
@@ -467,7 +506,9 @@ model JiraAssigneeMap {
   @@index([resourceId])
 }
 
-/** One Jira account has at most one home. squadId null means borrow-only (no home). */
+/**
+ * One Jira account has at most one home. squadId null means borrow-only (no home).
+ */
 model PersonHome {
   jiraAccountId String   @id
   squadId       String?
@@ -482,7 +523,9 @@ model PersonHome {
   @@index([squadId])
 }
 
-/** A home person used on another squad. The hours they join with are that squad's resource ourSquadHours. */
+/**
+ * A home person used on another squad. The hours they join with are that squad's resource ourSquadHours.
+ */
 model PersonBorrow {
   id               String     @id @default(cuid())
   homeAccountId    String
@@ -496,7 +539,9 @@ model PersonBorrow {
   @@index([borrowingSquadId])
 }
 
-/** Full-day leave for a home person. Applied only on the home squad's plan. */
+/**
+ * Full-day leave for a home person. Applied only on the home squad's plan.
+ */
 model PersonVacation {
   id            String     @id @default(cuid())
   jiraAccountId String

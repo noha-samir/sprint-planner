@@ -681,7 +681,7 @@ Status: ✅ done · 🔜 next · ⏳ later. Nothing below changes behaviour with
 | D-7 | Medium | ✅ Tasks and people keep their board order through an explicit `position` column | Migration `20261213210000_board_positions` |
 | D-8 | Medium | ✅ `GET /api/user-management` returns `registryVersion`; the Access save sends it back and gets 409 if someone else changed Access in between. Both reads skip the 30 s cache. Saves without a version still work | `src/lib/access/registryVersion.ts` |
 | D-9 | Medium | ✅ (database steps) Choosing a home squad and moving a person's home now run in one transaction each (home, borrows, roster rows, assignee map, Access user). Flows that call Jira between database steps (add person, grant access) are not wrapped, because a transaction must not stay open during a Jira call; they already undo their own partial writes on failure | `personRoster.ts`, `setPersonHomeSquad.ts` |
-| D-10 | Low | Some ids have no foreign key (`DashboardTaskOrder.taskId`, ...) | Add FKs after cleaning orphans |
+| D-10 | Low | ✅ `TaskEstimatedBaseline`, `TaskNeedRemark` and `DashboardTaskOrder` now have a foreign key to their story (`ON DELETE CASCADE`). Checked first: no orphan rows on staging or production, so no data was changed | Migration `20261213240000_task_row_foreign_keys` |
 
 ### Performance
 
