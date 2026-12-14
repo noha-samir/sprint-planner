@@ -49,7 +49,7 @@ beforeEach(() => {
 describe("POST /api/tracker/backlog/stories", () => {
   it.each([null, ...rolesExcept("editor", "em", "super_admin")])("refuses %s", async (role) => {
     setSession(role ? sessionFor(role) : null);
-    await expectApiError(await post({ tasks: [task("t1", "NOR-1", "active")] }), 403, "FORBIDDEN");
+    await expectApiError(await post({ tasks: [task("t1", "NOR-1", "active")] }), role ? 403 : 401, role ? "FORBIDDEN" : "UNAUTHENTICATED");
     expect(tracker.sprints.moveToBacklog).not.toHaveBeenCalled();
   });
 

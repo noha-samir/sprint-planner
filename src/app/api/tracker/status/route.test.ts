@@ -51,9 +51,9 @@ beforeEach(() => {
 describe("GET /api/tracker/status", () => {
   it("refuses no session and a revoked one", async () => {
     setSession(null);
-    await expectApiError(await GET(apiRequest("/api/tracker/status")), 403, "FORBIDDEN");
+    await expectApiError(await GET(apiRequest("/api/tracker/status")), 401, "UNAUTHENTICATED");
     setSession(revokedSession());
-    await expectApiError(await GET(apiRequest("/api/tracker/status")), 403, "FORBIDDEN");
+    await expectApiError(await GET(apiRequest("/api/tracker/status")), 401, "UNAUTHENTICATED");
     expect(getSessionJiraCredentials).not.toHaveBeenCalled();
   });
 

@@ -49,7 +49,7 @@ describe("PUT /api/tracker/issues/[issueKey]/comments/[commentId]", () => {
 
   it.each([null, ...rolesExcept("editor", "em", "super_admin")])("refuses %s", async (role) => {
     setSession(role ? sessionFor(role) : null);
-    await expectApiError(await put({ text: "Edited" }), 403, "FORBIDDEN");
+    await expectApiError(await put({ text: "Edited" }), role ? 403 : 401, role ? "FORBIDDEN" : "UNAUTHENTICATED");
     expect(tracker.comments.update).not.toHaveBeenCalled();
   });
 
@@ -74,10 +74,10 @@ describe("PUT /api/tracker/issues/[issueKey]/comments/[commentId]", () => {
     await expectApiError(await put({ text: "x".repeat(5001) }), 400, "VALIDATION");
   });
 
-  it("answers 400, not 413, for a body over 256 KB (the size error is folded into validation)", async () => {
-    // Current behaviour: readJsonBody(...).catch(() => null) turns the 413 into a validation error.
+  it("answers 413 for a body over 256 KB", async () => {
     setSession(sessionFor("em"));
-    await expectApiError(await PUT(oversizedRequest(path, "PUT", 256 * 1024 + 1), params("NOR-1", "10001")), 400, "VALIDATION");
+    await expectApiError(await PUT(oversizedRequest(path, "PUT", 256 * 1024 + 1), params("NOR-1", "10001")), 413);
+    expect(tracker.comments.update).not.toHaveBeenCalled();
   });
 
   it("passes on Jira refusing someone else's comment, and hides anything else", async () => {
@@ -94,7 +94,7 @@ describe("DELETE /api/tracker/issues/[issueKey]/comments/[commentId]", () => {
 
   it.each([null, ...rolesExcept("editor", "em", "super_admin")])("refuses %s", async (role) => {
     setSession(role ? sessionFor(role) : null);
-    await expectApiError(await del(), 403, "FORBIDDEN");
+    await expectApiError(await del(), role ? 403 : 401, role ? "FORBIDDEN" : "UNAUTHENTICATED");
     expect(tracker.comments.remove).not.toHaveBeenCalled();
   });
 

@@ -50,7 +50,7 @@ beforeEach(() => {
 describe("POST /api/tracker/stories/[taskId]/pull", () => {
   it.each([null, ...rolesExcept("editor", "em", "super_admin")])("refuses %s", async (role) => {
     setSession(role ? sessionFor(role) : null);
-    await expectApiError(await pull({ task }), 403, "FORBIDDEN");
+    await expectApiError(await pull({ task }), role ? 403 : 401, role ? "FORBIDDEN" : "UNAUTHENTICATED");
     expect(tracker.stories.pull).not.toHaveBeenCalled();
   });
 

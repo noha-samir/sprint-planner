@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
-import { canReadFromSession, forbidden, getSessionAccess, resolveRequestedSquadId, getSquadIdFromRequest } from "@/lib/access/server";
+import { canReadFromSession, forbidden, getSessionAccess, resolveRequestedSquadId, getSquadIdFromRequest, unauthenticated } from "@/lib/access/server";
 import { resolveSquadPmRosterNames } from "@/lib/tracker";
 import { withRoute, toErrorResponse } from "@/lib/http/apiError";
 
@@ -8,7 +8,7 @@ import { withRoute, toErrorResponse } from "@/lib/http/apiError";
 async function handleGET(request: Request) {
   const session = await auth();
   const access = getSessionAccess(session);
-  if (!access) return forbidden();
+  if (!access) return unauthenticated();
 
   let squadId: string | null;
   try {

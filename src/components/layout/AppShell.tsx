@@ -168,7 +168,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
-    if (!canManageUsers || activeSquadId || squadIds.length === 0) return;
+    if (!canManageUsers || squadIds.length === 0) return;
+    // A saved squad that is no longer in Access would now be refused (403), so pick a known one instead.
+    if (activeSquadId && squadIds.includes(activeSquadId)) return;
     const sessionSquad = session?.user?.squadId ?? "";
     const next = squadIds.includes(sessionSquad) ? sessionSquad : squadIds[0];
     if (next) setActiveSquadId(next);

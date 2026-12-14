@@ -6,6 +6,17 @@ import { PublicError } from "./publicError";
 export const unreadableBodyResponse = (error: unknown): NextResponse =>
   error instanceof PublicError ? apiError(error.status, error.message) : apiError(400, "Invalid JSON body.");
 
+/**
+ * For `readJsonBody(...).catch(...)`: use `fallback` for a missing or malformed body,
+ * but keep the 413 for one that is too large (the thrown PublicError).
+ */
+export const unlessTooLarge =
+  <T>(fallback: T) =>
+  (error: unknown): T => {
+    if (error instanceof PublicError) throw error;
+    return fallback;
+  };
+
 /** Most API bodies are small forms. */
 export const DEFAULT_JSON_BODY_LIMIT = 256 * 1024;
 /** Whole-board saves, sprint archives and Delivery exports (Vercel's own cap is 4.5 MB). */

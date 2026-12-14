@@ -1,7 +1,7 @@
 /** GET /api/tracker/status: whether Jira is set up and the signed-in user's Jira token works. Any signed-in user. */
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
-import { getSessionAccess, resolveRequestedSquadId } from "@/lib/access/server";
+import { getSessionAccess, resolveRequestedSquadId, unauthenticated } from "@/lib/access/server";
 import { getTracker, isJiraSiteConfigured, normalizeJiraSiteUrl, resolveJiraSiteUrl } from "@/lib/tracker";
 import { getSquadIdFromRequest } from "@/lib/access/server";
 import { getSessionJiraCredentials } from "@/lib/authz/sessionJiraCredentials";
@@ -10,9 +10,7 @@ import { withRoute } from "@/lib/http/apiError";
 async function handleGET(request: Request) {
   const session = await auth();
   const access = getSessionAccess(session);
-  if (!access) {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-  }
+  if (!access) return unauthenticated();
 
   const squadId = await resolveRequestedSquadId(access, getSquadIdFromRequest(request));
   const siteUrl = normalizeJiraSiteUrl(await resolveJiraSiteUrl(squadId));

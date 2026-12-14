@@ -5,7 +5,7 @@
 import { LARGE_JSON_BODY_LIMIT, readJsonBody, unreadableBodyResponse } from "@/lib/http/readJsonBody";
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
-import { canManageSprintFromSession, canReadFromSession, forbidden, getSessionAccess, resolveRequestedSquadId, getSquadIdFromRequest } from "@/lib/access/server";
+import { canManageSprintFromSession, canReadFromSession, forbidden, getSessionAccess, resolveRequestedSquadId, getSquadIdFromRequest, unauthenticated } from "@/lib/access/server";
 import type { Config, Resource, Task } from "@/lib/scheduler/types";
 import { prisma } from "@/lib/db/prisma";
 import { toHistoryEntry, toHistoryListItem, writeSprintArchive } from "@/lib/history/archive";
@@ -26,11 +26,11 @@ const normalizePayload = (
 async function handleGET(request: Request) {
   const session = await auth();
   const access = getSessionAccess(session);
-  if (!access) return forbidden();
+  if (!access) return unauthenticated();
   const url = new URL(request.url);
   const requestedSquadId = await resolveRequestedSquadId(
     access,
-    url.searchParams.get("squadId"),
+    url.searchParams.get("squadId") ?? getSquadIdFromRequest(request),
   );
   if (!requestedSquadId || !canReadFromSession(access, requestedSquadId)) {
     return forbidden();
@@ -67,7 +67,7 @@ async function handleGET(request: Request) {
 async function handlePOST(request: Request) {
   const session = await auth();
   const access = getSessionAccess(session);
-  if (!access) return forbidden();
+  if (!access) return unauthenticated();
   const requestedSquadId = await resolveRequestedSquadId(
     access,
     getSquadIdFromRequest(request),

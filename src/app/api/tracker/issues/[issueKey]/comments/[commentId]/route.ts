@@ -1,4 +1,4 @@
-import { readJsonBody } from "@/lib/http/readJsonBody";
+import { readJsonBody, unlessTooLarge } from "@/lib/http/readJsonBody";
 import { NextResponse } from "next/server";
 import { getTracker, requireWriteAccess } from "@/lib/tracker";
 import { parseJiraIssueKey } from "@/lib/tracker/shared";
@@ -33,7 +33,7 @@ async function handlePUT(request: Request, context: CommentContext) {
   if (!target) {
     return invalidTarget();
   }
-  const parsed = jiraCommentWriteSchema.safeParse(await readJsonBody(request).catch(() => null));
+  const parsed = jiraCommentWriteSchema.safeParse(await readJsonBody(request).catch(unlessTooLarge(null)));
   if (!parsed.success) {
     return validationError(parsed.error, "Comment text is required (max 5000 characters).");
   }

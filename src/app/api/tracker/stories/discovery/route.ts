@@ -2,7 +2,7 @@
  * POST /api/tracker/stories/discovery: finds the squad's Jira stories and standalone tasks
  * that are not on the board yet. Needs write access to the squad.
  */
-import { readJsonBody, unreadableBodyResponse } from "@/lib/http/readJsonBody";
+import { readJsonBody, unlessTooLarge, unreadableBodyResponse } from "@/lib/http/readJsonBody";
 import { NextResponse } from "next/server";
 import { ZodError } from "zod";
 import { z } from "zod";
@@ -29,7 +29,7 @@ async function handlePOST(request: Request) {
 
   let body;
   try {
-    body = discoverEmStoriesSchema.parse(await readJsonBody(request).catch(() => ({})));
+    body = discoverEmStoriesSchema.parse(await readJsonBody(request).catch(unlessTooLarge({})));
   } catch (error) {
     if (error instanceof ZodError) {
       return validationError(error, "Invalid discover payload.");

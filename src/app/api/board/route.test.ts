@@ -49,15 +49,15 @@ beforeEach(() => {
 });
 
 describe("GET /api/board", () => {
-  it("refuses a caller with no session (403, not 401)", async () => {
+  it("refuses a caller with no session (401)", async () => {
     setSession(null);
-    await expectApiError(await GET(apiRequest("/api/board")), 403, "FORBIDDEN");
+    await expectApiError(await GET(apiRequest("/api/board")), 401, "UNAUTHENTICATED");
     expect(readSquadPlannerState).not.toHaveBeenCalled();
   });
 
   it("refuses a revoked session", async () => {
     setSession(revokedSession("em"));
-    await expectApiError(await GET(apiRequest("/api/board")), 403, "FORBIDDEN");
+    await expectApiError(await GET(apiRequest("/api/board")), 401, "UNAUTHENTICATED");
   });
 
   it.each(["reviewer", "editor", "em", "super_admin"] as const)("lets a %s read their squad's board", async (role) => {
@@ -70,13 +70,11 @@ describe("GET /api/board", () => {
     expect(res.headers.get("Cache-Control")).toBe("no-store");
   });
 
-  it("never reads another squad for a member: asking for south returns the signed-in squad", async () => {
-    // Current behaviour: the request is not refused; it falls back to the session's squad.
+  it("refuses a member who asks for a squad outside the session (403)", async () => {
     setSession(sessionFor("reviewer"));
-    const res = await GET(apiRequest("/api/board", { squadId: OTHER_SQUAD }));
-    expect(res.status).toBe(200);
-    expect(readSquadPlannerState).toHaveBeenCalledWith(HOME_SQUAD);
-    expect(readSquadPlannerState).not.toHaveBeenCalledWith(OTHER_SQUAD);
+    const body = await expectApiError(await GET(apiRequest("/api/board", { squadId: OTHER_SQUAD })), 403, "FORBIDDEN");
+    expect(body.error).toBe("You are not signed in to this squad. Reload the page, or sign in to that squad.");
+    expect(readSquadPlannerState).not.toHaveBeenCalled();
   });
 
   it("lets a super admin open another squad by x-squad-id or ?squadId", async () => {
@@ -87,10 +85,10 @@ describe("GET /api/board", () => {
     expect(readSquadPlannerState).toHaveBeenLastCalledWith("east");
   });
 
-  it("falls back to the super admin's own squad for a squad that is not in Access", async () => {
+  it("refuses a super admin who asks for a squad that is not in Access (403)", async () => {
     setSession(sessionFor("super_admin"));
-    await GET(apiRequest("/api/board", { squadId: "west" }));
-    expect(readSquadPlannerState).toHaveBeenCalledWith(HOME_SQUAD);
+    await expectApiError(await GET(apiRequest("/api/board", { squadId: "west" })), 403, "FORBIDDEN");
+    expect(readSquadPlannerState).not.toHaveBeenCalled();
   });
 
   it("answers 304 without loading the board when If-None-Match matches the version", async () => {
@@ -137,7 +135,7 @@ describe("PUT /api/board", () => {
 
   it("refuses a caller with no session", async () => {
     setSession(null);
-    await expectApiError(await put({ tasks: [] }), 403, "FORBIDDEN");
+    await expectApiError(await put({ tasks: [] }), 401, "UNAUTHENTICATED");
     expect(writeSquadPlannerState).not.toHaveBeenCalled();
   });
 
@@ -172,13 +170,10 @@ describe("PUT /api/board", () => {
     expect(vi.mocked(writeSquadPlannerState).mock.calls[1][2]).toMatchObject({ baseUpdatedAt: null });
   });
 
-  it("never writes another squad for a member: x-squad-id south saves the signed-in squad", async () => {
-    // Current behaviour (see report): a member's write for a squad outside the session is not refused
-    // but retargeted to the session's squad. The baseUpdatedAt check is what stops a stale overwrite.
+  it("refuses a member's write for a squad outside the session (403)", async () => {
     setSession(sessionFor("editor"));
-    const res = await put({ tasks: [], baseUpdatedAt: BOARD_UPDATED_AT }, OTHER_SQUAD);
-    expect(res.status).toBe(200);
-    expect(writeSquadPlannerState).toHaveBeenCalledWith(HOME_SQUAD, expect.anything(), expect.anything());
+    await expectApiError(await put({ tasks: [], baseUpdatedAt: BOARD_UPDATED_AT }, OTHER_SQUAD), 403, "FORBIDDEN");
+    expect(writeSquadPlannerState).not.toHaveBeenCalled();
   });
 
   it("lets a super admin save another squad", async () => {

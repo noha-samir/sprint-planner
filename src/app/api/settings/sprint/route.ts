@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { auth } from "@/auth";
-import { forbidden, getSessionAccess } from "@/lib/access/server";
+import { getSessionAccess, unauthenticated } from "@/lib/access/server";
 import { readJsonBody, unreadableBodyResponse } from "@/lib/http/readJsonBody";
 import { readSharedSprintSettings, writeSharedSprintSettings } from "@/lib/planner/sprintSettingsStore";
 import { withRoute, toErrorResponse } from "@/lib/http/apiError";
@@ -21,7 +21,7 @@ const settingsSchema = z.object({
 /** Shared sprint settings and holiday calendar. Every signed-in role may read them. */
 async function handleGET() {
   const access = getSessionAccess(await auth());
-  if (!access) return forbidden();
+  if (!access) return unauthenticated();
   try {
     return NextResponse.json(await readSharedSprintSettings());
   } catch (error) {
@@ -32,7 +32,8 @@ async function handleGET() {
 /** Save the shared sprint settings. Super admin only. */
 async function handlePUT(request: Request) {
   const access = getSessionAccess(await auth());
-  if (!access || (access.role !== "super_admin" && !access.globalAdmin)) {
+  if (!access) return unauthenticated();
+  if (access.role !== "super_admin" && !access.globalAdmin) {
     return NextResponse.json({ error: "Only a super admin can change the sprint settings." }, { status: 403 });
   }
   let body: z.infer<typeof settingsSchema>;

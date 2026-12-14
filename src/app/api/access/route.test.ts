@@ -60,7 +60,7 @@ beforeEach(() => {
 describe("GET /api/access", () => {
   it("refuses a caller with no session", async () => {
     setSession(null);
-    await expectApiError(await GET(), 403, "FORBIDDEN");
+    await expectApiError(await GET(), 401, "UNAUTHENTICATED");
   });
 
   it.each(["reviewer", "editor", "em"] as const)("shows a %s only their own squad", async (role) => {
@@ -93,7 +93,7 @@ describe("PATCH /api/access", () => {
 
   it("refuses a caller with no session", async () => {
     setSession(null);
-    await expectApiError(await patch({ email: "editor@example.com", plannerAccess: false }), 403, "FORBIDDEN");
+    await expectApiError(await patch({ email: "editor@example.com", plannerAccess: false }), 401, "UNAUTHENTICATED");
   });
 
   it.each(rolesExcept("super_admin"))("refuses a %s", async (role) => {
@@ -155,7 +155,7 @@ describe("PUT /api/access", () => {
 
   it("refuses a caller with no session", async () => {
     setSession(null);
-    await expectApiError(await put(validBody()), 403, "FORBIDDEN");
+    await expectApiError(await put(validBody()), 401, "UNAUTHENTICATED");
   });
 
   it.each(rolesExcept("super_admin"))("refuses a %s", async (role) => {

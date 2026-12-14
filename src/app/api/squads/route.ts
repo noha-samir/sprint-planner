@@ -2,14 +2,14 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { readAccessRegistry } from "@/lib/access/registry";
-import { forbidden, getSessionAccess, isSuperAdminAccess } from "@/lib/access/server";
+import { getSessionAccess, isSuperAdminAccess, unauthenticated } from "@/lib/access/server";
 import { sanitizeSquadKey } from "@/lib/authz/permissions";
 import { withRoute } from "@/lib/http/apiError";
 
 async function handleGET() {
   const session = await auth();
   const access = getSessionAccess(session);
-  if (!access) return forbidden();
+  if (!access) return unauthenticated();
   const registry = await readAccessRegistry();
   const squads = registry.squads.filter((s) => {
     const id = sanitizeSquadKey(s.id);

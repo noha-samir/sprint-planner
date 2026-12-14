@@ -46,7 +46,7 @@ beforeEach(() => {
 describe("GET /api/history", () => {
   it("refuses a caller with no session", async () => {
     setSession(null);
-    await expectApiError(await GET(apiRequest("/api/history")), 403, "FORBIDDEN");
+    await expectApiError(await GET(apiRequest("/api/history")), 401, "UNAUTHENTICATED");
     expect(db.sprintHistory.findMany).not.toHaveBeenCalled();
   });
 
@@ -70,18 +70,18 @@ describe("GET /api/history", () => {
     await expectApiError(await GET(apiRequest("/api/history?id=hist-9")), 404, "NOT_FOUND");
   });
 
-  it("reads the member's own squad when ?squadId names another", async () => {
+  it("refuses a member when ?squadId names a squad outside the session (403)", async () => {
     setSession(sessionFor("reviewer"));
-    await GET(apiRequest(`/api/history?squadId=${OTHER_SQUAD}`));
-    expect(db.sprintHistory.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { squadId: HOME_SQUAD } }));
+    await expectApiError(await GET(apiRequest(`/api/history?squadId=${OTHER_SQUAD}`)), 403, "FORBIDDEN");
+    expect(db.sprintHistory.findMany).not.toHaveBeenCalled();
   });
 
-  it("lets a super admin read another squad by ?squadId (the x-squad-id header is not read here)", async () => {
+  it("lets a super admin read another squad by ?squadId or the x-squad-id header", async () => {
     setSession(sessionFor("super_admin"));
     await GET(apiRequest(`/api/history?squadId=${OTHER_SQUAD}`));
     expect(db.sprintHistory.findMany).toHaveBeenLastCalledWith(expect.objectContaining({ where: { squadId: OTHER_SQUAD } }));
     await GET(apiRequest("/api/history", { squadId: OTHER_SQUAD }));
-    expect(db.sprintHistory.findMany).toHaveBeenLastCalledWith(expect.objectContaining({ where: { squadId: HOME_SQUAD } }));
+    expect(db.sprintHistory.findMany).toHaveBeenLastCalledWith(expect.objectContaining({ where: { squadId: OTHER_SQUAD } }));
   });
 
   it("hides internal error text behind the generic message", async () => {
@@ -97,7 +97,7 @@ describe("POST /api/history", () => {
 
   it.each([null, ...rolesExcept("em", "super_admin")])("refuses %s", async (role) => {
     setSession(role ? sessionFor(role) : null);
-    await expectApiError(await post(archive), 403, "FORBIDDEN");
+    await expectApiError(await post(archive), role ? 403 : 401, role ? "FORBIDDEN" : "UNAUTHENTICATED");
     expect(writeSprintArchive).not.toHaveBeenCalled();
   });
 

@@ -33,7 +33,7 @@ beforeEach(() => {
 describe("POST /api/squads/pms/story-flags", () => {
   it("refuses a caller with no session", async () => {
     setSession(null);
-    await expectApiError(await post({ issueKeys: ["NOR-1"] }), 403, "FORBIDDEN");
+    await expectApiError(await post({ issueKeys: ["NOR-1"] }), 401, "UNAUTHENTICATED");
   });
 
   it.each(["reviewer", "editor", "em", "super_admin"] as const)("flags PM stories for a %s (read access)", async (role) => {
@@ -43,10 +43,10 @@ describe("POST /api/squads/pms/story-flags", () => {
     expect(resolvePmStoryFlagsByIssueKeys).toHaveBeenCalledWith(HOME_SQUAD, ["NOR-1", "NOR-2"]);
   });
 
-  it("uses the member's own squad when another is asked for", async () => {
+  it("refuses a member who asks for another squad (403)", async () => {
     setSession(sessionFor("editor"));
-    await post({ issueKeys: [] }, OTHER_SQUAD);
-    expect(resolvePmStoryFlagsByIssueKeys).toHaveBeenCalledWith(HOME_SQUAD, []);
+    await expectApiError(await post({ issueKeys: [] }, OTHER_SQUAD), 403, "FORBIDDEN");
+    expect(resolvePmStoryFlagsByIssueKeys).not.toHaveBeenCalled();
   });
 
   it.each([

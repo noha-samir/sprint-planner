@@ -1,5 +1,6 @@
 import type { Session } from "next-auth";
 import { apiError } from "@/lib/http/apiError";
+import { PublicError } from "@/lib/http/publicError";
 import { readAccessRegistry } from "@/lib/access/registry";
 import { canReadSquad, canWriteSquad, sanitizeSquadKey } from "@/lib/authz/permissions";
 import type { SquadMembershipRole } from "@/lib/authz/types";
@@ -33,6 +34,9 @@ export const isSuperAdminAccess = (access: { role: string; globalAdmin?: boolean
 
 /** Standard 403 response for a signed-in caller who may not do this. */
 export const forbidden = () => apiError(403, "Forbidden");
+
+/** Standard 401 response when there is no usable session (signed out, or the session was revoked). */
+export const unauthenticated = () => apiError(401, "Sign in again to continue.");
 
 function coerceSquadRoles(value: unknown): Record<string, SquadMembershipRole> {
   if (!value || typeof value !== "object") return {};
@@ -99,8 +103,14 @@ export const getSessionAccess = (session: Session | null): SessionAccess | null 
 };
 
 /**
- * Resolve which squad id an API call should use (request override vs session vs first allowed).
+ * Resolve which squad id an API call should use: the requested squad, else the session's squad,
+ * else the first allowed one.
+ * A request that names a squad the session may not use is refused (403), never redirected to
+ * another squad: a stale tab must not write one squad's data into another.
+ * @throws PublicError 403 when the requested squad is unknown or outside the session.
  */
+const SQUAD_NOT_AVAILABLE = "You are not signed in to this squad. Reload the page, or sign in to that squad.";
+
 export async function resolveRequestedSquadId(
   access: SessionAccess,
   squadIdFromRequest: string | null | undefined,
@@ -110,13 +120,19 @@ export async function resolveRequestedSquadId(
   if (isSuperAdminAccess(access)) {
     const registry = await readAccessRegistry();
     const known = new Set(registry.squads.map((s) => sanitizeSquadKey(s.id)).filter(Boolean) as string[]);
-    if (requested && known.has(requested)) return requested;
+    if (requested) {
+      if (known.has(requested)) return requested;
+      throw new PublicError(SQUAD_NOT_AVAILABLE, 403);
+    }
     if (fallback && known.has(fallback)) return fallback;
     const first =
       registry.squads.find((s) => !s.hidden)?.id ?? registry.squads[0]?.id ?? null;
     return sanitizeSquadKey(first);
   }
-  if (requested && access.allowedSquads.includes(requested)) return requested;
+  if (requested) {
+    if (access.allowedSquads.includes(requested)) return requested;
+    throw new PublicError(SQUAD_NOT_AVAILABLE, 403);
+  }
   if (fallback && access.allowedSquads.includes(fallback)) return fallback;
   const firstAllowed = access.allowedSquads[0] ?? null;
   return sanitizeSquadKey(firstAllowed);

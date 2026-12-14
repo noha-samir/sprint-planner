@@ -6,6 +6,7 @@ import {
   HOME_SQUAD,
   internalError,
   isolateRouteTest,
+  oversizedRequest,
   rolesExcept,
   sessionFor,
   setSession,
@@ -71,7 +72,7 @@ beforeEach(() => {
 describe("POST /api/tracker/stories/discovery", () => {
   it.each([null, ...rolesExcept("editor", "em", "super_admin")])("refuses %s", async (role) => {
     setSession(role ? sessionFor(role) : null);
-    await expectApiError(await post({}), 403, "FORBIDDEN");
+    await expectApiError(await post({}), role ? 403 : 401, role ? "FORBIDDEN" : "UNAUTHENTICATED");
     expect(tracker.stories.discoverEmStories).not.toHaveBeenCalled();
   });
 
@@ -110,5 +111,13 @@ describe("POST /api/tracker/stories/discovery", () => {
     setSession(sessionFor("editor"));
     tracker.stories.discoverStandaloneTasks.mockRejectedValue(internalError());
     await expectNoLeak(await post({}), "Failed to search Jira for squad stories");
+  });
+});
+
+describe("POST /api/tracker/stories/discovery (body size)", () => {
+  it("answers 413 for a body over 256 KB", async () => {
+    setSession(sessionFor("em"));
+    const req = oversizedRequest("/api/tracker/stories/discovery", "POST", 256 * 1024 + 1);
+    await expectApiError(await POST(req), 413);
   });
 });

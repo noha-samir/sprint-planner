@@ -53,7 +53,7 @@ beforeEach(() => {
 describe("POST /api/tracker/stories/[taskId]/push", () => {
   it.each([null, ...rolesExcept("editor", "em", "super_admin")])("refuses %s", async (role) => {
     setSession(role ? sessionFor(role) : null);
-    await expectApiError(await push({ task }), 403, "FORBIDDEN");
+    await expectApiError(await push({ task }), role ? 403 : 401, role ? "FORBIDDEN" : "UNAUTHENTICATED");
     expect(tracker.stories.push).not.toHaveBeenCalled();
   });
 
@@ -67,10 +67,10 @@ describe("POST /api/tracker/stories/[taskId]/push", () => {
     });
   });
 
-  it("pushes to the EM's own squad when the header names another", async () => {
+  it("refuses an EM when the header names another squad (403)", async () => {
     setSession(sessionFor("em"));
-    await push({ task }, "t1", OTHER_SQUAD);
-    expect(readSquadJiraConfig).toHaveBeenCalledWith(HOME_SQUAD);
+    await expectApiError(await push({ task }, "t1", OTHER_SQUAD), 403, "FORBIDDEN");
+    expect(readSquadJiraConfig).not.toHaveBeenCalled();
   });
 
   it("answers 400 when the task does not match the URL id, and for no task", async () => {

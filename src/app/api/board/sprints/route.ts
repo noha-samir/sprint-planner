@@ -11,7 +11,7 @@ import {
   getSessionAccess,
   getSquadIdFromRequest,
   isSuperAdminAccess,
-  resolveRequestedSquadId,
+  resolveRequestedSquadId,  unauthenticated,
 } from "@/lib/access/server";
 import { StalePlannerWriteError, writeSquadPlannerState } from "@/lib/authz/squadStorage";
 import { writeSprintArchive } from "@/lib/history/archive";
@@ -31,7 +31,7 @@ const startSprintSchema = z.object({
 
 async function handlePOST(request: Request) {
   const access = getSessionAccess(await auth());
-  if (!access) return forbidden();
+  if (!access) return unauthenticated();
   let squadId: string | null;
   try {
     squadId = await resolveRequestedSquadId(access, getSquadIdFromRequest(request));

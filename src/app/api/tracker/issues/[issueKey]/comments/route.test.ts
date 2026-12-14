@@ -6,6 +6,7 @@ import {
   HOME_SQUAD,
   internalError,
   isolateRouteTest,
+  oversizedRequest,
   rolesExcept,
   sessionFor,
   setSession,
@@ -46,7 +47,7 @@ beforeEach(() => {
 describe("GET /api/tracker/issues/[issueKey]/comments", () => {
   it("refuses a caller with no session", async () => {
     setSession(null);
-    await expectApiError(await GET(apiRequest("/api/tracker/issues/NOR-1/comments"), params("NOR-1")), 403);
+    await expectApiError(await GET(apiRequest("/api/tracker/issues/NOR-1/comments"), params("NOR-1")), 401, "UNAUTHENTICATED");
     expect(tracker.comments.list).not.toHaveBeenCalled();
   });
 
@@ -81,7 +82,7 @@ describe("POST /api/tracker/issues/[issueKey]/comments", () => {
 
   it.each([null, ...rolesExcept("editor", "em", "super_admin")])("refuses %s", async (role) => {
     setSession(role ? sessionFor(role) : null);
-    await expectApiError(await post({ text: "Hello" }), 403, "FORBIDDEN");
+    await expectApiError(await post({ text: "Hello" }), role ? 403 : 401, role ? "FORBIDDEN" : "UNAUTHENTICATED");
     expect(tracker.comments.add).not.toHaveBeenCalled();
   });
 
@@ -114,5 +115,14 @@ describe("POST /api/tracker/issues/[issueKey]/comments", () => {
     setSession(sessionFor("editor"));
     tracker.comments.add.mockRejectedValue(internalError());
     await expectNoLeak(await post({ text: "Hi" }), "Failed to add the Jira comment.");
+  });
+});
+
+describe("POST /api/tracker/issues/[issueKey]/comments (body size)", () => {
+  it("answers 413 for a body over 256 KB", async () => {
+    setSession(sessionFor("em"));
+    const req = oversizedRequest("/api/tracker/issues/NOR-1/comments", "POST", 256 * 1024 + 1);
+    await expectApiError(await POST(req, params("NOR-1")), 413);
+    expect(tracker.comments.add).not.toHaveBeenCalled();
   });
 });

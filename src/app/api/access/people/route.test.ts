@@ -49,7 +49,7 @@ describe("POST /api/access/people", () => {
 
   it("refuses a caller with no session", async () => {
     setSession(null);
-    await expectApiError(await post(person), 403, "FORBIDDEN");
+    await expectApiError(await post(person), 401, "UNAUTHENTICATED");
   });
 
   it.each(rolesExcept("super_admin"))("refuses a %s (EMs cannot add people here)", async (role) => {
@@ -119,7 +119,7 @@ describe("DELETE /api/access/people", () => {
 
   it.each([null, ...rolesExcept("super_admin")])("refuses %s", async (role) => {
     setSession(role ? sessionFor(role) : null);
-    await expectApiError(await del({ email: "editor@example.com" }), 403, "FORBIDDEN");
+    await expectApiError(await del({ email: "editor@example.com" }), role ? 403 : 401, role ? "FORBIDDEN" : "UNAUTHENTICATED");
     expect(softDeleteAccessUser).not.toHaveBeenCalled();
   });
 

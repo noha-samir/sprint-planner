@@ -52,7 +52,7 @@ beforeEach(() => {
 describe("POST /api/board/sprints", () => {
   it("refuses a caller with no session", async () => {
     setSession(null);
-    await expectApiError(await post(validBody()), 403, "FORBIDDEN");
+    await expectApiError(await post(validBody()), 401, "UNAUTHENTICATED");
   });
 
   it.each(rolesExcept("em", "super_admin"))("refuses a %s (only the EM or a super admin starts a sprint)", async (role) => {
@@ -92,11 +92,10 @@ describe("POST /api/board/sprints", () => {
     expect(options?.guardSprintLifecycle).toBeUndefined();
   });
 
-  it("starts the sprint on the EM's own squad when the header names another squad", async () => {
-    // Current behaviour: a member's request for another squad is retargeted to the session's squad.
+  it("refuses an EM when the header names another squad (403)", async () => {
     setSession(sessionFor("em"));
-    await post(validBody(), OTHER_SQUAD);
-    expect(vi.mocked(writeSquadPlannerState).mock.calls[0][0]).toBe(HOME_SQUAD);
+    await expectApiError(await post(validBody(), OTHER_SQUAD), 403, "FORBIDDEN");
+    expect(writeSquadPlannerState).not.toHaveBeenCalled();
   });
 
   it("answers 400 when no squad can be resolved", async () => {

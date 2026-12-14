@@ -49,7 +49,7 @@ describe("POST /api/people/vacations", () => {
 
   it.each([null, "reviewer"] as const)("refuses %s (no write access)", async (role) => {
     setSession(role ? sessionFor(role) : null);
-    await expectApiError(await post({ accountId: SOMEONE_ELSE, ...dates }), 403, "FORBIDDEN");
+    await expectApiError(await post({ accountId: SOMEONE_ELSE, ...dates }), role ? 403 : 401, role ? "FORBIDDEN" : "UNAUTHENTICATED");
     expect(addPersonVacation).not.toHaveBeenCalled();
   });
 
@@ -76,10 +76,11 @@ describe("POST /api/people/vacations", () => {
     expect(addPersonVacation).toHaveBeenCalledWith(HOME_SQUAD, SOMEONE_ELSE, dates.startDate, dates.endDate);
   });
 
-  it("writes to the EM's own squad even when the header names another", async () => {
+  it("refuses an EM when the header names another squad (403)", async () => {
     setSession(sessionFor("em"));
-    await POST(apiRequest("/api/people/vacations", { method: "POST", body: { accountId: SOMEONE_ELSE, ...dates }, squadId: OTHER_SQUAD }));
-    expect(vi.mocked(addPersonVacation).mock.calls[0][0]).toBe(HOME_SQUAD);
+    const res = await POST(apiRequest("/api/people/vacations", { method: "POST", body: { accountId: SOMEONE_ELSE, ...dates }, squadId: OTHER_SQUAD }));
+    await expectApiError(res, 403, "FORBIDDEN");
+    expect(addPersonVacation).not.toHaveBeenCalled();
   });
 
   it("answers 400 for dates that are not YYYY-MM-DD", async () => {

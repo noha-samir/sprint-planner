@@ -43,7 +43,7 @@ beforeEach(() => {
 describe("GET /api/tracker/issues/preview", () => {
   it("refuses a caller with no session", async () => {
     setSession(null);
-    await expectApiError(await GET(apiRequest("/api/tracker/issues/preview?issueKey=NOR-7")), 403, "FORBIDDEN");
+    await expectApiError(await GET(apiRequest("/api/tracker/issues/preview?issueKey=NOR-7")), 401, "UNAUTHENTICATED");
     expect(tracker.stories.preview).not.toHaveBeenCalled();
   });
 

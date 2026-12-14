@@ -32,7 +32,7 @@ beforeEach(() => {
 describe("GET /api/squads/pms", () => {
   it("refuses a caller with no session", async () => {
     setSession(null);
-    await expectApiError(await GET(apiRequest("/api/squads/pms")), 403, "FORBIDDEN");
+    await expectApiError(await GET(apiRequest("/api/squads/pms")), 401, "UNAUTHENTICATED");
   });
 
   it.each(["reviewer", "editor", "em", "super_admin"] as const)("returns the squad's PMs to a %s", async (role) => {
@@ -42,10 +42,10 @@ describe("GET /api/squads/pms", () => {
     expect(resolveSquadPmRosterNames).toHaveBeenCalledWith(HOME_SQUAD);
   });
 
-  it("resolves the member's own squad when another is asked for", async () => {
+  it("refuses a member who asks for another squad (403)", async () => {
     setSession(sessionFor("reviewer"));
-    await GET(apiRequest("/api/squads/pms", { squadId: OTHER_SQUAD }));
-    expect(resolveSquadPmRosterNames).toHaveBeenCalledWith(HOME_SQUAD);
+    await expectApiError(await GET(apiRequest("/api/squads/pms", { squadId: OTHER_SQUAD })), 403, "FORBIDDEN");
+    expect(resolveSquadPmRosterNames).not.toHaveBeenCalled();
   });
 
   it("hides internal error text, also when squad lookup fails", async () => {

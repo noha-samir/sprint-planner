@@ -6,6 +6,7 @@ import {
   HOME_SQUAD,
   internalError,
   isolateRouteTest,
+  oversizedRequest,
   rolesExcept,
   sessionFor,
   setSession,
@@ -55,7 +56,7 @@ beforeEach(() => {
 describe("GET /api/tracker/delivery", () => {
   it.each([null, ...rolesExcept("em", "super_admin")])("refuses %s (Delivery is for EMs and super admins)", async (role) => {
     setSession(role ? sessionFor(role) : null);
-    await expectApiError(await get(), 403, "FORBIDDEN");
+    await expectApiError(await get(), role ? 403 : 401, role ? "FORBIDDEN" : "UNAUTHENTICATED");
     expect(tracker.delivery.loadReport).not.toHaveBeenCalled();
   });
 
@@ -113,7 +114,7 @@ describe("POST /api/tracker/delivery (export the rows on screen)", () => {
 
   it.each([null, ...rolesExcept("em", "super_admin")])("refuses %s", async (role) => {
     setSession(role ? sessionFor(role) : null);
-    await expectApiError(await post(report), 403, "FORBIDDEN");
+    await expectApiError(await post(report), role ? 403 : 401, role ? "FORBIDDEN" : "UNAUTHENTICATED");
     expect(tracker.delivery.buildWorkbook).not.toHaveBeenCalled();
   });
 
@@ -140,5 +141,14 @@ describe("POST /api/tracker/delivery (export the rows on screen)", () => {
     setSession(sessionFor("em"));
     tracker.delivery.buildWorkbook.mockRejectedValue(internalError());
     await expectNoLeak(await post(report), "Failed to export the delivery report.");
+  });
+});
+
+describe("POST /api/tracker/delivery (body size)", () => {
+  it("answers 413 for an export over 4 MB", async () => {
+    setSession(sessionFor("em"));
+    const req = oversizedRequest("/api/tracker/delivery", "POST", 4 * 1024 * 1024 + 1);
+    await expectApiError(await POST(req), 413);
+    expect(tracker.delivery.buildWorkbook).not.toHaveBeenCalled();
   });
 });

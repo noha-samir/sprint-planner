@@ -42,9 +42,9 @@ beforeEach(() => {
 describe("GET /api/settings/sprint", () => {
   it("refuses no session and a revoked one", async () => {
     setSession(null);
-    await expectApiError(await GET(), 403, "FORBIDDEN");
+    await expectApiError(await GET(), 401, "UNAUTHENTICATED");
     setSession(revokedSession());
-    await expectApiError(await GET(), 403, "FORBIDDEN");
+    await expectApiError(await GET(), 401, "UNAUTHENTICATED");
   });
 
   it.each(["reviewer", "editor", "em", "super_admin"] as const)("lets a %s read the settings", async (role) => {
@@ -65,7 +65,7 @@ describe("PUT /api/settings/sprint", () => {
 
   it.each([null, ...rolesExcept("super_admin")])("refuses %s", async (role) => {
     setSession(role ? sessionFor(role) : null);
-    await expectApiError(await put({ ...stored, apply: "now" }), 403, "FORBIDDEN");
+    await expectApiError(await put({ ...stored, apply: "now" }), role ? 403 : 401, role ? "FORBIDDEN" : "UNAUTHENTICATED");
     expect(writeSharedSprintSettings).not.toHaveBeenCalled();
   });
 

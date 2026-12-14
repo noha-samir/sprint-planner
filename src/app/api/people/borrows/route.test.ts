@@ -58,7 +58,7 @@ beforeEach(() => {
 describe("GET /api/people/borrows", () => {
   it("refuses no session and a reviewer (no write access)", async () => {
     setSession(null);
-    await expectApiError(await GET(apiRequest("/api/people/borrows")), 403, "FORBIDDEN");
+    await expectApiError(await GET(apiRequest("/api/people/borrows")), 401, "UNAUTHENTICATED");
     setSession(sessionFor("reviewer"));
     await expectApiError(await GET(apiRequest("/api/people/borrows")), 403, "FORBIDDEN");
     expect(db.squad.findMany).not.toHaveBeenCalled();
@@ -113,7 +113,7 @@ describe("POST /api/people/borrows", () => {
 
   it.each([null, "reviewer", "editor"] as const)("refuses %s", async (role) => {
     setSession(role ? sessionFor(role) : null);
-    await expectApiError(await post(borrow), 403, "FORBIDDEN");
+    await expectApiError(await post(borrow), role ? 403 : 401, role ? "FORBIDDEN" : "UNAUTHENTICATED");
     expect(createMappedResource).not.toHaveBeenCalled();
   });
 

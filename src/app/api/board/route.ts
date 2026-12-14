@@ -2,7 +2,7 @@ import { LARGE_JSON_BODY_LIMIT, readJsonBody, unreadableBodyResponse } from "@/l
 import { NextResponse } from "next/server";
 import { ZodError } from "zod";
 import { auth } from "@/auth";
-import { canManageSprintFromSession, canReadFromSession, canWriteFromSession, forbidden, getSessionAccess, resolveRequestedSquadId, getSquadIdFromRequest, isSuperAdminAccess } from "@/lib/access/server";
+import { canManageSprintFromSession, canReadFromSession, canWriteFromSession, forbidden, getSessionAccess, resolveRequestedSquadId, getSquadIdFromRequest, isSuperAdminAccess, unauthenticated } from "@/lib/access/server";
 import {
   readSquadBoardVersion,
   readSquadPlannerState,
@@ -16,7 +16,7 @@ import { withRoute, validationError, toErrorResponse } from "@/lib/http/apiError
 async function handleGET(request: Request) {
   const session = await auth();
   const access = getSessionAccess(session);
-  if (!access) return forbidden();
+  if (!access) return unauthenticated();
   try {
     const requestedSquadId = await resolveRequestedSquadId(access, getSquadIdFromRequest(request));
     if (!requestedSquadId || !canReadFromSession(access, requestedSquadId)) {
@@ -44,7 +44,7 @@ async function handleGET(request: Request) {
 async function handlePOST(request: Request) {
   const session = await auth();
   const access = getSessionAccess(session);
-  if (!access) return forbidden();
+  if (!access) return unauthenticated();
 
   let requestedSquadId: string | null;
   try {

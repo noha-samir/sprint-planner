@@ -45,7 +45,7 @@ beforeEach(() => {
 describe("POST /api/tracker/stories/changes", () => {
   it.each([null, ...rolesExcept("editor", "em", "super_admin")])("refuses %s", async (role) => {
     setSession(role ? sessionFor(role) : null);
-    await expectApiError(await post({ tasks }), 403, "FORBIDDEN");
+    await expectApiError(await post({ tasks }), role ? 403 : 401, role ? "FORBIDDEN" : "UNAUTHENTICATED");
     expect(tracker.stories.findRemoteChanges).not.toHaveBeenCalled();
   });
 

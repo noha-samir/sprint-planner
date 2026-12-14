@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { LARGE_JSON_BODY_LIMIT, readJsonBody } from "@/lib/http/readJsonBody";
+import { LARGE_JSON_BODY_LIMIT, readJsonBody, unlessTooLarge } from "@/lib/http/readJsonBody";
 import { NextResponse } from "next/server";
 import { requireJiraApiCredentials } from "@/lib/authz/sessionJiraCredentials";
 import { getCapabilities } from "@/lib/access/control";
@@ -134,7 +134,7 @@ async function handlePOST(request: Request) {
   }
   const denied = deliveryForbidden(authResult.access, authResult.squadId);
   if (denied) return denied;
-  const raw = await readJsonBody(request, LARGE_JSON_BODY_LIMIT).catch(() => null);
+  const raw = await readJsonBody(request, LARGE_JSON_BODY_LIMIT).catch(unlessTooLarge(null));
   const parsed = exportBodySchema.safeParse(raw);
   if (!parsed.success) {
     return NextResponse.json({ error: "The report to export is missing." }, { status: 400 });

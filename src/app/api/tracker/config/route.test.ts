@@ -48,7 +48,7 @@ beforeEach(() => {
 describe("GET /api/tracker/config", () => {
   it.each([null, ...rolesExcept("super_admin")])("refuses %s", async (role) => {
     setSession(role ? sessionFor(role) : null);
-    await expectApiError(await GET(apiRequest("/api/tracker/config")), 403, "FORBIDDEN");
+    await expectApiError(await GET(apiRequest("/api/tracker/config")), role ? 403 : 401, role ? "FORBIDDEN" : "UNAUTHENTICATED");
     expect(readSquadJiraConfig).not.toHaveBeenCalled();
   });
 
@@ -71,7 +71,7 @@ describe("PUT /api/tracker/config", () => {
 
   it.each([null, ...rolesExcept("super_admin")])("refuses %s", async (role) => {
     setSession(role ? sessionFor(role) : null);
-    await expectApiError(await put({ projectKey: "SOU" }), 403, "FORBIDDEN");
+    await expectApiError(await put({ projectKey: "SOU" }), role ? 403 : 401, role ? "FORBIDDEN" : "UNAUTHENTICATED");
     expect(writeSquadJiraConfig).not.toHaveBeenCalled();
   });
 

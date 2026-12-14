@@ -475,7 +475,7 @@ On Save the app asks: **Now** (update every squad's current sprint) or **From ea
 
 ## 11. API reference
 
-All routes are under `src/app/api/`. All except `/api/auth/*` need a session. The squad comes from the `x-squad-id` header (or `?squadId`) and must be allowed for the session.
+All routes are under `src/app/api/`. All except `/api/auth/*` need a session. The squad comes from the `x-squad-id` header (or `?squadId`) and must be allowed for the session. A request for a squad outside the session is refused with 403 (no silent fallback); with no squad given, the session's own squad is used. A request without a session answers 401 `UNAUTHENTICATED`. Bodies over the size limit answer 413.
 
 | Route | Methods | Access | Purpose |
 | --- | --- | --- | --- |

@@ -44,9 +44,9 @@ beforeEach(() => {
 describe("GET /api/people", () => {
   it("refuses no session and a revoked session", async () => {
     setSession(null);
-    await expectApiError(await GET(apiRequest("/api/people")), 403, "FORBIDDEN");
+    await expectApiError(await GET(apiRequest("/api/people")), 401, "UNAUTHENTICATED");
     setSession(revokedSession());
-    await expectApiError(await GET(apiRequest("/api/people")), 403, "FORBIDDEN");
+    await expectApiError(await GET(apiRequest("/api/people")), 401, "UNAUTHENTICATED");
     expect(loadSquadPeople).not.toHaveBeenCalled();
   });
 
@@ -58,10 +58,10 @@ describe("GET /api/people", () => {
     expect(loadSquadPeople).toHaveBeenCalledWith(HOME_SQUAD, { includeDuplicates: false });
   });
 
-  it("loads the signed-in squad when a member asks for another one", async () => {
+  it("refuses a member who asks for another squad (403)", async () => {
     setSession(sessionFor("em"));
-    await GET(apiRequest("/api/people", { squadId: OTHER_SQUAD }));
-    expect(loadSquadPeople).toHaveBeenCalledWith(HOME_SQUAD, expect.anything());
+    await expectApiError(await GET(apiRequest("/api/people", { squadId: OTHER_SQUAD })), 403, "FORBIDDEN");
+    expect(loadSquadPeople).not.toHaveBeenCalled();
   });
 
   it("shows duplicate accounts only to a super admin", async () => {
@@ -87,7 +87,7 @@ describe("PUT /api/people (choose a home squad for a duplicate)", () => {
 
   it.each([null, ...rolesExcept("super_admin")])("refuses %s", async (role) => {
     setSession(role ? sessionFor(role) : null);
-    await expectApiError(await put({ accountId: "acc-2", squadId: "north" }), 403, "FORBIDDEN");
+    await expectApiError(await put({ accountId: "acc-2", squadId: "north" }), role ? 403 : 401, role ? "FORBIDDEN" : "UNAUTHENTICATED");
     expect(choosePersonHome).not.toHaveBeenCalled();
   });
 

@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { accessRegistryVersion } from "@/lib/access/registryVersion";
 import { ZodError, z } from "zod";
 import { auth } from "@/auth";
-import { forbidden, getSessionAccess } from "@/lib/access/server";
+import { forbidden, getSessionAccess, unauthenticated } from "@/lib/access/server";
 import { PublicError } from "@/lib/http/publicError";
 import {
   assertActiveSuperAdminRemains,
@@ -40,8 +40,8 @@ const hasSuperAdmin = (registry: AccessRegistry) => registry.users.some(isActive
 async function handleGET() {
   const session = await auth();
   const access = getSessionAccess(session);
+  if (!access) return unauthenticated();
   if (
-    !access ||
     (access.role !== "super_admin" &&
       access.role !== "em" &&
       access.role !== "editor" &&
@@ -81,7 +81,8 @@ async function handleGET() {
 async function handlePATCH(request: Request) {
   const session = await auth();
   const access = getSessionAccess(session);
-  if (!access || access.role !== "super_admin") return forbidden();
+  if (!access) return unauthenticated();
+  if (access.role !== "super_admin") return forbidden();
   try {
     const body = plannerAccessSchema.parse(await readJsonBody(request));
     await assertActiveSuperAdminRemains([body.email], body.plannerAccess);
@@ -106,7 +107,8 @@ async function handlePATCH(request: Request) {
 async function handlePUT(request: Request) {
   const session = await auth();
   const access = getSessionAccess(session);
-  if (!access || access.role !== "super_admin") return forbidden();
+  if (!access) return unauthenticated();
+  if (access.role !== "super_admin") return forbidden();
 
   let previous: AccessRegistry;
   try {

@@ -1,5 +1,5 @@
 import type { SessionAccess } from "@/lib/access/server";
-import { canReadFromSession, canWriteFromSession, forbidden, getSessionAccess, resolveRequestedSquadId, getSquadIdFromRequest } from "@/lib/access/server";
+import { canReadFromSession, canWriteFromSession, forbidden, getSessionAccess, resolveRequestedSquadId, getSquadIdFromRequest, unauthenticated } from "@/lib/access/server";
 import { NextResponse } from "next/server";
 
 type SquadAuthSuccess = { access: SessionAccess; squadId: string };
@@ -16,7 +16,7 @@ const requireSessionAccess = async (
   const session = await auth();
   const access = getSessionAccess(session);
   if (!access) {
-    return { error: forbidden() };
+    return { error: unauthenticated() };
   }
   const squadId = await resolveRequestedSquadId(access, getSquadIdFromRequest(request));
   return { access, squadId };

@@ -49,8 +49,8 @@ describe("PUT /api/settings/app", () => {
 
   it.each([null, ...rolesExcept("super_admin")])("refuses %s", async (role) => {
     setSession(role ? sessionFor(role) : null);
-    const body = await expectApiError(await put({ allowedEmailDomain: "example.org" }), 403, "FORBIDDEN");
-    expect(body.error).toBe("Only a super admin can change the sign-in domain.");
+    const body = await expectApiError(await put({ allowedEmailDomain: "example.org" }), role ? 403 : 401, role ? "FORBIDDEN" : "UNAUTHENTICATED");
+    if (role) expect(body.error).toBe("Only a super admin can change the sign-in domain.");
     expect(writeAllowedEmailDomain).not.toHaveBeenCalled();
   });
 

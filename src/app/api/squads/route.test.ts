@@ -28,9 +28,9 @@ beforeEach(() => {
 describe("GET /api/squads", () => {
   it("refuses no session and a revoked one", async () => {
     setSession(null);
-    await expectApiError(await GET(), 403, "FORBIDDEN");
+    await expectApiError(await GET(), 401, "UNAUTHENTICATED");
     setSession(revokedSession());
-    await expectApiError(await GET(), 403, "FORBIDDEN");
+    await expectApiError(await GET(), 401, "UNAUTHENTICATED");
   });
 
   it.each(["reviewer", "editor", "em"] as const)("gives a %s only the squad they signed into", async (role) => {

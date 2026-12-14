@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { ZodError } from "zod";
 import { z } from "zod";
 import { auth } from "@/auth";
-import { canReadFromSession, forbidden, getSessionAccess, resolveRequestedSquadId, getSquadIdFromRequest } from "@/lib/access/server";
+import { canReadFromSession, forbidden, getSessionAccess, resolveRequestedSquadId, getSquadIdFromRequest, unauthenticated } from "@/lib/access/server";
 import { resolvePmStoryFlagsByIssueKeys } from "@/lib/tracker";
 import { withRoute, validationError, toErrorResponse } from "@/lib/http/apiError";
 
@@ -15,7 +15,7 @@ const refreshBodySchema = z.object({
 async function handlePOST(request: Request) {
   const session = await auth();
   const access = getSessionAccess(session);
-  if (!access) return forbidden();
+  if (!access) return unauthenticated();
 
   let squadId: string | null;
   try {

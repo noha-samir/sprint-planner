@@ -11,7 +11,7 @@ import {
 } from "@/lib/access/registry";
 import { bumpSessionVersions } from "@/lib/authz/sessionRevocation";
 import { PublicError } from "@/lib/http/publicError";
-import { forbidden, getSessionAccess } from "@/lib/access/server";
+import { forbidden, getSessionAccess, unauthenticated } from "@/lib/access/server";
 import { invalidateSquadPeopleCache } from "@/lib/planner/squadPeopleClient";
 import { withRoute, toErrorResponse } from "@/lib/http/apiError";
 import { trackBoardVersions } from "@/lib/planner/boardVersion";
@@ -39,7 +39,8 @@ const deletePersonSchema = z.object({
 async function handlePOST(request: Request) {
   const session = await auth();
   const access = getSessionAccess(session);
-  if (!access || access.role !== "super_admin") return forbidden();
+  if (!access) return unauthenticated();
+  if (access.role !== "super_admin") return forbidden();
   try {
     const body = personSchema.parse(await readJsonBody(request));
     const emails = [body.email, body.previousEmail ?? ""].filter(Boolean);
@@ -70,7 +71,8 @@ async function handlePOST(request: Request) {
 async function handleDELETE(request: Request) {
   const session = await auth();
   const access = getSessionAccess(session);
-  if (!access || access.role !== "super_admin") return forbidden();
+  if (!access) return unauthenticated();
+  if (access.role !== "super_admin") return forbidden();
   try {
     const body = deletePersonSchema.parse(await readJsonBody(request));
     await assertActiveSuperAdminRemains([body.email], false);

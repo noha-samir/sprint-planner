@@ -51,7 +51,7 @@ beforeEach(() => {
 describe("GET /api/tracker/users/mentions", () => {
   it.each([null, ...rolesExcept("editor", "em", "super_admin")])("refuses %s", async (role) => {
     setSession(role ? sessionFor(role) : null);
-    await expectApiError(await GET(apiRequest("/api/tracker/users/mentions?q=dev")), 403, "FORBIDDEN");
+    await expectApiError(await GET(apiRequest("/api/tracker/users/mentions?q=dev")), role ? 403 : 401, role ? "FORBIDDEN" : "UNAUTHENTICATED");
     expect(tracker.users.suggestMentions).not.toHaveBeenCalled();
   });
 

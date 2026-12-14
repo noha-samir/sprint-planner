@@ -1,7 +1,7 @@
 import { readJsonBody, unreadableBodyResponse } from "@/lib/http/readJsonBody";
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
-import { getSessionAccess } from "@/lib/access/server";
+import { getSessionAccess, unauthenticated } from "@/lib/access/server";
 import { readEmailDomainSettings, writeAllowedEmailDomain } from "@/lib/config/appConfig";
 import { withRoute } from "@/lib/http/apiError";
 
@@ -21,7 +21,8 @@ async function handleGET() {
 async function handlePUT(request: Request) {
   const session = await auth();
   const access = getSessionAccess(session);
-  if (!access || (access.role !== "super_admin" && !access.globalAdmin)) {
+  if (!access) return unauthenticated();
+  if (access.role !== "super_admin" && !access.globalAdmin) {
     return NextResponse.json({ error: "Only a super admin can change the sign-in domain." }, { status: 403 });
   }
   let body: unknown;
