@@ -300,9 +300,9 @@ Old routes `/config`, `/resources` and `/jira-settings` redirect to the matching
 **Scheduling rules** ([src/lib/scheduler/](src/lib/scheduler/))
 
 - FE, BE and Mobile run in parallel, then Integration → QC → Buffer → UAT → Production.
-- Working days: Sunday–Thursday. Every other Sunday is a planning day (all meetings, no development).
+- Working days: every day except the weekend (Friday and Saturday by default; a super admin changes it in Squad → Sprint → shared settings). Every other first working day after the weekend (Sunday by default) is a planning day (all meetings, no development). The release warning marks releases on the last working day before the weekend (Thursday by default).
 - Capacity: hours per day × working days. The shared development hours per day (6 by default) count as development time; the rest is breaks and meetings.
-- Production is the next business day, with a 16:00 cutoff and a 10:00 release.
+- Production is the next business day, with a cutoff (16:00 by default) after which it moves to the following working day at the next-day release time (10:00 by default). Both are shared settings.
 - Release order per squad: *earliest stories first* or *latest release only*.
 
 ---

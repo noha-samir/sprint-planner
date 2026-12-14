@@ -22,9 +22,9 @@ import {
   resolveAssignees,
   resolveBufferWindow,
   resolveMobileReadyAt,
-  resolveThursdayReleaseScope,
   splitHours,
 } from "./engine/taskMath";
+import { resolveThursdayReleaseScope } from "./calendar";
 import { scheduleWorkItems, type DisciplineWorkItem } from "./engine/workQueue";
 
 import type {
@@ -290,7 +290,7 @@ export const schedule = (tasks: Task[], resources: Resource[], config: Config): 
     const uatReleaseDate =
       noReleaseDates || bufferEnd == null ? null : resolveUatReleaseDate(bufferEnd, config);
     const productionReleaseDate = uatReleaseDate ? getProductionReleaseDateFrom(uatReleaseDate, config) : null;
-    const thursdayReleaseScope = resolveThursdayReleaseScope(uatReleaseDate, productionReleaseDate);
+    const thursdayReleaseScope = resolveThursdayReleaseScope(uatReleaseDate, productionReleaseDate, config);
 
     scheduledTasks.push({
       id: task.id,

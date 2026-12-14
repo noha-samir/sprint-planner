@@ -213,6 +213,11 @@ export function HelpDocs() {
           </li>
           <li>The planning day that opens a sprint is all meetings, so it is not a working day.</li>
           <li>
+            The weekend (Friday and Saturday by default) and the production release times (after 16:00 a release moves to
+            10:00 the next working day) are shared settings under Squad → Sprint. The planning day is the first working
+            day after the weekend, and releases on the last working day before it are flagged.
+          </li>
+          <li>
             <strong>New this sprint</strong> stories (including Next Sprint rows reset to To Do) use full remaining
             hours by status.
           </li>

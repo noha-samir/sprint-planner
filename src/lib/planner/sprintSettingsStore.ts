@@ -5,6 +5,7 @@ import { PublicError } from "@/lib/http/publicError";
 import { totalWorkingHoursForSprint } from "@/lib/scheduler/calendar";
 import {
   normalizeHolidayDates,
+  normalizeWeekendDays,
   SPRINT_SETTINGS_DEFAULTS,
   sharedSprintSettingsErrors,
   type SharedSprintSettings,
@@ -26,12 +27,15 @@ export const readSharedSprintSettings = async (): Promise<SharedSprintSettings> 
     sprintWorkingDays: row?.sprintWorkingDays ?? SPRINT_SETTINGS_DEFAULTS.sprintWorkingDays,
     defaultReleaseStrategy: row?.defaultReleaseStrategy ?? SPRINT_SETTINGS_DEFAULTS.defaultReleaseStrategy,
     holidays: holidays.map((holiday) => holiday.date),
+    weekendDays: row?.weekendDays?.length ? row.weekendDays : SPRINT_SETTINGS_DEFAULTS.weekendDays,
+    releaseCutoffHour: row?.releaseCutoffHour ?? SPRINT_SETTINGS_DEFAULTS.releaseCutoffHour,
+    nextDayReleaseHour: row?.nextDayReleaseHour ?? SPRINT_SETTINGS_DEFAULTS.nextDayReleaseHour,
   };
 };
 
 /**
  * Save the shared settings (super admin). With "now", every squad's current sprint takes the
- * new hours, workday start, normal length (unless it has a custom end date) and holidays at once;
+ * new hours, workday start, weekend, release times, normal length (unless it has a custom end date) and holidays at once;
  * with "next_sprint", squads keep their current values until their EM starts the next sprint.
  * Each squad keeps its own release ordering either way.
  * @returns the number of squads whose current sprint changed.
@@ -42,6 +46,7 @@ export const writeSharedSprintSettings = async (
 ): Promise<{ settings: SharedSprintSettings; squadsUpdated: number }> => {
   const settings: SharedSprintSettings = { ...input, holidays: normalizeHolidayDates(input.holidays) };
   const errors = sharedSprintSettingsErrors(settings);
+  settings.weekendDays = normalizeWeekendDays(settings.weekendDays);
   if (errors.length > 0) {
     throw new PublicError(errors.join(" "), 400);
   }
@@ -53,6 +58,9 @@ export const writeSharedSprintSettings = async (
       workdayStartHour: settings.workdayStartHour,
       sprintWorkingDays: settings.sprintWorkingDays,
       defaultReleaseStrategy: settings.defaultReleaseStrategy,
+      weekendDays: settings.weekendDays,
+      releaseCutoffHour: settings.releaseCutoffHour,
+      nextDayReleaseHour: settings.nextDayReleaseHour,
     };
     await tx.sprintSettings.upsert({
       where: { id: SETTINGS_ID },
@@ -73,7 +81,13 @@ export const writeSharedSprintSettings = async (
     if (squadIds.length === 0) return 0;
     await tx.sprintConfig.updateMany({
       where: { squadId: { in: squadIds } },
-      data: { hoursPerDay: settings.hoursPerDay, workdayStartHour: settings.workdayStartHour },
+      data: {
+        hoursPerDay: settings.hoursPerDay,
+        workdayStartHour: settings.workdayStartHour,
+        weekendDays: settings.weekendDays,
+        releaseCutoffHour: settings.releaseCutoffHour,
+        nextDayReleaseHour: settings.nextDayReleaseHour,
+      },
     });
     await tx.sprintConfig.updateMany({
       where: { squadId: { in: squadIds }, sprintEndDate: null },
@@ -110,6 +124,7 @@ export const squadSprintCapacityHours = async (squadId: string): Promise<number>
       hoursPerDay: config.hoursPerDay,
       sprintWorkingDays: config.sprintWorkingDays,
       extraHolidays: holidays.map((row) => row.date),
+      weekendDays: config.weekendDays,
       theme: "ocean",
     });
   }
@@ -119,6 +134,7 @@ export const squadSprintCapacityHours = async (squadId: string): Promise<number>
     sprintStartDate: today,
     planningSunday: today,
     hoursPerDay: shared.hoursPerDay,
+    weekendDays: shared.weekendDays,
     sprintWorkingDays: shared.sprintWorkingDays,
     extraHolidays: shared.holidays,
     theme: "ocean",

@@ -1,20 +1,7 @@
 /** Small per-story helpers for the scheduling engine: hour splits, assignee fallbacks, block bounds and the buffer and release-day rules. */
 import { advanceByWorkingHours, getScheduleEpoch, nextWorkingStart, parseCalendarDate } from "../calendar";
 import { effectiveIosHours } from "../mobilePlatform";
-import type { Config, ScheduledBlock, Task, ThursdayReleaseScope } from "../types";
-
-/** Says which of the UAT and production release dates fall on a Thursday. */
-export const resolveThursdayReleaseScope = (
-  uatReleaseDate: Date | null,
-  productionReleaseDate: Date | null,
-): ThursdayReleaseScope => {
-  const uatThu = uatReleaseDate != null && uatReleaseDate.getDay() === 4;
-  const prodThu = productionReleaseDate != null && productionReleaseDate.getDay() === 4;
-  if (uatThu && prodThu) return "both";
-  if (uatThu) return "uat";
-  if (prodThu) return "production";
-  return "none";
-};
+import type { Config, ScheduledBlock, Task } from "../types";
 
 const bufferHours = (task: Task) => task.bufferHours ?? 0;
 

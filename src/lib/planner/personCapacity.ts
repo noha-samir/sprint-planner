@@ -105,8 +105,8 @@ export const summarizeVacationRanges = (config: Config, ranges: VacationSpan[]):
 
 /**
  * Working days and hours off between two dates, including days outside the sprint.
- * Each calendar day is counted once. Fridays, Saturdays, planning Sundays, and public holidays are skipped.
- * @param config - Squad calendar (hours per day, holidays, planning Sunday).
+ * Each calendar day is counted once. Weekend days, planning days and public holidays are skipped.
+ * @param config - Squad calendar (hours per day, holidays, weekend, planning day).
  * @param ranges - Full-day vacation ranges.
  * @param start - First day to include.
  * @param end - Last day to include.

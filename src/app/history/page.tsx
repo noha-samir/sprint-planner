@@ -6,7 +6,7 @@ import { format } from "date-fns";
 import { useSession } from "next-auth/react";
 import { sessionCapabilities } from "@/lib/access/control";
 import { effectiveMobileHours } from "@/lib/scheduler/mobilePlatform";
-import { getSprintWindowEnd, parseCalendarDate } from "@/lib/scheduler/calendar";
+import { getSprintWindowEnd, lastWorkingWeekday, parseCalendarDate, weekdayName } from "@/lib/scheduler/calendar";
 import { getCurrentStoryPhase, getStatusPhase, type StoryPhase } from "@/lib/scheduler/currentPhase";
 import { schedule } from "@/lib/scheduler/engine";
 import { thursdayReleaseChipLabel, type Task } from "@/lib/scheduler/types";
@@ -465,7 +465,7 @@ export default function HistoryPage() {
                             {computed?.isOverflow ? <span className="tag bg-red-100 text-red-700">Overflow</span> : null}
                             {computed
                               ? (() => {
-                                  const thursdayLabel = thursdayReleaseChipLabel(computed.thursdayReleaseScope);
+                                  const thursdayLabel = thursdayReleaseChipLabel(computed.thursdayReleaseScope, weekdayName(lastWorkingWeekday(selectedEntry.config)));
                                   return thursdayLabel ? (
                                     <span className="tag bg-pink-100 text-pink-700">{thursdayLabel}</span>
                                   ) : null;

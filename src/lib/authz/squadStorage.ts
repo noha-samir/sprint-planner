@@ -183,6 +183,19 @@ export async function writeSquadPlannerState(
 
     if (options?.inTransaction) await options.inTransaction(tx);
 
+    // Weekend and release times are the super admin's: never taken from the client's payload.
+    const sharedCalendarRow = await tx.sprintSettings.findUnique({
+      where: { id: 1 },
+      select: { weekendDays: true, releaseCutoffHour: true, nextDayReleaseHour: true },
+    });
+    const sharedCalendar = {
+      weekendDays: sharedCalendarRow?.weekendDays?.length
+        ? sharedCalendarRow.weekendDays
+        : SPRINT_SETTINGS_DEFAULTS.weekendDays,
+      releaseCutoffHour: sharedCalendarRow?.releaseCutoffHour ?? SPRINT_SETTINGS_DEFAULTS.releaseCutoffHour,
+      nextDayReleaseHour: sharedCalendarRow?.nextDayReleaseHour ?? SPRINT_SETTINGS_DEFAULTS.nextDayReleaseHour,
+    };
+
     await tx.sprintConfig.upsert({
       where: { squadId: safe },
       create: {
@@ -195,6 +208,7 @@ export async function writeSquadPlannerState(
         theme,
         releaseStrategy,
         workdayStartHour,
+        ...sharedCalendar,
         replanAsOf,
         timelineStartDate,
       },
@@ -207,6 +221,7 @@ export async function writeSquadPlannerState(
         theme,
         releaseStrategy,
         workdayStartHour,
+        ...(options?.newSprint ? sharedCalendar : {}),
         replanAsOf,
         timelineStartDate,
       },

@@ -134,18 +134,24 @@ export interface Resource {
 
 export type ReleaseStrategy = "earliestStoriesFirst" | "latestReleaseOnly";
 
-/** Which milestone lands on a Thursday (UAT and production can differ after the prod cutoff rule). */
+/**
+ * Which milestone lands on the last working day before the weekend ("Thursday" for a Friday–Saturday weekend;
+ * the name is kept because it is stored in schedule snapshots). UAT and production can differ after the cutoff rule.
+ */
 export type ThursdayReleaseScope = "none" | "uat" | "production" | "both";
 
-/** Chip text for a Thursday release, or null when nothing lands on a Thursday. */
-export function thursdayReleaseChipLabel(scope: ThursdayReleaseScope): string | null {
+/**
+ * Chip text for a release on the last working day before the weekend, or null when nothing lands on it.
+ * @param dayName - That weekday's name (see `weekdayName(lastWorkingWeekday(config))`).
+ */
+export function thursdayReleaseChipLabel(scope: ThursdayReleaseScope, dayName = "Thursday"): string | null {
   switch (scope) {
     case "uat":
-      return "Thursday · UAT";
+      return `${dayName} · UAT`;
     case "production":
-      return "Thursday · Production";
+      return `${dayName} · Production`;
     case "both":
-      return "Thursday · UAT & Prod";
+      return `${dayName} · UAT & Prod`;
     default:
       return null;
   }
@@ -166,6 +172,12 @@ export interface Config {
   theme: "ocean" | "sunset" | "forest";
   /** First productive hour of the workday (local), e.g. 11 after meetings. */
   workdayStartHour?: number;
+  /** Weekend days (0 = Sunday … 6 = Saturday); Friday and Saturday when unset. */
+  weekendDays?: number[];
+  /** Hour after which a production release moves to the next working day; 16 when unset. */
+  releaseCutoffHour?: number;
+  /** Hour of a production release moved past the cutoff; 10 when unset. */
+  nextDayReleaseHour?: number;
   /** When set, scheduling uses this instant (ISO) as the availability epoch. */
   replanAsOf?: string | null;
   /**

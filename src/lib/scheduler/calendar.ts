@@ -1,9 +1,67 @@
 import { addDays, differenceInCalendarDays, format, parseISO, setHours, setMinutes } from "date-fns";
-import type { Config } from "./types";
+import type { Config, ThursdayReleaseScope } from "./types";
 import { SPRINT_SETTINGS_DEFAULTS } from "./sharedSprintSettings";
 
-const FRIDAY = 5;
-const SATURDAY = 6;
+const WEEKDAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"] as const;
+
+/** Weekend days of the config (0 = Sunday … 6 = Saturday); the shared default when unset or empty. */
+export const weekendDaysOf = (config: Pick<Config, "weekendDays">): number[] => {
+  const days = (config.weekendDays ?? []).filter((day) => Number.isInteger(day) && day >= 0 && day <= 6);
+  return days.length > 0 && days.length < 7 ? days : SPRINT_SETTINGS_DEFAULTS.weekendDays;
+};
+
+const isWeekendDay = (date: Date, config: Pick<Config, "weekendDays">) => weekendDaysOf(config).includes(date.getDay());
+
+/**
+ * Weekday of the release warning: the last working day before the weekend (Thursday for a Friday–Saturday weekend).
+ * @returns 0 = Sunday … 6 = Saturday.
+ */
+export const lastWorkingWeekday = (config: Pick<Config, "weekendDays">): number => {
+  const weekend = weekendDaysOf(config);
+  for (let day = 0; day < 7; day += 1) {
+    if (!weekend.includes(day) && weekend.includes((day + 1) % 7)) return day;
+  }
+  return 4;
+};
+
+/**
+ * Weekday of the biweekly planning day: the first working day after the weekend (Sunday for a Friday–Saturday weekend).
+ * @returns 0 = Sunday … 6 = Saturday.
+ */
+export const firstWorkingWeekday = (config: Pick<Config, "weekendDays">): number => {
+  const weekend = weekendDaysOf(config);
+  for (let day = 0; day < 7; day += 1) {
+    if (!weekend.includes(day) && weekend.includes((day + 6) % 7)) return day;
+  }
+  return 0;
+};
+
+/** English name of a weekday (0 = Sunday). */
+export const weekdayName = (day: number): string => WEEKDAY_NAMES[((day % 7) + 7) % 7];
+
+/**
+ * The first planning day on or after `from`: the next first working day after the weekend.
+ * @returns yyyy-MM-dd.
+ */
+export const nextPlanningDayKey = (from: Date, config: Pick<Config, "weekendDays">): string => {
+  const target = firstWorkingWeekday(config);
+  return dateKey(addDays(from, (target - from.getDay() + 7) % 7));
+};
+
+/** Says which of the UAT and production release dates fall on the last working day before the weekend. */
+export const resolveThursdayReleaseScope = (
+  uatReleaseDate: Date | null,
+  productionReleaseDate: Date | null,
+  config: Pick<Config, "weekendDays">,
+): ThursdayReleaseScope => {
+  const warningDay = lastWorkingWeekday(config);
+  const uatThu = uatReleaseDate != null && uatReleaseDate.getDay() === warningDay;
+  const prodThu = productionReleaseDate != null && productionReleaseDate.getDay() === warningDay;
+  if (uatThu && prodThu) return "both";
+  if (uatThu) return "uat";
+  if (prodThu) return "production";
+  return "none";
+};
 
 /** Local calendar day key (yyyy-MM-dd). Prefer this over `toISOString().slice(0, 10)` (UTC). */
 export const dateKey = (date: Date) => format(date, "yyyy-MM-dd");
@@ -42,7 +100,7 @@ export const getScheduleEpoch = (config: Config): Date => {
   return nextWorkingStart(parseISO(config.sprintStartDate), config);
 };
 
-/** Planning is biweekly from `planningSunday` (anchor date), not every Sunday. */
+/** Planning is biweekly from `planningSunday` (anchor date: the sprint start, normally the first working day after the weekend). */
 const isPlanningCycleSunday = (date: Date, config: Config): boolean => {
   const anchor = parseISO(config.planningSunday);
   if (Number.isNaN(anchor.getTime())) return false;
@@ -52,10 +110,9 @@ const isPlanningCycleSunday = (date: Date, config: Config): boolean => {
   return dayDiff >= 0 && dayDiff % 14 === 0;
 };
 
-/** True for Fridays, Saturdays, planning-cycle Sundays and configured extra holidays. */
+/** True for weekend days, planning days (biweekly) and configured extra holidays. */
 export const isNonWorkingDay = (date: Date, config: Config): boolean => {
-  const day = date.getDay();
-  if (day === FRIDAY || day === SATURDAY) {
+  if (isWeekendDay(date, config)) {
     return true;
   }
   if (isPlanningCycleSunday(date, config)) {
@@ -65,15 +122,8 @@ export const isNonWorkingDay = (date: Date, config: Config): boolean => {
   return config.extraHolidays.includes(dateKey(date));
 };
 
-/** True when the day gets a column in the sprint calendar (every day except Friday and Saturday). */
-export const isSprintCalendarSlotDay = (date: Date, config: Config): boolean => {
-  void config;
-  const day = date.getDay();
-  if (day === FRIDAY || day === SATURDAY) {
-    return false;
-  }
-  return true;
-};
+/** True when the day gets a column in the sprint calendar (every day except the weekend). */
+export const isSprintCalendarSlotDay = (date: Date, config: Config): boolean => !isWeekendDay(date, config);
 
 /** `date` itself if it is inside working hours, else the start of the next work window. */
 export const nextWorkingStart = (date: Date, config: Config): Date => {
@@ -250,13 +300,24 @@ export const getNextBusinessDayFrom = (date: Date, config: Config): Date => {
   return shiftIfPlanningSunday(atSameTime, config);
 };
 
+/** Hour after which a production release moves to the next working day (16 by default). */
+export const releaseCutoffHourOf = (config: Pick<Config, "releaseCutoffHour">): number =>
+  validHour(config.releaseCutoffHour) ?? SPRINT_SETTINGS_DEFAULTS.releaseCutoffHour;
+
+/** Hour a production release moved past the cutoff happens at on the next working day (10 by default). */
+export const nextDayReleaseHourOf = (config: Pick<Config, "nextDayReleaseHour">): number =>
+  validHour(config.nextDayReleaseHour) ?? SPRINT_SETTINGS_DEFAULTS.nextDayReleaseHour;
+
+const validHour = (value: number | null | undefined): number | null =>
+  Number.isInteger(value) && (value as number) >= 0 && (value as number) <= 23 ? (value as number) : null;
+
 /**
- * Production release: next working day at the UAT time. If that is after 16:00,
- * it moves to 10:00 on the following working day.
+ * Production release: next working day at the UAT time. If that is after the cutoff hour
+ * (16:00 by default), it moves to the next-day release hour (10:00 by default) on the following working day.
  */
 export const getProductionReleaseDateFrom = (uatReleaseDate: Date, config: Config): Date => {
-  const cutoffHour = 16;
-  const nextDayReleaseHour = 10;
+  const cutoffHour = releaseCutoffHourOf(config);
+  const nextDayReleaseHour = nextDayReleaseHourOf(config);
   const nextBusinessDay = getNextBusinessDayFrom(uatReleaseDate, config);
   let productionRelease = setMinutes(
     setHours(nextBusinessDay, uatReleaseDate.getHours()),

@@ -65,6 +65,7 @@ async function handlePOST(request: Request) {
     const saved = await writeSquadPlannerState(squadId, payload, {
       baseUpdatedAt,
       guardSprintLifecycle: isSuperAdminAccess(access) ? undefined : "em",
+      newSprint: true,
       inTransaction: async (tx) => {
         archived = await writeSprintArchive(tx, squadId, archive);
       },

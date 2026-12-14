@@ -14,6 +14,10 @@ const settingsSchema = z.object({
   sprintWorkingDays: z.number().int(),
   defaultReleaseStrategy: z.enum(["earliestStoriesFirst", "latestReleaseOnly"]),
   holidays: z.array(z.string().max(10)).max(366),
+  /** Optional (older open tabs): missing values keep the saved ones. */
+  weekendDays: z.array(z.number().int()).max(7).optional(),
+  releaseCutoffHour: z.number().int().optional(),
+  nextDayReleaseHour: z.number().int().optional(),
   /** Apply to every squad's current sprint now, or only from each squad's next sprint. */
   apply: z.enum(["now", "next_sprint"]),
 });
@@ -47,10 +51,19 @@ async function handlePUT(request: Request) {
     return unreadableBodyResponse(error);
   }
   try {
-    const { apply, devHoursPerDay, ...rest } = body;
+    const { apply, devHoursPerDay, weekendDays, releaseCutoffHour, nextDayReleaseHour, ...rest } = body;
+    const needsSaved =
+      devHoursPerDay === undefined ||
+      weekendDays === undefined ||
+      releaseCutoffHour === undefined ||
+      nextDayReleaseHour === undefined;
+    const saved = needsSaved ? await readSharedSprintSettings() : null;
     const settings = {
       ...rest,
-      devHoursPerDay: devHoursPerDay ?? (await readSharedSprintSettings()).devHoursPerDay,
+      devHoursPerDay: devHoursPerDay ?? saved!.devHoursPerDay,
+      weekendDays: weekendDays ?? saved!.weekendDays,
+      releaseCutoffHour: releaseCutoffHour ?? saved!.releaseCutoffHour,
+      nextDayReleaseHour: nextDayReleaseHour ?? saved!.nextDayReleaseHour,
     };
     const result = await writeSharedSprintSettings(settings, apply);
     return NextResponse.json(result);

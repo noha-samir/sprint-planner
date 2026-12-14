@@ -1,18 +1,6 @@
-import { getProductionReleaseDateFrom, resolveUatReleaseDate } from "./calendar";
+import { getProductionReleaseDateFrom, resolveThursdayReleaseScope, resolveUatReleaseDate } from "./calendar";
 import { hasNoComputedReleaseDates } from "./taskStatus";
-import type { Config, ScheduledTask, Task, ThursdayReleaseScope } from "./types";
-
-const resolveThursdayReleaseScope = (
-  uatReleaseDate: Date | null,
-  productionReleaseDate: Date | null,
-): ThursdayReleaseScope => {
-  const uatThu = uatReleaseDate != null && uatReleaseDate.getDay() === 4;
-  const prodThu = productionReleaseDate != null && productionReleaseDate.getDay() === 4;
-  if (uatThu && prodThu) return "both";
-  if (uatThu) return "uat";
-  if (prodThu) return "production";
-  return "none";
-};
+import type { Config, ScheduledTask, Task } from "./types";
 
 /** Trimmed release group name, or null when empty. */
 export const normalizeReleaseGroup = (value: string | null | undefined): string | null => {
@@ -67,7 +55,7 @@ export const clampReleaseDatesToWorkEnd = (task: ScheduledTask, config: Config):
   }
   const uatReleaseDate = ready;
   const productionReleaseDate = getProductionReleaseDateFrom(uatReleaseDate, config);
-  const thursdayReleaseScope = resolveThursdayReleaseScope(uatReleaseDate, productionReleaseDate);
+  const thursdayReleaseScope = resolveThursdayReleaseScope(uatReleaseDate, productionReleaseDate, config);
   return {
     ...task,
     uatReleaseDate,
@@ -126,7 +114,7 @@ export const alignReleaseGroups = (
 
     const sharedUat = maxUat;
     const productionReleaseDate = getProductionReleaseDateFrom(sharedUat, config);
-    const thursdayReleaseScope = resolveThursdayReleaseScope(sharedUat, productionReleaseDate);
+    const thursdayReleaseScope = resolveThursdayReleaseScope(sharedUat, productionReleaseDate, config);
     const isOverflow = sharedUat.getTime() > sprintEndDate.getTime();
 
     for (const member of members) {

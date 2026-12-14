@@ -14,7 +14,9 @@ import {
 } from "@/lib/planner/sprintCarryOver";
 import type { CarryOverRemainingByTaskId } from "@/store/taskRules";
 import { listJiraPendingChanges } from "@/lib/tracker/shared";
-import { parseCalendarDate, todayDateKey } from "@/lib/scheduler/calendar";
+import { firstWorkingWeekday, nextPlanningDayKey, parseCalendarDate, weekdayName } from "@/lib/scheduler/calendar";
+import { useSharedSprintSettings } from "@/lib/planner/sharedSprintSettingsClient";
+import { usePlannerStore } from "@/store/usePlannerStore";
 
 type Props = {
   open: boolean;
@@ -53,8 +55,13 @@ export function StartNewSprintModal({
   onClose,
   onConfirm,
 }: Props) {
+  const { settings: sharedSettings } = useSharedSprintSettings();
+  const boardConfig = usePlannerStore((state) => state.config);
+  // The new sprint takes the shared weekend; the board's copy until the shared settings load.
+  const weekendSource = sharedSettings ?? boardConfig;
+  const planningWeekday = weekdayName(firstWorkingWeekday(weekendSource));
   const [step, setStep] = useState<1 | 2>(1);
-  const [sprintStartDate, setSprintStartDate] = useState(todayDateKey());
+  const [sprintStartDate, setSprintStartDate] = useState(() => nextPlanningDayKey(new Date(), weekendSource));
   const [normalSprint, setNormalSprint] = useState(true);
   const [sprintEndDate, setSprintEndDate] = useState("");
   const [carryRows, setCarryRows] = useState<CarryWizardRow[]>([]);
@@ -70,7 +77,7 @@ export function StartNewSprintModal({
   if (shownFor?.open !== open || shownFor.tasks !== currentSprintTasks) {
     setShownFor({ open, tasks: currentSprintTasks });
     if (open) {
-      setSprintStartDate(todayDateKey());
+      setSprintStartDate(nextPlanningDayKey(new Date(), weekendSource));
       setNormalSprint(true);
       setSprintEndDate("");
       setStep(1);
@@ -178,7 +185,11 @@ export function StartNewSprintModal({
               />
             </label>
             {startLabel ? (
-              <p className="mt-1 text-[12px] text-slate-500">Planning Sunday / sprint start: {startLabel}</p>
+              <p className="mt-1 text-[12px] text-slate-500">Planning day / sprint start: {startLabel}
+                {parseCalendarDate(sprintStartDate).getDay() !== firstWorkingWeekday(weekendSource)
+                  ? ` · Planning is normally on ${planningWeekday}`
+                  : ""}
+              </p>
             ) : (
               <p className="mt-1 text-[12px] text-rose-600">Pick a valid start date.</p>
             )}

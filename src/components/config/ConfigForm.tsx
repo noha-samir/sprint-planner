@@ -10,6 +10,10 @@ import { flushPlannerStateToServer, reloadPlannerFromServer } from "@/lib/planne
 import { saveSharedSprintSettings, useSharedSprintSettings } from "@/lib/planner/sharedSprintSettingsClient";
 import {
   dateKey,
+  firstWorkingWeekday,
+  lastWorkingWeekday,
+  weekdayName,
+  weekendDaysOf,
   getSprintSlotCalendarDays,
   getSprintWindowEnd,
   getSprintWorkingDayCountInWindow,
@@ -25,6 +29,17 @@ const RELEASE_OPTIONS: Array<{ value: ReleaseStrategy; label: string }> = [
 ];
 
 const sameSettings = (a: SharedSprintSettings, b: SharedSprintSettings) => JSON.stringify(a) === JSON.stringify(b);
+
+/** Weekdays in the order a week is read here (Sunday first). */
+const WEEKDAYS = [0, 1, 2, 3, 4, 5, 6];
+
+/** "Friday and Saturday" style list of weekday names. */
+const weekdayList = (days: readonly number[]) => {
+  const names = [...days].sort((a, b) => a - b).map((day) => weekdayName(day));
+  return names.length <= 1 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+};
+
+const hourLabel = (hour: number) => `${String(hour).padStart(2, "0")}:00`;
 
 /**
  * Squad → Sprint. The open squad's current sprint (its EM starts and ends sprints from the Dashboard
@@ -77,8 +92,20 @@ export function ConfigForm() {
     );
   };
 
-  const field = (key: "hoursPerDay" | "devHoursPerDay" | "workdayStartHour" | "sprintWorkingDays", value: string) =>
-    setDraft(draft ? { ...draft, [key]: Math.trunc(Number(value)) || 0 } : null);
+  const field = (
+    key: "hoursPerDay" | "devHoursPerDay" | "workdayStartHour" | "sprintWorkingDays" | "releaseCutoffHour" | "nextDayReleaseHour",
+    value: string,
+  ) => setDraft(draft ? { ...draft, [key]: Math.trunc(Number(value)) || 0 } : null);
+
+  const toggleWeekendDay = (day: number) => {
+    if (!draft) return;
+    const days = draft.weekendDays.includes(day)
+      ? draft.weekendDays.filter((value) => value !== day)
+      : [...draft.weekendDays, day].sort((a, b) => a - b);
+    setDraft({ ...draft, weekendDays: days });
+  };
+  const draftWeekendValid = Boolean(draft && draft.weekendDays.length >= 1 && draft.weekendDays.length <= 5);
+  const sprintWeekend = weekendDaysOf(config);
 
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-4">
@@ -88,6 +115,12 @@ export function ConfigForm() {
           Starts {format(parseISO(config.sprintStartDate), "d MMM yyyy")} · Ends {format(windowEnd, "d MMM yyyy")} ·{" "}
           {workingDays} working {workingDays === 1 ? "day" : "days"} · {totalWorkingHoursForSprint(config)}h ·{" "}
           {config.hoursPerDay}h a day from {config.workdayStartHour ?? 10}:00
+        </p>
+        <p className="text-sm text-slate-700">
+          Weekend: {weekdayList(sprintWeekend)} · Release warning on {weekdayName(lastWorkingWeekday(config))} ·
+          Planning day: {weekdayName(firstWorkingWeekday(config))} · Production after{" "}
+          {hourLabel(config.releaseCutoffHour ?? 16)} moves to {hourLabel(config.nextDayReleaseHour ?? 10)} the next
+          working day
         </p>
         <p className="text-sm text-slate-700">
           Holidays in this sprint:{" "}
@@ -198,6 +231,53 @@ export function ConfigForm() {
                   ))}
                 </select>
               </label>
+              <fieldset className="space-y-1">
+                <legend className="text-sm font-medium text-slate-800">Weekend days</legend>
+                <div className="flex flex-wrap gap-2">
+                  {WEEKDAYS.map((day) => (
+                    <label key={day} className="flex items-center gap-1 text-sm text-slate-700">
+                      <input
+                        type="checkbox"
+                        disabled={!canEditShared}
+                        checked={draft.weekendDays.includes(day)}
+                        onChange={() => toggleWeekendDay(day)}
+                      />
+                      {weekdayName(day).slice(0, 3)}
+                    </label>
+                  ))}
+                </div>
+                <p className="text-[13px] text-slate-500">
+                  {draftWeekendValid
+                    ? `Release warning on ${weekdayName(lastWorkingWeekday(draft))} (last working day before the weekend). Biweekly planning day: ${weekdayName(firstWorkingWeekday(draft))} (first working day after it).`
+                    : "Pick from 1 to 5 weekend days."}
+                </p>
+              </fieldset>
+              <label className="block space-y-1">
+                <span className="text-sm font-medium text-slate-800">Production release cutoff (hour, 0–23)</span>
+                <input
+                  type="number"
+                  min={0}
+                  max={23}
+                  disabled={!canEditShared}
+                  className="field-input"
+                  value={draft.releaseCutoffHour}
+                  onChange={(event) => field("releaseCutoffHour", event.target.value)}
+                />
+                <p className="text-[13px] text-slate-500">A production release after this hour moves to the next working day.</p>
+              </label>
+              <label className="block space-y-1">
+                <span className="text-sm font-medium text-slate-800">Next-day release time (hour, 0–23)</span>
+                <input
+                  type="number"
+                  min={0}
+                  max={23}
+                  disabled={!canEditShared}
+                  className="field-input"
+                  value={draft.nextDayReleaseHour}
+                  onChange={(event) => field("nextDayReleaseHour", event.target.value)}
+                />
+                <p className="text-[13px] text-slate-500">When a production release moved past the cutoff happens.</p>
+              </label>
             </div>
             <PublicHolidays
               holidays={draft.holidays}
@@ -214,7 +294,7 @@ export function ConfigForm() {
             <button
               type="button"
               className="btn-primary disabled:opacity-50"
-              disabled={!dirty || saving}
+              disabled={!dirty || saving || !draftWeekendValid}
               onClick={() => setAskApply(true)}
             >
               Save shared settings
@@ -243,8 +323,8 @@ export function ConfigForm() {
               When should these settings apply?
             </h3>
             <p className="text-sm text-slate-600">
-              Hours per day, workday start, normal sprint length and holidays. Each squad keeps its own sprint dates
-              and release ordering.
+              Hours per day, workday start, normal sprint length, holidays, weekend days and release times. Each squad
+              keeps its own sprint dates and release ordering.
             </p>
             <div className="flex flex-col gap-2">
               <button type="button" className="btn-primary" disabled={saving} onClick={() => void save("now")}>

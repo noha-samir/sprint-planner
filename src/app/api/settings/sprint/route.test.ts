@@ -28,9 +28,16 @@ const stored = {
   sprintWorkingDays: 10,
   defaultReleaseStrategy: "earliestStoriesFirst",
   holidays: ["2026-12-25"],
+  weekendDays: [5, 6],
+  releaseCutoffHour: 16,
+  nextDayReleaseHour: 10,
 };
 /** What an older open tab sends: no devHoursPerDay. */
 const withoutDevHours = Object.fromEntries(Object.entries(stored).filter(([key]) => key !== "devHoursPerDay"));
+/** What a tab opened before the weekend and release-time settings sends. */
+const withoutCalendarRules = Object.fromEntries(
+  Object.entries(stored).filter(([key]) => !["weekendDays", "releaseCutoffHour", "nextDayReleaseHour"].includes(key)),
+);
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -81,6 +88,21 @@ describe("PUT /api/settings/sprint", () => {
     vi.mocked(readSharedSprintSettings).mockResolvedValue({ ...stored, devHoursPerDay: 5 } as never);
     await put({ ...withoutDevHours, apply: "now" });
     expect(writeSharedSprintSettings).toHaveBeenCalledWith({ ...stored, devHoursPerDay: 5 }, "now");
+  });
+
+  it("keeps the saved weekend and release times when an older tab leaves them out", async () => {
+    setSession(sessionFor("super_admin"));
+    const saved = { ...stored, weekendDays: [0, 6], releaseCutoffHour: 15, nextDayReleaseHour: 9 };
+    vi.mocked(readSharedSprintSettings).mockResolvedValue(saved as never);
+    await put({ ...withoutCalendarRules, apply: "now" });
+    expect(writeSharedSprintSettings).toHaveBeenCalledWith(saved, "now");
+  });
+
+  it("passes new weekend days and release times through", async () => {
+    setSession(sessionFor("super_admin"));
+    const next = { ...stored, weekendDays: [6, 0], releaseCutoffHour: 14, nextDayReleaseHour: 11 };
+    await put({ ...next, apply: "next_sprint" });
+    expect(writeSharedSprintSettings).toHaveBeenCalledWith(next, "next_sprint");
   });
 
   it.each([

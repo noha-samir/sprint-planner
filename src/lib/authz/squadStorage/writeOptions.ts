@@ -30,6 +30,11 @@ export type WriteSquadPlannerOptions = {
    * being closed). Runs inside the save's transaction after the version check and the sprint guard.
    */
   inTransaction?: (tx: Prisma.TransactionClient) => Promise<void>;
+  /**
+   * Starting a new sprint: the sprint takes the shared weekend days and release times. On other saves they keep
+   * the sprint's copy (only the super admin changes them, from the sprint settings). A first save copies them too.
+   */
+  newSprint?: boolean;
 };
 
 export const DEFAULT_MAX_TASKS = 500;

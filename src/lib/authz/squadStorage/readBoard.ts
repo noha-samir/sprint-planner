@@ -65,6 +65,9 @@ export async function readSquadPlannerState(squadId: string): Promise<Record<str
         theme: config.theme,
         releaseStrategy: config.releaseStrategy,
         workdayStartHour: config.workdayStartHour ?? undefined,
+        weekendDays: config.weekendDays,
+        releaseCutoffHour: config.releaseCutoffHour,
+        nextDayReleaseHour: config.nextDayReleaseHour,
         replanAsOf: config.replanAsOf,
       }
     : null;

@@ -4,6 +4,8 @@ import { Fragment } from "react";
 import { format } from "date-fns";
 import {
   getProductionReleaseDateFrom,
+  lastWorkingWeekday,
+  weekdayName,
 } from "@/lib/scheduler/calendar";
 import { isJiraStoryLink, buildJiraIssueBrowseUrl, buildSubtaskStatusChips, JIRA_NEEDS_PUSH_TAG, formatJiraPendingChangesHint, formatRevertToJiraHint } from "@/lib/tracker/shared";
 import { issueTypeChipClass } from "@/lib/ui/issueTypeChip";
@@ -620,7 +622,7 @@ export function TaskRow({ task, taskIndex, ctx }: { task: Task; taskIndex: numbe
           ) : null}
           {computed
             ? (() => {
-                const thursdayLabel = thursdayReleaseChipLabel(computed.thursdayReleaseScope);
+                const thursdayLabel = thursdayReleaseChipLabel(computed.thursdayReleaseScope, weekdayName(lastWorkingWeekday(config)));
                 return thursdayLabel ? (
                   <span className="task-flag-chip task-flag-chip-thursday">
                     <span className="task-flag-chip-label">{thursdayLabel}</span>

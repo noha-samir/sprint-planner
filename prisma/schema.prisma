@@ -97,6 +97,12 @@ model SprintSettings {
   sprintWorkingDays      Int             @default(10)
   /// Release ordering a new squad starts with; each squad's EM may choose another.
   defaultReleaseStrategy ReleaseStrategy @default(earliestStoriesFirst)
+  /// Weekend days (0 = Sunday … 6 = Saturday). Release warning = the day before; planning day = the day after.
+  weekendDays            Int[]           @default([5, 6])
+  /// Hour after which a production release moves to the next working day.
+  releaseCutoffHour      Int             @default(16)
+  /// Hour of a production release that moved past the cutoff.
+  nextDayReleaseHour     Int             @default(10)
   createdAt              DateTime        @default(now())
   updatedAt              DateTime        @updatedAt
 }
@@ -198,21 +204,25 @@ model JiraAccount {
 }
 
 model SprintConfig {
-  squadId           String          @id
-  squad             Squad           @relation(fields: [squadId], references: [id], onDelete: Cascade)
-  sprintStartDate   String
-  planningSunday    String
-  hoursPerDay       Int
-  sprintWorkingDays Int
+  squadId            String          @id
+  squad              Squad           @relation(fields: [squadId], references: [id], onDelete: Cascade)
+  sprintStartDate    String
+  planningSunday     String
+  hoursPerDay        Int
+  sprintWorkingDays  Int
   /// When set, the sprint window ends on this date instead of the normal slot count.
-  sprintEndDate     String?
-  theme             Theme           @default(ocean)
-  releaseStrategy   ReleaseStrategy @default(earliestStoriesFirst)
-  workdayStartHour  Int?
-  replanAsOf        String?
-  timelineStartDate String?
-  createdAt         DateTime        @default(now())
-  updatedAt         DateTime        @updatedAt
+  sprintEndDate      String?
+  theme              Theme           @default(ocean)
+  releaseStrategy    ReleaseStrategy @default(earliestStoriesFirst)
+  workdayStartHour   Int?
+  /// This sprint's copy of the shared weekend days and release times (see SprintSettings).
+  weekendDays        Int[]           @default([5, 6])
+  releaseCutoffHour  Int             @default(16)
+  nextDayReleaseHour Int             @default(10)
+  replanAsOf         String?
+  timelineStartDate  String?
+  createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @updatedAt
 }
 
 model SquadHoliday {

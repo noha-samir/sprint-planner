@@ -8,6 +8,7 @@ import { schedule } from "@/lib/scheduler/engine";
 import { storyPhasePlanFromTask } from "@/lib/scheduler/storyTimelineEntries";
 import { noReleaseDateLabel } from "@/lib/scheduler/taskStatus";
 import { thursdayReleaseChipLabel } from "@/lib/scheduler/types";
+import { lastWorkingWeekday, weekdayName } from "@/lib/scheduler/calendar";
 import { usePlannerStore } from "@/store/usePlannerStore";
 import { StoryPhaseFlow } from "./StoryPhaseFlow";
 import { safeStoryHref } from "@/lib/ui/safeStoryHref";
@@ -45,7 +46,7 @@ export function GanttTimeline() {
   return (
     <div className="space-y-4">
       {visibleTasks.map((task) => {
-        const thursdayLabel = thursdayReleaseChipLabel(task.thursdayReleaseScope);
+        const thursdayLabel = thursdayReleaseChipLabel(task.thursdayReleaseScope, weekdayName(lastWorkingWeekday(config)));
         const sourceTask = tasks.find((item) => item.id === task.id);
         const currentPhase = getCurrentStoryPhase({
           ...task,
