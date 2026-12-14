@@ -1,5 +1,7 @@
 "use client";
 
+/** Task table dialogs and popovers, rendered by TaskTable. */
+
 /** Dashboard task table: the sprint's stories, their hours, people and Jira actions. */
 import { Fragment } from "react";
 import { createPortal } from "react-dom";

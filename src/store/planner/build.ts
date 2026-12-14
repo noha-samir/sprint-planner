@@ -281,3 +281,12 @@ export const finalizePlannerBuild = (
     plannerMeta: ensureEstimatedBaseline(nextMeta, result, new Date().toISOString()),
   };
 };
+
+/** The store's build step with its planner meta: schedule the board, then apply the meta rules. */
+export type BuildWithPlannerMeta = (
+  tasks: Task[],
+  resources: Resource[],
+  config: Config,
+  plannerMeta: PlannerMeta,
+  options?: BuildPlannerOptions,
+) => ReturnType<typeof finalizePlannerBuild>;

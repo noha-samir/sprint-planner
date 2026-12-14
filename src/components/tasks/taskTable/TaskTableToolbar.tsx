@@ -1,5 +1,7 @@
 "use client";
 
+/** Task table toolbar: search, filters, sort and menus, rendered by TaskTable. */
+
 /** Dashboard task table: the sprint's stories, their hours, people and Jira actions. */
 import { Fragment } from "react";
 import { type JiraSprintFilter } from "@/lib/tracker/shared";

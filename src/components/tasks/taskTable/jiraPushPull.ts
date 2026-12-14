@@ -1,3 +1,4 @@
+/** Handlers for Push to Jira and Pull from Jira on the dashboard. */
 
 /** Dashboard task table: the sprint's stories, their hours, people and Jira actions. */
 import { parseJiraIssueKey, isTaskEligibleForJiraPull, isTaskEligibleForJiraSync, listBulkSyncLeftOutStories, JIRA_SYNC_ADDED_TAG, type RemoteChangedTask, formatBulkSyncConfirmMessage, formatJiraStatusJumpWarning, jiraStatusJump, formatBulkPullConfirmMessage } from "@/lib/tracker/shared";
