@@ -5,9 +5,9 @@
  * Usage:
  *   dotenv -e .env.local -e .env -- npx tsx scripts/realign-person-homes.ts
  */
-import { PrismaClient } from "@prisma/client";
+import { createPrismaClient } from "../src/lib/db/createPrismaClient";
 
-const prisma = new PrismaClient();
+const prisma = createPrismaClient();
 
 async function main() {
   const [homes, links, users, squads] = await Promise.all([

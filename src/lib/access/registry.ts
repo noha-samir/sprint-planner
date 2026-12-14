@@ -1,4 +1,5 @@
-import { PrismaClient, type Prisma, type UserRole as PrismaUserRole } from "@prisma/client";
+import type { PrismaClient, Prisma, UserRole as PrismaUserRole } from "@prisma/client";
+import { createPrismaClient } from "@/lib/db/createPrismaClient";
 import { prisma } from "@/lib/db/prisma";
 import { PublicError } from "@/lib/http/publicError";
 import { appEnv, authEnv } from "@/lib/config/env";
@@ -301,10 +302,7 @@ const registryDb = (): PrismaClient => {
   const url = process.env.DIRECT_URL?.trim();
   if (!url) return prisma;
   if (!globalForRegistryDb.accessRegistryPrisma) {
-    globalForRegistryDb.accessRegistryPrisma = new PrismaClient({
-      datasourceUrl: url,
-      log: process.env.NODE_ENV === "development" ? ["error", "warn"] : ["error"],
-    });
+    globalForRegistryDb.accessRegistryPrisma = createPrismaClient(url);
   }
   return globalForRegistryDb.accessRegistryPrisma;
 };

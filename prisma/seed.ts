@@ -5,9 +5,10 @@
  */
 import { promises as fs } from "fs";
 import path from "path";
-import { PrismaClient, type UserRole } from "@prisma/client";
+import type { UserRole } from "@prisma/client";
+import { createPrismaClient } from "../src/lib/db/createPrismaClient";
 
-const prisma = new PrismaClient();
+const prisma = createPrismaClient();
 const DATA_DIR = path.join(process.cwd(), "data");
 
 const readJson = async <T>(filePath: string): Promise<T | null> => {

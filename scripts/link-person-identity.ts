@@ -7,9 +7,9 @@
  * Usage (apply safe links after review):
  *   npx dotenv -e .env.local -e .env -- npx tsx scripts/link-person-identity.ts --apply
  */
-import { PrismaClient } from "@prisma/client";
+import { createPrismaClient } from "../src/lib/db/createPrismaClient";
 
-const prisma = new PrismaClient();
+const prisma = createPrismaClient();
 const apply = process.argv.includes("--apply");
 
 type Row = {

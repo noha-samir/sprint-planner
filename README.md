@@ -45,7 +45,7 @@ More detail: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (how the code works) �
 | Client state | Zustand 5 (with `persist` to localStorage) |
 | Auth | NextAuth (Auth.js) v5 beta, JWT sessions, Credentials provider |
 | Validation | Zod 4 |
-| Database | PostgreSQL on Neon, through Prisma 6 |
+| Database | PostgreSQL on Neon, through Prisma 7 (`pg` driver adapter; connection settings in `prisma.config.ts`, client built in `src/lib/db/createPrismaClient.ts`) |
 | Dates | date-fns 4 |
 | Excel export | exceljs |
 | Tests | Vitest 4 |
@@ -94,8 +94,8 @@ Values are never committed. `.env*` is git-ignored, except `.env.example`.
 
 | Name | Required | Purpose |
 | --- | --- | --- |
-| `DATABASE_URL` | Yes | Pooled Postgres connection, used by the app |
-| `DIRECT_URL` | Yes | Direct (unpooled) connection, used by migrations and registry writes |
+| `DATABASE_URL` | Yes | Pooled Postgres connection, used by the app. On the Neon pooler the app opens at most 5 connections per server instance; `connection_limit=N` in the URL changes that |
+| `DIRECT_URL` | Yes | Direct (unpooled) connection, used by migrations (`prisma.config.ts`) and registry writes |
 | `AUTH_SECRET` | Yes | Signs and encrypts session JWTs. The production build fails without it |
 | `AUTH_ALLOWED_EMAIL_DOMAIN` | Yes in production (unless set in the app settings) | Only emails on this domain can sign in |
 | `NEXT_PUBLIC_AUTH_ALLOWED_EMAIL_DOMAIN` | Recommended | The same domain, shown on the sign-in page |
@@ -705,7 +705,7 @@ Status: ✅ done · 🔜 next · ⏳ later. Nothing below changes behaviour with
 
 | ID | Priority | Issue | Fix | Expected gain |
 | --- | --- | --- | --- | --- |
-| P-1 | **High** | ✅ The board save writes only rows that changed (no change = no row writes); large changes (over 25 rows) are rewritten in bulk. Removing `pgbouncer=true` from the pooled URL also made inserts about 17x faster | `src/lib/authz/boardRows.ts`, `src/lib/db/pooledDatabaseUrl.ts` | Much faster saves, fewer conflicts |
+| P-1 | **High** | ✅ The board save writes only rows that changed (no change = no row writes); large changes (over 25 rows) are rewritten in bulk. Removing `pgbouncer=true` from the pooled URL also made inserts about 17x faster | `src/lib/authz/boardRows.ts`, `src/lib/db/poolConfig.ts` | Much faster saves, fewer conflicts |
 | P-2 | **High** | ✅ Added indexes: `JiraAccount.accountId`, `JiraAssigneeMap.jiraAccountId`, `TaskAssignee.resourceId`, `JiraAssigneeMap.resourceId` | Migration `20261213200000_add_lookup_indexes` | No table scans on save and person lookups |
 | P-3 | **High** | ✅ PM flags refresh 800 ms after link edits settle, ask Jira only about new links, and apply in one store update | `TaskTable.tsx` | Fewer Jira calls and re-renders |
 | P-4 | Medium | ✅ Read-only polling sends the board version (`If-None-Match`); an unchanged board answers 304 without reading the board. Hidden tabs do not poll and refresh when shown; a full reload still happens every 5 minutes | `PlannerServerSync.tsx`, `GET /api/board` | Less traffic |
