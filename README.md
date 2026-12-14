@@ -304,7 +304,7 @@ Old routes `/config`, `/resources` and `/jira-settings` redirect to the matching
 - Capacity: hours per day × working days. The shared development hours per day (6 by default) count as development time; the rest is breaks and meetings.
 - Production is the next business day, with a cutoff (16:00 by default) after which it moves to the following working day at the next-day release time (10:00 by default). Both are shared settings.
 - Release order per squad: *earliest stories first* or *latest release only*.
-- Story statuses are a shared list (Squad → Sprint). Names must match the Jira workflow; each status behaves like one of the planner's built-in statuses (`src/lib/scheduler/taskStatus.ts`), which decides its phase, release dates and Jira steps. To Do and Discoped keep their names.
+- Story statuses are a shared list (Squad → Sprint). Names must match the Jira workflow; each status behaves like one of the planner's built-in statuses (`src/lib/scheduler/taskStatus.ts`), which decides its phase, release dates and Jira steps. The Delivery report groups it the same way. To Do and Discoped keep their names.
 
 ---
 
@@ -748,7 +748,7 @@ Status: ✅ done · 🔜 next · ⏳ later. Nothing below changes behaviour with
 | T-1 | High | ✅ Board storage tests plus route tests for every API route (`src/app/api/**/route.test.ts`, shared helpers in `src/test/routeTestUtils.ts`): sign-in, roles, squad checks, validation, size limits and no leaked error text | Keep a route test with every new route |
 | T-2 | Medium | ✅ Tests no longer use the company email domain, real people's names or real squad ids (neutral names, `@example.com`, squads `north` / `south` / `east`) | Done |
 | T-3 | Medium | ✅ In-app Help (`HelpDocs.tsx`) matches the user guide: full role table, every page and Squad tab, shared development hours, no History limit, Delivery's worked rule and worklogs described as they work | Done |
-| T-4 | Low | 29 migrations | Squash into one baseline (needs a careful, separate plan) |
+| T-4 | Low | ✅ Migrations are kept as they are (owner decision: no squash). New schema changes are added as new migrations | Done |
 | T-5 | Low | ✅ Old `docs/chatgpt-handoff-prompt.md` deleted | Done |
 
 ### Suggested order
@@ -756,7 +756,7 @@ Status: ✅ done · 🔜 next · ⏳ later. Nothing below changes behaviour with
 1. ✅ **Batch 1 (Critical):** S-1, S-2, D-1, D-2, E-2
 2. ✅ **Batch 2 (High, safe):** P-2, E-1 + E-3 (wrapper and error map), S-4, D-3, D-5 (part 1)
 3. ✅ **Batch 3 (High):** S-3, P-1, P-3, D-4, T-1 (board storage), D-7, P-5 (part 1)
-4. **Batch 4 (Medium):** A-2 settings, E-5 endpoint layout, P-4 to P-7, S-5 to S-9, A-3
-5. **Batch 5:** A-1 tracker interface, A-4 splits, docs and comments, Low items
+4. ✅ **Batch 4 (Medium):** A-2 settings, E-5 endpoint layout, P-4 to P-7, S-5 to S-9, A-3
+5. ✅ **Batch 5:** A-1 tracker interface, A-4 splits, docs and comments, Low items
 
 Each batch: explain → change → tests, typecheck, build → staging → merge to `master`.

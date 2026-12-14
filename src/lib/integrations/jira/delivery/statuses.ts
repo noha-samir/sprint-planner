@@ -1,5 +1,6 @@
 /** Jira status sets and the rules that map a status or issue type to a delivery status, release status, or outcome. */
 
+import { behavesLikeStatus } from "@/lib/scheduler/taskStatus";
 import type { DeliveryIssueInput, DeliveryOutcome, DeliveryStatus, ReleaseStatus } from "./types";
 
 export const RELEASED_STATUSES = new Set(["production", "done", "released"]);
@@ -89,10 +90,15 @@ export const isProductTeamStatus = (status: string | null | undefined): boolean 
 
 /**
  * Normalize a Jira status name for comparisons.
+ * A status from the saved status list (board settings) counts as the built-in status it behaves like,
+ * so an added or renamed status is grouped the same way here as on the dashboard.
  * @param status - Status label from Jira.
  * @returns Lower-case trimmed status, or an empty string.
  */
-export const normalizeStatus = (status: string | null | undefined): string => status?.trim().toLowerCase() ?? "";
+export const normalizeStatus = (status: string | null | undefined): string => {
+  const trimmed = status?.trim() ?? "";
+  return trimmed ? behavesLikeStatus(trimmed).trim().toLowerCase() : "";
+};
 
 /**
  * Parent story is shipped when Jira says Production, Done, or Released.
