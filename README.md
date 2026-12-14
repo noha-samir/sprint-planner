@@ -688,7 +688,7 @@ Status: ✅ done · 🔜 next · ⏳ later. Nothing below changes behaviour with
 
 Done:
 
-- [x] Security: S-1 to S-14 (sessions, rate limits, CSP, token keys, cross-site writes, logging)
+- [x] Security: S-1 to S-15 (sessions, rate limits, CSP, token keys, cross-site writes, logging, no stale default squad)
 - [x] Data integrity: D-1 to D-11 (soft delete only, one-transaction sprint start, locks, version checks, squad ids from names)
 - [x] Performance: P-1 to P-8 (write only what changed, indexes, 304 polling, lazy dialogs, throttled local save)
 - [x] Endpoints and errors: E-1 to E-8 (one error map, clean 401/403/400/413, no leaked internals)
@@ -698,7 +698,6 @@ Done:
 
 Still open:
 
-- [ ] S-15 **Owner action:** check `DEFAULT_SQUAD_ID` in Vercel (Production and Preview); change or remove it if it is an old `squad-N` id
 - [ ] P-9 Each server instance has 5 database connections; requests queue under heavy load on one instance
 - [ ] P-10 Load test from the production region (the local test crosses the internet to the database)
 - [ ] A-9 `pg` warns that one connection runs two queries at once (inside Prisma's driver adapter); matters when moving to `pg` 9
@@ -738,7 +737,7 @@ Still open:
 | S-12 | Low | ✅ The Excel export body is checked with a Zod schema and the filename is built only from validated dates | `src/app/api/tracker/delivery/route.ts` |
 | S-13 | Low | ✅ Push and Pull use the squad's own Jira site | `syncTaskToJira` / `syncTaskFromJira` take the squad |
 | S-14 | Low | ✅ The logger redacts every field: emails masked, secret-named fields and token-like strings removed, text cut at 500 characters | `src/lib/logging/redact.ts` |
-| S-15 | Low | 🔜 **Owner action:** `DEFAULT_SQUAD_ID` in Vercel may still name an old `squad-N` id. The code now ignores a default that names no squad | Change or remove it in Vercel |
+| S-15 | Low | ✅ `DEFAULT_SQUAD_ID` removed from Vercel (Production and Preview) after the squad id rename; the first visible squad is used. The code also ignores a default that names no squad | Done |
 
 ### Data integrity
 
@@ -821,6 +820,6 @@ Still open:
 4. ✅ **Batch 4 (Medium):** A-2 settings, E-5 endpoint layout, P-4 to P-7, S-5 to S-9, A-3
 5. ✅ **Batch 5:** A-1 tracker interface, A-4 splits, docs and comments, Low items
 6. ✅ **Batch 6 (14 Dec):** API 401/403, A-2 settings and squad ids (D-11), A-8, TaskTable and store splits, T-6 and T-7, E-7 and E-8
-7. ⏳ **Later:** S-15 (owner), P-9, P-10, A-9 to A-12, T-8
+7. ⏳ **Later:** P-9, P-10, A-9 to A-12, T-8
 
 Each batch: explain → change → tests, typecheck, build → staging → merge to `master`.
