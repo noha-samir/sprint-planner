@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useState, type KeyboardEvent, type Rea
 import { useSession } from "next-auth/react";
 import { PersonTitleTag } from "@/components/common/PersonTitleTag";
 import { sessionCapabilities } from "@/lib/access/control";
-import { PERSON_TITLES, personTitlePhaseClass, type PersonTitle } from "@/lib/access/personTitle";
+import { personTitlePhaseClass, type PersonTitle } from "@/lib/access/personTitle";
 import { BorrowPersonModal } from "@/components/resources/BorrowPersonModal";
 import { PersonVacationDialog } from "@/components/resources/PersonVacationDialog";
 import { ResourceInsightModal } from "@/components/resources/ResourceInsightModal";
@@ -16,86 +16,24 @@ import { personCapacitySummary, TITLE_BY_RESOURCE_TYPE } from "@/lib/planner/per
 import {
   refreshSquadPeople,
   refreshSquadPeopleDuplicates,
-  setSquadPeopleDuplicates,
-  type SquadPeopleBody,
   type SquadPersonRecord,
 } from "@/lib/planner/squadPeopleClient";
 import { getSprintWorkingDayCountInWindow, totalWorkingHoursForSprint } from "@/lib/scheduler/calendar";
 import {
-  capacityDayBreakdownCopy,
   DEFAULT_DEV_HOURS_PER_DAY,
   sprintCapacityBreakdown,
 } from "@/lib/scheduler/capacityBreakdown";
 import { useSharedSprintSettings } from "@/lib/planner/sharedSprintSettingsClient";
 import type { Resource } from "@/lib/scheduler/types";
 import { usePlannerStore } from "@/store/usePlannerStore";
+import {
+  byName,
+  groupBorrowedBySquadAndTitle,
+  TEAM_SECTIONS,
+  type SectionKey,
+} from "@/components/resources/myPeople/grouping";
+import { CapacityCalcDialog, DuplicateHomesNotice, RemovedTag } from "@/components/resources/myPeople/parts";
 
-type SectionKey = PersonTitle | "untitled";
-
-const TEAM_SECTIONS: Array<{ title: PersonTitle; phaseClass: string }> = [
-  { title: "Backend", phaseClass: "phase-be" },
-  { title: "Frontend", phaseClass: "phase-fe" },
-  { title: "Mobile", phaseClass: "phase-mo" },
-  { title: "Quality Control", phaseClass: "phase-qc" },
-];
-
-const byName = (a: SquadPersonRecord, b: SquadPersonRecord) => a.name.localeCompare(b.name);
-
-const titleRank = (title: PersonTitle | null | undefined): number => {
-  if (!title) return PERSON_TITLES.length;
-  const index = PERSON_TITLES.indexOf(title);
-  return index < 0 ? PERSON_TITLES.length : index;
-};
-
-const byTitleThenName = (a: SquadPersonRecord, b: SquadPersonRecord) => {
-  const byTitle = titleRank(a.accessTitle) - titleRank(b.accessTitle);
-  if (byTitle !== 0) return byTitle;
-  return byName(a, b);
-};
-
-type BorrowedSquadGroup = {
-  squadKey: string;
-  squadLabel: string;
-  people: SquadPersonRecord[];
-};
-
-const groupBorrowedBySquadAndTitle = (borrowed: SquadPersonRecord[]): BorrowedSquadGroup[] => {
-  const bySquad = new Map<string, SquadPersonRecord[]>();
-  for (const person of borrowed) {
-    const squadKey =
-      !person.homeSquadId || person.homeSquadName === "No home" ? "__no_home__" : person.homeSquadId;
-    const list = bySquad.get(squadKey) ?? [];
-    list.push(person);
-    bySquad.set(squadKey, list);
-  }
-  const groups: BorrowedSquadGroup[] = [...bySquad.entries()].map(([squadKey, people]) => {
-    const sample = people[0];
-    const squadLabel =
-      squadKey === "__no_home__"
-        ? "No home"
-        : sample?.homeSquadName?.trim() || sample?.homeSquadId || squadKey;
-    return {
-      squadKey,
-      squadLabel,
-      people: [...people].sort(byTitleThenName),
-    };
-  });
-  groups.sort((a, b) => {
-    if (a.squadKey === "__no_home__") return 1;
-    if (b.squadKey === "__no_home__") return -1;
-    return a.squadLabel.localeCompare(b.squadLabel);
-  });
-  return groups;
-};
-
-function RemovedTag({ person }: { person: SquadPersonRecord }) {
-  if (!person.removed) return null;
-  return (
-    <span className="tag shrink-0 bg-rose-100 text-[10px] font-semibold text-rose-800" title="Removed from Access">
-      Removed
-    </span>
-  );
-}
 
 /**
  * My People: fixed title sections for the open squad, then people borrowed from other squads.
@@ -395,47 +333,12 @@ export function MyPeoplePage() {
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden">
       {isSuperAdmin && duplicates.length > 0 ? (
-        <div className="shrink-0 space-y-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
-          <p className="font-semibold">Pick a home squad before these people can be added again.</p>
-          {duplicates.map((row) => (
-            <label key={row.accountId} className="flex flex-wrap items-center gap-2">
-              <span className="font-medium">{row.resourceName}</span>
-              <select
-                className="field-input px-2 py-1 text-xs"
-                defaultValue=""
-                onChange={(event) => {
-                  const squadId = event.target.value;
-                  if (!squadId) return;
-                  void (async () => {
-                    const response = await fetch("/api/people", {
-                      method: "PUT",
-                      headers: { "Content-Type": "application/json", ...squadHeaders },
-                      body: JSON.stringify({ accountId: row.accountId, squadId }),
-                    });
-                    const body = (await response.json().catch(() => null)) as {
-                      error?: string;
-                      duplicates?: SquadPeopleBody["duplicates"];
-                    } | null;
-                    if (!response.ok) {
-                      setBanner({ text: body?.error || "Could not save the home squad.", tone: "error" });
-                      return;
-                    }
-                    if (activeSquadId && body?.duplicates) setSquadPeopleDuplicates(activeSquadId, body.duplicates);
-                    setBanner({ text: `${row.resourceName} now belongs to that squad.`, tone: "info" });
-                    if (activeSquadId) void refreshSquadPeople(activeSquadId, true);
-                  })();
-                }}
-              >
-                <option value="">Choose home squad…</option>
-                {row.squads.map((squad) => (
-                  <option key={squad.squadId} value={squad.squadId}>
-                    {squad.squadName}
-                  </option>
-                ))}
-              </select>
-            </label>
-          ))}
-        </div>
+        <DuplicateHomesNotice
+          duplicates={duplicates}
+          squadHeaders={squadHeaders}
+          activeSquadId={activeSquadId}
+          setBanner={setBanner}
+        />
       ) : null}
 
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
@@ -554,39 +457,14 @@ export function MyPeoplePage() {
       ) : null}
 
       {calcInfoOpen ? (
-        <div
-          className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-900/50 p-4"
-          onClick={() => setCalcInfoOpen(false)}
-          role="presentation"
-        >
-          <div
-            className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-4 shadow-xl"
-            onClick={(event) => event.stopPropagation()}
-            role="dialog"
-            aria-modal="true"
-          >
-            <h3 className="text-base font-semibold text-slate-900">Capacity & utilization</h3>
-            <div className="mt-2 space-y-1 text-[12px] text-slate-700">
-              <p>
-                Working days: <span className="font-bold">{sprintWorkingDays}</span>
-              </p>
-              <p>
-                Total: <span className="font-bold">{Math.round(totalWorkingHours)}h</span> ({sprintWorkingDays} × {config.hoursPerDay}h/day)
-              </p>
-              <p>
-                Dev: <span className="font-bold">{capacityBreakdown.devHours}h</span> · Preparations:{" "}
-                <span className="font-bold">{capacityBreakdown.prepHours}h</span>
-              </p>
-              <p className="text-slate-600">{capacityDayBreakdownCopy(config.hoursPerDay, devHoursPerDay)}</p>
-              <p className="text-slate-600">Taken / Rem uses dev capacity only. UAT and Production stories are excluded from Taken.</p>
-            </div>
-            <div className="mt-3 flex justify-end">
-              <button type="button" className="btn-primary px-3 py-1.5 text-[12px]" onClick={() => setCalcInfoOpen(false)}>
-                Close
-              </button>
-            </div>
-          </div>
-        </div>
+        <CapacityCalcDialog
+          config={config}
+          capacityBreakdown={capacityBreakdown}
+          sprintWorkingDays={sprintWorkingDays}
+          totalWorkingHours={totalWorkingHours}
+          devHoursPerDay={devHoursPerDay}
+          onClose={() => setCalcInfoOpen(false)}
+        />
       ) : null}
 
       <ResourceInsightModal
