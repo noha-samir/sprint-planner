@@ -21,7 +21,6 @@ import {
 import { getPlannerServerReadySquadId, subscribePlannerServerReady } from "@/lib/planner/plannerServerReady";
 import { getCurrentStoryPhase, getStatusPhase, type StoryPhase } from "@/lib/scheduler/currentPhase";
 import { mobileAppLabel } from "@/lib/scheduler/mobilePlatform";
-import { storyPhasePlanFromTask } from "@/lib/scheduler/storyTimelineEntries";
 import { getTasksNeedingRemark } from "@/lib/planner/pendingMarkProgress";
 import { copySelectedStoriesToClipboard } from "@/lib/planner/copySelectedStories";
 import {
@@ -68,7 +67,6 @@ import {
   type MobileAppFlag,
   type Resource,
   type Task,
-  type TaskReplanStep,
 } from "@/lib/scheduler/types";
 import { useSquadPeople } from "@/components/resources/useSquadPeople";
 import { filterAssignableResources } from "@/lib/planner/assignableResources";
@@ -90,7 +88,6 @@ import {
   type JiraPushConflictChoice,
   type JiraPushConflictStory,
 } from "@/components/sync/JiraPushConflictDialog";
-import { StoryPhaseFlow } from "@/components/timeline/StoryPhaseFlow";
 import { activeSprintTasks } from "@/store/taskRules";
 import { taskStatuses, usePlannerStore } from "@/store/usePlannerStore";
 import { useJiraSyncStore } from "@/store/useJiraSyncStore";
@@ -134,15 +131,12 @@ import {
   clampHours,
   defaultVisibleStatuses,
   developmentHours,
-  fmt,
   fmtDateOnly,
   fmtTimeOnly,
   formatTagLabel,
   lastJiraSyncLabel,
   openAssigneeInsight,
   pendingChangesSignature,
-  replanStepOptions,
-  replanStepSelectValue,
   splitTodoLines,
   storyDisplayName,
   storyLabelForSync,
@@ -169,6 +163,7 @@ import {
   searchMissingJiraStories,
 } from "./taskTable/jiraRequests";
 import { runJiraPullForTasks, runJiraPushForTasks } from "./taskTable/jiraSync";
+import { DeleteStoryDialog, StoryTagsDialog, StoryTimelineDialog, StoryTodoDialog } from "./taskTable/storyDialogs";
 
 /** Main sprint table on the dashboard. */
 export function TaskTable() {
@@ -4817,138 +4812,16 @@ export function TaskTable() {
         </table>
       </div>
       {selectedTimelineTask && selectedTimelineComputed && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
-          onClick={() => setSelectedTimelineTaskId(null)}
-        >
-          <div
-            className="max-h-[85vh] w-full max-w-6xl overflow-auto rounded-2xl border border-slate-300 bg-white p-5 shadow-xl"
-            onClick={(event) => event.stopPropagation()}
-          >
-            <div className="mb-3 flex items-start justify-between">
-              <div>
-                <h3 className="text-lg font-semibold text-slate-900">
-                  Story Timeline:{" "}
-                  {(() => {
-                    const href = storyHref(selectedTimelineTask.storyLink);
-                    const label =
-                      selectedTimelineTask.storyName ||
-                      selectedTimelineTask.storyLink ||
-                      selectedTimelineTask.id;
-                    return href ? (
-                    <a
-                      href={href}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-blue-700 underline"
-                    >
-                      {label}
-                    </a>
-                    ) : (
-                      label
-                    );
-                  })()}
-                </h3>
-                <p className="text-sm text-slate-600">
-                  Status: {selectedTimelineTask.status}
-                  {" · "}
-                  UAT release:{" "}
-                  {selectedTimelineNoReleaseLabel ??
-                    (selectedTimelineComputed.releaseDate
-                      ? fmt(selectedTimelineComputed.releaseDate)
-                      : "Pending schedule")}
-                  {selectedTimelineNoReleaseLabel ? (
-                    <>
-                      {" · "}
-                      Production: {selectedTimelineNoReleaseLabel}
-                    </>
-                  ) : selectedTimelineComputed.productionReleaseDate ? (
-                    <>
-                      {" · "}
-                      Production: {fmt(selectedTimelineComputed.productionReleaseDate)}
-                    </>
-                  ) : null}
-                </p>
-                {selectedTimelineComputed.bufferEnd &&
-                selectedTimelineComputed.releaseDate &&
-                Math.abs(
-                  selectedTimelineComputed.bufferEnd.getTime() -
-                    selectedTimelineComputed.releaseDate.getTime(),
-                ) > 60_000 ? (
-                  <p className="mt-1 text-[12px] text-slate-500">
-                    Schedule work ends {fmt(selectedTimelineComputed.bufferEnd)} (last phase). UAT release can
-                    differ when release-group alignment or Mark Progress freeze applies — use{" "}
-                    <span className="font-semibold">Mark Progress Now</span> to refresh both together.
-                  </p>
-                ) : null}
-                {pendingMarkProgressIds.has(selectedTimelineTask.id) ? (
-                  <p className="mt-1 text-[12px] font-medium text-violet-800">
-                    Need remark: this story needs Mark Progress Now to refresh Cur dates after hours/schedule edits.
-                  </p>
-                ) : null}
-                {isEditor ? (
-                  <label className="mt-2 flex items-center gap-2 text-[13px] font-medium text-slate-700">
-                    <span>Replan from step:</span>
-                    <select
-                      className="field-input w-auto min-w-[13.5rem] px-2 py-1 text-[13px]"
-                      value={replanStepSelectValue(selectedTimelineTask.replanFromStep)}
-                      onChange={(event) =>
-                        updateTask(selectedTimelineTask.id, {
-                          replanFromStep: event.target.value as TaskReplanStep,
-                        })
-                      }
-                    >
-                      {replanStepOptions.map((option) => (
-                        <option key={option.value} value={option.value}>
-                          {option.label}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                ) : null}
-                <p className="mt-1 text-[12px] text-slate-500">
-                  {selectedTimelineTask.replanFromStep === "Buffer"
-                    ? "Legacy buffer-only replan — only buffer hours remain scheduled."
-                    : replanStepOptions.find(
-                        (option) => option.value === replanStepSelectValue(selectedTimelineTask.replanFromStep),
-                      )?.hint}
-                </p>
-              </div>
-              <button
-                className="btn-secondary px-2 py-1 text-[13px]"
-                title="Close the timeline"
-                onClick={() => setSelectedTimelineTaskId(null)}
-              >
-                Close
-              </button>
-            </div>
-            <div className="mb-3 flex flex-wrap gap-2 text-[13px]">
-              {(selectedTimelineTask.integrationFlags?.needsDevOps ?? false) && (
-                <span className="tag bg-violet-100 text-violet-800">DevOps Needed</span>
-              )}
-              {(selectedTimelineTask.integrationFlags?.needsCdc ?? false) && (
-                <span className="tag bg-violet-100 text-violet-800">CDC Needed</span>
-              )}
-              {(selectedTimelineTask.integrationFlags?.needsDbSync ?? false) && (
-                <span className="tag bg-violet-100 text-violet-800">DB Sync Needed</span>
-              )}
-              {(selectedTimelineTask.integrationFlags?.needsOtherSquad ?? false) && (
-                <span className="tag bg-violet-100 text-violet-800">Other Squad Needed</span>
-              )}
-              {(selectedTimelineTask.integrationFlags?.needsThirdParty ?? false) && (
-                <span className="tag bg-violet-100 text-violet-800">Third Party Needed</span>
-              )}
-            </div>
-            <section className="mt-1">
-              <h4 className="mb-2 text-[11px] font-bold uppercase tracking-wide text-slate-500">Schedule flow</h4>
-              <StoryPhaseFlow
-                task={selectedTimelineComputed}
-                currentPhase={modalCurrentPhase}
-                phasePlan={storyPhasePlanFromTask(selectedTimelineTask)}
-              />
-            </section>
-          </div>
-        </div>
+        <StoryTimelineDialog
+          task={selectedTimelineTask}
+          computed={selectedTimelineComputed}
+          noReleaseLabel={selectedTimelineNoReleaseLabel}
+          needsRemark={pendingMarkProgressIds.has(selectedTimelineTask.id)}
+          isEditor={isEditor}
+          currentPhase={modalCurrentPhase}
+          onReplanStepChange={(replanFromStep) => updateTask(selectedTimelineTask.id, { replanFromStep })}
+          onClose={() => setSelectedTimelineTaskId(null)}
+        />
       )}
       {moStartDateModalTask ? (
         <MobileStartDateModal
@@ -4960,227 +4833,53 @@ export function TaskTable() {
         />
       ) : null}
       {tagModalTask ? (
-        <div
-          className="fixed inset-0 z-[55] flex items-start justify-center overflow-y-auto bg-slate-900/50 p-4 pt-[min(12vh,6rem)]"
-          onClick={() => {
+        <StoryTagsDialog
+          task={tagModalTask}
+          draft={tagInputDraft}
+          onDraftChange={setTagInputDraft}
+          onPatch={(patch) => updateTask(tagModalTask.id, patch)}
+          onClose={() => {
             setTaskTagModalId(null);
             setTagInputDraft("");
           }}
-          role="presentation"
-        >
-          <div
-            className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-5 shadow-xl"
-            onClick={(event) => event.stopPropagation()}
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="task-tags-title"
-          >
-            <h3 id="task-tags-title" className="text-lg font-semibold text-slate-900">
-              Tags
-            </h3>
-            <p className="mt-1 truncate text-sm text-slate-600" title={(tagModalTask.storyName ?? "").trim() || tagModalTask.storyLink || tagModalTask.id}>
-              {(tagModalTask.storyName ?? "").trim() || tagModalTask.storyLink || tagModalTask.id}
-            </p>
-            <div className="mt-3 flex max-h-40 flex-wrap gap-1.5 overflow-y-auto">
-              {(tagModalTask.tags ?? []).map((tag) => (
-                <span
-                  key={tag}
-                  className="inline-flex max-w-full items-center gap-1 rounded-full border border-yellow-200/90 bg-yellow-50 px-2 py-1 text-[13px] font-medium text-yellow-900 shadow-sm"
-                >
-                  <span className="truncate">{tag}</span>
-                  <button
-                    type="button"
-                    className="shrink-0 text-slate-600 hover:text-red-700"
-                    aria-label={`Remove ${tag}`}
-                    title={`Remove the "${tag}" tag`}
-                    onClick={() =>
-                      updateTask(tagModalTask.id, {
-                        tags: (tagModalTask.tags ?? []).filter((item) => item !== tag),
-                      })
-                    }
-                  >
-                    ×
-                  </button>
-                </span>
-              ))}
-            </div>
-            <div className="mt-4 flex gap-2">
-              <input
-                className="field-input min-w-0 flex-1 text-sm"
-                placeholder="New tag"
-                maxLength={48}
-                value={tagInputDraft}
-                onChange={(event) => setTagInputDraft(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") {
-                    event.preventDefault();
-                    const next = tagInputDraft.trim();
-                    if (!next) return;
-                    const cur = tagModalTask.tags ?? [];
-                    if (cur.includes(next) || cur.length >= 20) return;
-                    updateTask(tagModalTask.id, { tags: [...cur, next] });
-                    setTagInputDraft("");
-                  }
-                }}
-              />
-              <button
-                type="button"
-                className="btn-primary shrink-0 px-3 py-2 text-sm"
-                title="Add the typed tag to this story"
-                onClick={() => {
-                  const next = tagInputDraft.trim();
-                  if (!next) return;
-                  const cur = tagModalTask.tags ?? [];
-                  if (cur.includes(next) || cur.length >= 20) return;
-                  updateTask(tagModalTask.id, { tags: [...cur, next] });
-                  setTagInputDraft("");
-                }}
-              >
-                Add
-              </button>
-            </div>
-            <div className="mt-4 flex justify-end">
-              <button
-                type="button"
-                className="btn-secondary px-3 py-1.5 text-sm"
-                title="Close the tags window"
-                onClick={() => {
-                  setTaskTagModalId(null);
-                  setTagInputDraft("");
-                }}
-              >
-                Close
-              </button>
-            </div>
-          </div>
-        </div>
+        />
       ) : null}
       {todoModalTask ? (
-        <div
-          className="fixed inset-0 z-[55] flex items-start justify-center overflow-y-auto bg-slate-900/50 p-4 pt-[min(10vh,5rem)]"
-          onClick={() => setTaskTodoModalId(null)}
-          role="presentation"
-        >
-          <div
-            className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-5 shadow-xl"
-            onClick={(event) => event.stopPropagation()}
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="task-todo-title"
-          >
-            <h3 id="task-todo-title" className="text-lg font-semibold text-slate-900">
-              Todo
-            </h3>
-            <p className="mt-1 truncate text-sm text-slate-600" title={(todoModalTask.storyName ?? "").trim() || todoModalTask.storyLink || todoModalTask.id}>
-              {(todoModalTask.storyName ?? "").trim() || todoModalTask.storyLink || todoModalTask.id}
-            </p>
-            {splitTodoLines(todoModalDraft).length > 0 ? (
-              <ul className="mt-4 max-h-48 list-inside list-disc space-y-1 overflow-y-auto text-sm text-slate-800">
-                {splitTodoLines(todoModalDraft).map((line, index) => (
-                  <li key={`${index}-${line.slice(0, 24)}`} className="pl-0.5">
-                    {line}
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="mt-4 text-sm text-slate-500">No todo items yet. {isEditor ? "Add lines below (one per item)." : ""}</p>
-            )}
-            {isEditor ? (
-              <label className="mt-4 block space-y-1">
-                <span className="text-[13px] font-medium text-slate-600">Edit (one line per point)</span>
-                <textarea
-                  className="field-input min-h-[9rem] w-full resize-y font-mono text-sm"
-                  placeholder={"e.g.\nAPI contract\nQA sign-off"}
-                  value={todoModalDraft}
-                  onChange={(event) => setTodoModalDraft(event.target.value)}
-                />
-              </label>
-            ) : null}
-            <div className="mt-4 flex justify-end gap-2">
-              <button
-                type="button"
-                className="btn-secondary px-3 py-1.5 text-sm"
-                title={isEditor ? "Close without saving todo changes" : "Close the todo list"}
-                onClick={() => setTaskTodoModalId(null)}
-              >
-                {isEditor ? "Cancel" : "Close"}
-              </button>
-              {isEditor ? (
-                <button
-                  type="button"
-                  className="btn-primary px-3 py-1.5 text-sm"
-                  title="Save the todo list"
-                  onClick={() => {
-                    updateTask(todoModalTask.id, { taskNotes: todoModalDraft });
-                    setTaskTodoModalId(null);
-                  }}
-                >
-                  Save
-                </button>
-              ) : null}
-            </div>
-          </div>
-        </div>
+        <StoryTodoDialog
+          task={todoModalTask}
+          draft={todoModalDraft}
+          isEditor={isEditor}
+          onDraftChange={setTodoModalDraft}
+          onSave={() => {
+            updateTask(todoModalTask.id, { taskNotes: todoModalDraft });
+            setTaskTodoModalId(null);
+          }}
+          onClose={() => setTaskTodoModalId(null)}
+        />
       ) : null}
       {taskPendingDelete ? (
-        <div
-          className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/50 p-4"
-          onClick={() => setTaskPendingDelete(null)}
-          role="presentation"
-        >
-          <div
-            className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-5 shadow-xl"
-            onClick={(event) => event.stopPropagation()}
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="delete-task-title"
-          >
-            <h3 id="delete-task-title" className="text-lg font-semibold text-slate-900">
-              Remove task?
-            </h3>
-            <p className="mt-2 text-sm text-slate-600">
-              {(() => {
-                const t = tasks.find((item) => item.id === taskPendingDelete);
-                const label = t
-                  ? (t.storyName ?? "").trim() || t.storyLink.trim() || t.id
-                  : "This task";
-                return `This will remove the task “${label}” from the planner. This cannot be undone.`;
-              })()}
-            </p>
-            <div className="mt-4 flex justify-end gap-2">
-              <button
-                type="button"
-                className="btn-secondary px-3 py-1.5 text-sm"
-                title="Keep the task"
-                onClick={() => setTaskPendingDelete(null)}
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                className="btn-danger px-3 py-1.5 text-sm"
-                title="Remove this task from the planner (cannot be undone)"
-                onClick={() => {
-                  const id = taskPendingDelete;
-                  removeTask(id);
-                  setTaskPendingDelete(null);
-                  if (id && taskTagModalId === id) {
-                    setTaskTagModalId(null);
-                    setTagInputDraft("");
-                  }
-                  if (id && taskTodoModalId === id) {
-                    setTaskTodoModalId(null);
-                  }
-                  if (id && moStartDateModalId === id) {
-                    setMoStartDateModalId(null);
-                  }
-                }}
-              >
-                Remove Task
-              </button>
-            </div>
-          </div>
-        </div>
+        <DeleteStoryDialog
+          label={(() => {
+            const t = tasks.find((item) => item.id === taskPendingDelete);
+            return t ? (t.storyName ?? "").trim() || t.storyLink.trim() || t.id : "This task";
+          })()}
+          onCancel={() => setTaskPendingDelete(null)}
+          onConfirm={() => {
+            const id = taskPendingDelete;
+            removeTask(id);
+            setTaskPendingDelete(null);
+            if (id && taskTagModalId === id) {
+              setTaskTagModalId(null);
+              setTagInputDraft("");
+            }
+            if (id && taskTodoModalId === id) {
+              setTaskTodoModalId(null);
+            }
+            if (id && moStartDateModalId === id) {
+              setMoStartDateModalId(null);
+            }
+          }}
+        />
       ) : null}
       {isAddTaskOpen ? (
         <AddTaskModal
