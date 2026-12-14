@@ -1,7 +1,7 @@
 "use client";
 
 /** My People tab: the open squad's people grouped by title. */
-import { useEffect, useMemo, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, type KeyboardEvent, type ReactNode } from "react";
 import { useSession } from "next-auth/react";
 import { PersonTitleTag } from "@/components/common/PersonTitleTag";
 import { sessionCapabilities } from "@/lib/access/control";
@@ -150,9 +150,12 @@ export function MyPeoplePage() {
       ),
     [boardReady, resources],
   );
-  const resourceForPerson = (person: SquadPersonRecord) =>
-    (person.accountId ? resourceByAccount.get(person.accountId) : undefined) ??
-    resourceByName.get(person.name.trim().toLowerCase());
+  const resourceForPerson = useCallback(
+    (person: SquadPersonRecord) =>
+      (person.accountId ? resourceByAccount.get(person.accountId) : undefined) ??
+      resourceByName.get(person.name.trim().toLowerCase()),
+    [resourceByAccount, resourceByName],
+  );
 
   useEffect(() => {
     if (!peopleBody) return;
@@ -212,7 +215,7 @@ export function MyPeoplePage() {
     }
     for (const list of home.values()) list.sort(byName);
     return { home, borrowedGroups: groupBorrowedBySquadAndTitle(borrowed) };
-  }, [roster, resourceByName, resourceByAccount]);
+  }, [roster, resourceForPerson]);
 
   const borrowedCount = useMemo(
     () => sections.borrowedGroups.reduce((sum, group) => sum + group.people.length, 0),
