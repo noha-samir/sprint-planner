@@ -9,7 +9,7 @@ import {
   getProductionReleaseDateFrom,
 } from "@/lib/scheduler/calendar";
 import { sessionCapabilities } from "@/lib/access/control";
-import { isJiraStoryLink, buildJiraIssueBrowseUrl, parseJiraIssueKey, listBoardOpenSprints, partitionJiraSprintAdd, partitionJiraSprintClear, taskMatchesJiraSprintFilter, type JiraSprintFilter, buildSubtaskStatusChips, isTaskEligibleForJiraPull, isTaskEligibleForJiraSync, listBulkSyncLeftOutStories, resolveTaskForJiraSync, JIRA_NEEDS_PUSH_TAG, JIRA_SYNC_ADDED_TAG, withoutLegacyNeedsPushTag, buildRevertToJiraPatch, formatJiraPendingChangesHint, formatRevertToJiraHint, listJiraPendingChanges, type JiraPendingChange, type RemoteChangedTask, PULL_SUGGEST_INTERVAL_MS, storiesSafeToSuggestPull, tasksEligibleForPullSuggestion, tasksForSuggestedPull, formatBulkSyncConfirmMessage, formatBulkSyncSummaryModel, bulkSyncHasActionErrors, type BulkSyncTaskResult, formatJiraStatusJumpWarning, jiraStatusJump, formatBulkPullConfirmMessage, formatBulkPullSummaryModel, withDiscoverWarning, bulkPullHasActionErrors, type BulkPullTaskResult, isActionFailureMessage, appendSummaryGroups, buildBulkSummaryResult, emphasizeMessage } from "@/lib/tracker/shared";
+import { isJiraStoryLink, buildJiraIssueBrowseUrl, parseJiraIssueKey, listBoardOpenSprints, partitionJiraSprintAdd, partitionJiraSprintClear, taskMatchesJiraSprintFilter, type JiraSprintFilter, buildSubtaskStatusChips, isTaskEligibleForJiraPull, isTaskEligibleForJiraSync, listBulkSyncLeftOutStories, resolveTaskForJiraSync, JIRA_NEEDS_PUSH_TAG, JIRA_SYNC_ADDED_TAG, buildRevertToJiraPatch, formatJiraPendingChangesHint, formatRevertToJiraHint, listJiraPendingChanges, type JiraPendingChange, type RemoteChangedTask, PULL_SUGGEST_INTERVAL_MS, storiesSafeToSuggestPull, tasksEligibleForPullSuggestion, tasksForSuggestedPull, formatBulkSyncConfirmMessage, formatJiraStatusJumpWarning, jiraStatusJump, formatBulkPullConfirmMessage } from "@/lib/tracker/shared";
 import { issueTypeChipClass } from "@/lib/ui/issueTypeChip";
 import {
   buildIssueTypeFilterOptions,
@@ -56,11 +56,7 @@ import {
 } from "@/lib/planner/jiraTaskFlowCopy";
 import { gatherZeroHourTickets } from "@/lib/planner/zeroHourTickets";
 import { buildReleaseGroupColorMap } from "@/lib/planner/releaseGroupColors";
-import { savePlannerAfterJiraSync } from "@/lib/planner/flushPlannerState";
-import { mapWithConcurrency } from "@/lib/async/mapWithConcurrency";
-import { usePlannerSaveStore } from "@/store/usePlannerSaveStore";
 import {
-  peopleFromResources,
   resourceDisplayName,
   isBlockedEngineeringAssignee,
   formatSubtaskAssigneesOutsideRole,
@@ -130,8 +126,6 @@ import {
   DETAILS_ESTIMATE_COLUMNS,
   DETAILS_ESTIMATE_GRID_TEMPLATE,
   DETAILS_ESTIMATE_TOTAL_PERCENT,
-  JIRA_PULL_CONCURRENCY,
-  JIRA_SYNC_CONCURRENCY,
   PM_REFRESH_DEBOUNCE_MS,
   RELEASE_GROUP_HELP,
   assigneeLabel,
@@ -144,7 +138,6 @@ import {
   fmtDateOnly,
   fmtTimeOnly,
   formatTagLabel,
-  jiraSyncSaveFailureMessage,
   lastJiraSyncLabel,
   openAssigneeInsight,
   pendingChangesSignature,
@@ -152,6 +145,7 @@ import {
   replanStepSelectValue,
   splitTodoLines,
   storyDisplayName,
+  storyLabelForSync,
   storyHref,
   toggleName,
   toolbarTriggerClass,
@@ -171,11 +165,10 @@ import {
   ToolbarMenuChevron,
 } from "./taskTable/parts";
 import {
-  fetchWithOneRetry,
-  jiraRequestFailureMessage,
-  readJsonBody,
+  checkRemoteJiraChanges,
   searchMissingJiraStories,
 } from "./taskTable/jiraRequests";
+import { runJiraPullForTasks, runJiraPushForTasks } from "./taskTable/jiraSync";
 
 /** Main sprint table on the dashboard. */
 export function TaskTable() {
@@ -231,11 +224,6 @@ export function TaskTable() {
   const jiraSyncActive = useJiraSyncStore((state) => state.active);
   const jiraSyncMode = useJiraSyncStore((state) => state.mode);
   const jiraSyncPhase = useJiraSyncStore((state) => state.phase);
-  const startJiraSync = useJiraSyncStore((state) => state.start);
-  const markJiraRunning = useJiraSyncStore((state) => state.markRunning);
-  const markJiraDone = useJiraSyncStore((state) => state.markDone);
-  const setJiraSyncPhase = useJiraSyncStore((state) => state.setPhase);
-  const finishJiraSync = useJiraSyncStore((state) => state.finish);
   const jiraSyncPreparing = useJiraSyncStore((state) => state.preparing);
   const setJiraSyncPreparing = useJiraSyncStore((state) => state.setPreparing);
   const [pushConflict, setPushConflict] = useState<{
@@ -1121,10 +1109,6 @@ export function TaskTable() {
     return resolveTaskForJiraSync(fresh, linkInputsRef.current[taskId]?.value);
   };
 
-  const plannerPeopleForJira = () => peopleFromResources(resources);
-
-  const storyLabelForSync = (task: Task) => task.storyName.trim() || task.storyLink.trim() || task.id;
-
   const closeBulkStoryMenu = () => {
     setIsBulkStoryMenuOpen(false);
     setBulkStorySubmenu(null);
@@ -1142,151 +1126,6 @@ export function TaskTable() {
     }, 0);
   };
 
-  /**
-   * Pull stories from Jira one by one, apply patches, save the planner, and show the result banner.
-   * Shared by Pull from Jira and the push dialog's "Pull first".
-   * @param squadId - Active squad (sent as x-squad-id).
-   * @param tasksToPull - Stories with a Jira link that are not Discoped.
-   * @param options.skippedCount - Selected rows left out of the pull (summary only).
-   * @param options.discoverWarning - Extra warning from EM discovery.
-   * @param options.headlinePrefix - Line shown before the pull headline.
-   * @param options.forceSave - Save even when no story pulled (e.g. stories were just imported).
-   * @param options.addedTaskIds - Stories just imported from Jira (kept if the save has to merge with another save).
-   * Side effects: updates tasks (adds Needs push when status came from subtasks) and saves planner state.
-   */
-  const runJiraPullForTasks = async (
-    squadId: string,
-    tasksToPull: Task[],
-    options: {
-      skippedCount: number;
-      discoverWarning?: string | null;
-      headlinePrefix?: string;
-      forceSave?: boolean;
-      addedTaskIds?: string[];
-    },
-  ) => {
-    startJiraSync({
-      mode: "pull",
-      tasks: tasksToPull.map((task) => ({ taskId: task.id, storyName: storyLabelForSync(task) })),
-    });
-
-    const results: BulkPullTaskResult[] = [];
-    const pulledPatches: Array<{ id: string; patch: Partial<Task> }> = [];
-    let synced = 0;
-    let failed = 0;
-    const plannerPeople = plannerPeopleForJira();
-
-    await mapWithConcurrency(tasksToPull, JIRA_PULL_CONCURRENCY, async (task) => {
-      markJiraRunning(task.id);
-      try {
-        const response = await fetchWithOneRetry(() =>
-          fetch(`/api/tracker/stories/${encodeURIComponent(task.id)}/pull`, {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              "x-squad-id": squadId,
-            },
-            body: JSON.stringify({ task, plannerPeople }),
-          }),
-        );
-        const body = await readJsonBody<{
-          error: string;
-          patch: Partial<Task>;
-          jira: Task["jira"];
-          warnings: string[];
-          statusFromChildren: BulkPullTaskResult["statusFromChildren"];
-        }>(response);
-        if (!response.ok) {
-          failed += 1;
-          const error = body.error ?? jiraRequestFailureMessage("Pull", response.status);
-          markJiraDone({ taskId: task.id, ok: false, error });
-          results.push({
-            taskId: task.id,
-            storyName: storyLabelForSync(task),
-            ok: false,
-            error,
-          });
-          return;
-        }
-        synced += 1;
-        if (body.patch) {
-          // Hours / assignees / status changes light Need remark; jira meta alone does not.
-          // A child-driven status shows "Needs push" through jira.syncedFields, so the legacy tag is dropped.
-          const currentTags = usePlannerStore.getState().tasks.find((item) => item.id === task.id)?.tags;
-          const cleanedTags = withoutLegacyNeedsPushTag(currentTags);
-          const patch: Partial<Task> =
-            cleanedTags !== currentTags ? { ...body.patch, tags: cleanedTags } : body.patch;
-          pulledPatches.push({ id: task.id, patch });
-        }
-        markJiraDone({ taskId: task.id, ok: true });
-        results.push({
-          taskId: task.id,
-          storyName: storyLabelForSync(task),
-          ok: true,
-          patch: body.patch,
-          jira: body.jira,
-          warnings: body.warnings,
-          statusFromChildren: body.statusFromChildren,
-        });
-      } catch {
-        failed += 1;
-        const error = jiraRequestFailureMessage("Pull");
-        markJiraDone({ taskId: task.id, ok: false, error });
-        results.push({
-          taskId: task.id,
-          storyName: storyLabelForSync(task),
-          ok: false,
-          error,
-        });
-      }
-    });
-
-    // One board recalculation for the whole pull instead of one per story.
-    applyTaskPatches(pulledPatches);
-
-    const pullPayload = { results, synced, failed, skipped: options.skippedCount };
-    const summaryResult = withDiscoverWarning(
-      formatBulkPullSummaryModel(pullPayload),
-      options.discoverWarning,
-      options.headlinePrefix,
-    );
-    if (synced > 0 || options.forceSave) {
-      setJiraSyncPhase("saving");
-      const pulledIds = results.filter((row) => row.ok).map((row) => row.taskId);
-      const saveResult = await savePlannerAfterJiraSync(squadId, [...pulledIds, ...(options.addedTaskIds ?? [])]);
-      if (saveResult !== "saved") {
-        if (saveResult === "conflict") usePlannerSaveStore.getState().markConflict();
-        const failedModel = appendSummaryGroups(summaryResult.model, [
-          {
-            severity: "error",
-            segments: emphasizeMessage(jiraSyncSaveFailureMessage(saveResult, "pull results")),
-            stories: [],
-          },
-        ]);
-        const failedSummary = buildBulkSummaryResult(failedModel);
-        finishJiraSync({
-          summary: failedSummary.text,
-          summaryModel: failedSummary.model,
-          isError: true,
-        });
-        return;
-      }
-    }
-    const hasActionErrors = bulkPullHasActionErrors(pullPayload);
-    const hasSoftWarnings =
-      Boolean(options.discoverWarning) ||
-      results.some(
-        (row) =>
-          Boolean(row.statusFromChildren) ||
-          (row.warnings ?? []).some((message) => !isActionFailureMessage(message)),
-      );
-    finishJiraSync({
-      summary: summaryResult.text,
-      summaryModel: summaryResult.model,
-      isError: hasActionErrors,
-      isWarning: !hasActionErrors && hasSoftWarnings,
-    });
-  };
 
   /** Open the push-conflict dialog and wait for Pull first / Push anyway / Cancel. */
   const askPushConflict = (
@@ -1319,31 +1158,6 @@ export function TaskTable() {
     setPushConfirm(null);
   };
 
-  /**
-   * Ask Jira which stories changed after our last pull/push.
-   * @returns Changed stories, or null when the check failed (push can still continue after confirm).
-   */
-  const checkRemoteJiraChanges = async (squadId: string, tasksToCheck: Task[]): Promise<RemoteChangedTask[] | null> => {
-    try {
-      const response = await fetch("/api/tracker/stories/changes", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "x-squad-id": squadId },
-        body: JSON.stringify({
-          tasks: tasksToCheck.map((task) => ({
-            taskId: task.id,
-            storyLink: task.storyLink,
-            lastPulledAt: task.jira?.lastPulledAt ?? null,
-            lastPushedAt: task.jira?.lastPushedAt ?? null,
-          })),
-        }),
-      });
-      if (!response.ok) return null;
-      const body = (await response.json()) as { changed?: RemoteChangedTask[] };
-      return body.changed ?? [];
-    } catch {
-      return null;
-    }
-  };
 
   /**
    * Put the dashboard back on its usual filters: open sprint, default statuses, every type, all owners.
@@ -1427,7 +1241,7 @@ export function TaskTable() {
           const tasksToPull = changedStories
             .map((story) => taskById.get(story.taskId))
             .filter((task): task is Task => task != null && isTaskEligibleForJiraPull(task));
-          await runJiraPullForTasks(activeSquadId, tasksToPull, {
+          await runJiraPullForTasks(activeSquadId, tasksToPull, resources, {
             skippedCount: 0,
             headlinePrefix: "Pulled Jira changes before push — review and push again.",
           });
@@ -1451,129 +1265,7 @@ export function TaskTable() {
         if (!confirmed) return;
       }
 
-      startJiraSync({
-        mode: "push",
-        tasks: eligibleTasks.map((task) => ({ taskId: task.id, storyName: storyLabelForSync(task) })),
-      });
-
-      const results: BulkSyncTaskResult[] = [];
-      const pushedPatches: Array<{ id: string; patch: Partial<Task> }> = [];
-      let synced = 0;
-      let failed = 0;
-
-      await mapWithConcurrency(eligibleTasks, JIRA_SYNC_CONCURRENCY, async (task) => {
-        markJiraRunning(task.id);
-        try {
-          const response = await fetch(`/api/tracker/stories/${encodeURIComponent(task.id)}/push`, {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              "x-squad-id": activeSquadId,
-            },
-            body: JSON.stringify({ task }),
-          });
-          const body = await readJsonBody<{
-            error: string;
-            jira: Task["jira"];
-            warnings: string[];
-            errors: string[];
-            statusFromChildren: BulkSyncTaskResult["statusFromChildren"];
-          }>(response);
-          if (!response.ok) {
-            failed += 1;
-            const error = body.error ?? jiraRequestFailureMessage("Push", response.status);
-            markJiraDone({ taskId: task.id, ok: false, error });
-            results.push({
-              taskId: task.id,
-              storyName: storyLabelForSync(task),
-              ok: false,
-              error,
-            });
-            return;
-          }
-          synced += 1;
-          if (body.jira || body.statusFromChildren) {
-            const latestTags = usePlannerStore.getState().tasks.find((item) => item.id === task.id)?.tags;
-            const tags = withoutLegacyNeedsPushTag(latestTags);
-            pushedPatches.push({
-              id: task.id,
-              patch: {
-                ...(body.jira ? { jira: body.jira } : {}),
-                ...(body.statusFromChildren ? { status: body.statusFromChildren.to } : {}),
-                ...(tags !== latestTags ? { tags } : {}),
-              },
-            });
-          }
-          markJiraDone({ taskId: task.id, ok: true });
-          results.push({
-            taskId: task.id,
-            storyName: storyLabelForSync(task),
-            ok: true,
-            jira: body.jira,
-            warnings: body.warnings,
-            errors: body.errors,
-            statusFromChildren: body.statusFromChildren,
-          });
-        } catch {
-          failed += 1;
-          const error = jiraRequestFailureMessage("Push");
-          markJiraDone({ taskId: task.id, ok: false, error });
-          results.push({
-            taskId: task.id,
-            storyName: storyLabelForSync(task),
-            ok: false,
-            error,
-          });
-        }
-      });
-
-      // One board recalculation for the whole push instead of one per story.
-      applyTaskPatches(pushedPatches);
-
-      const summaryResult = formatBulkSyncSummaryModel({
-        results,
-        synced,
-        failed,
-        skipped: Math.max(0, selectedTasksForSync.length - eligibleTasks.length),
-      });
-      const syncPayload = {
-        results,
-        synced,
-        failed,
-        skipped: Math.max(0, selectedTasksForSync.length - eligibleTasks.length),
-      };
-      if (synced > 0) {
-        setJiraSyncPhase("saving");
-        const pushedIds = results.filter((row) => row.ok).map((row) => row.taskId);
-        const saveResult = await savePlannerAfterJiraSync(activeSquadId, pushedIds);
-        if (saveResult !== "saved") {
-          if (saveResult === "conflict") usePlannerSaveStore.getState().markConflict();
-          const failedModel = appendSummaryGroups(summaryResult.model, [
-            {
-              severity: "error",
-              segments: emphasizeMessage(jiraSyncSaveFailureMessage(saveResult, "changes")),
-              stories: [],
-            },
-          ]);
-          const failedSummary = buildBulkSummaryResult(failedModel);
-          finishJiraSync({
-            summary: failedSummary.text,
-            summaryModel: failedSummary.model,
-            isError: true,
-          });
-          return;
-        }
-      }
-      finishJiraSync({
-        summary: summaryResult.text,
-        summaryModel: summaryResult.model,
-        isError: bulkSyncHasActionErrors(syncPayload),
-        isWarning:
-          !bulkSyncHasActionErrors(syncPayload) &&
-          results.some((row) =>
-            (row.warnings ?? []).some((message) => !isActionFailureMessage(message)),
-          ),
-      });
+      await runJiraPushForTasks(activeSquadId, eligibleTasks, Math.max(0, selectedTasksForSync.length - eligibleTasks.length));
     });
   };
 
@@ -1691,7 +1383,7 @@ export function TaskTable() {
           ? `Added ${missingStories.length === 1 ? "1 story" : `${missingStories.length} stories`} from Jira that ${missingStories.length === 1 ? "was" : "were"} not on the dashboard.`
           : "";
 
-      await runJiraPullForTasks(activeSquadId, tasksToPull, {
+      await runJiraPullForTasks(activeSquadId, tasksToPull, resources, {
         skippedCount: Math.max(0, selectedTasksForSync.length - eligibleTasks.length),
         discoverWarning,
         headlinePrefix: importedLine,
@@ -1798,7 +1490,7 @@ export function TaskTable() {
         found.stories.length > 0
           ? `Added ${found.stories.length === 1 ? "1 story" : `${found.stories.length} stories`} from Jira that ${found.stories.length === 1 ? "was" : "were"} not on the dashboard.`
           : "";
-      await runJiraPullForTasks(squadId, tasksToPull, {
+      await runJiraPullForTasks(squadId, tasksToPull, resources, {
         skippedCount,
         discoverWarning: found.warning ?? found.error,
         headlinePrefix: importedLine,

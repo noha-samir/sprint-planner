@@ -1,4 +1,6 @@
 /** Browser-side request helpers for the task table's Jira actions. */
+import type { RemoteChangedTask } from "@/lib/tracker/shared";
+import type { Task } from "@/lib/scheduler/types";
 import { usePlannerStore } from "@/store/usePlannerStore";
 import { JIRA_RETRY_DELAY_MS, type DiscoveredBoardStory } from "./helpers";
 
@@ -85,5 +87,31 @@ export const searchMissingJiraStories = async (
     return { stories: body.stories ?? [], warning: warning || null, error: null };
   } catch {
     return { stories: [], warning: null, error: "Failed to search Jira for tickets that are not on the board." };
+  }
+};
+
+/**
+ * Ask Jira which stories changed after our last pull/push.
+ * @returns Changed stories, or null when the check failed (push can still continue after confirm).
+ */
+export const checkRemoteJiraChanges = async (squadId: string, tasksToCheck: Task[]): Promise<RemoteChangedTask[] | null> => {
+  try {
+    const response = await fetch("/api/tracker/stories/changes", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-squad-id": squadId },
+      body: JSON.stringify({
+        tasks: tasksToCheck.map((task) => ({
+          taskId: task.id,
+          storyLink: task.storyLink,
+          lastPulledAt: task.jira?.lastPulledAt ?? null,
+          lastPushedAt: task.jira?.lastPushedAt ?? null,
+        })),
+      }),
+    });
+    if (!response.ok) return null;
+    const body = (await response.json()) as { changed?: RemoteChangedTask[] };
+    return body.changed ?? [];
+  } catch {
+    return null;
   }
 };

@@ -77,6 +77,9 @@ export const storyDisplayName = (task: Pick<Task, "id" | "storyName" | "storyLin
   return "Untitled story";
 };
 
+/** Name shown for a story in Jira sync progress and summaries: name, else link, else id. */
+export const storyLabelForSync = (task: Task) => task.storyName.trim() || task.storyLink.trim() || task.id;
+
 export const RELEASE_GROUP_HELP =
   "Release group: stories with the same name share UAT and production release dates (case-sensitive). Use for bundles that must ship together.";
 
