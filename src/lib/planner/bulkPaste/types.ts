@@ -14,7 +14,8 @@ export interface BulkPasteRow {
   androidHours?: number;
   iosHours?: number;
   needsIos?: boolean;
-  mobileApp?: "none" | "star" | "hubs";
+  /** App id (see board settings) or "none". */
+  mobileApp?: string;
   moStartDate?: string | null;
   qcHours?: number;
   tags?: string[];

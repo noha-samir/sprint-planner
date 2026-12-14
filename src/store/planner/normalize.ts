@@ -3,7 +3,7 @@ import { SPRINT_SETTINGS_DEFAULTS } from "@/lib/scheduler/sharedSprintSettings";
 import { totalWorkingHoursForSprint } from "@/lib/scheduler/calendar";
 import { normalizeJiraSyncedFields } from "@/lib/tracker/shared";
 import { coerceAssigneesForRole } from "@/lib/planner/resourceIdentity";
-import { normalizeMobileAppFlag } from "@/lib/scheduler/mobilePlatform";
+import { normalizeMobileAppFlag } from "@/lib/settings/boardSettings";
 import type { Config, Resource, Task } from "@/lib/scheduler/types";
 import { normalizeTaskStatus } from "@/lib/scheduler/taskStatus";
 import { normalizeReplanStep } from "../replanMerge";

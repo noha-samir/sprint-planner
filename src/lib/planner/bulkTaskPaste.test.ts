@@ -156,6 +156,15 @@ describe("parseBulkTaskPaste", () => {
     });
   });
 
+  it("reads an app added in the board settings by its name", () => {
+    const text = "Order\thttps://jira/1\tMorgan\t8\tAlice\t4\tAvery\t6\tCourier app\tAvery\t5\tQC-One\t2";
+    const apps = [
+      { id: "star", name: "Star", hidden: false },
+      { id: "courier", name: "Courier", hidden: false },
+    ];
+    expect(parseBulkTaskPaste(text, resources, apps).rows[0]).toMatchObject({ mobileApp: "courier", androidHours: 6 });
+  });
+
   it("infers Needs iOS from IOS assignee or hours without a flag column", () => {
     const text = "Order\thttps://jira/1\tMorgan\t8\tAlice\t4\tAvery\t6\tstar\tAvery\t5\tQC-One\t2";
     const result = parseBulkTaskPaste(text, resources);

@@ -1,6 +1,9 @@
 import type { Task } from "@/lib/scheduler/types";
 import { effectiveMobileHours } from "@/lib/scheduler/mobilePlatform";
 import { isStandaloneIssueType, isTechnicalTaskIssueType } from "@/lib/planner/taskIssueFilters";
+import { NO_MOBILE_APP } from "@/lib/settings/boardSettings";
+
+const hasMobileAppFlag = (task: Task): boolean => Boolean(task.mobileApp) && task.mobileApp !== NO_MOBILE_APP;
 
 export type TaskDetailsSummaryChip = {
   key: string;
@@ -97,8 +100,7 @@ const usesDevTestingLabels = (task: Task, mobileHours: number): boolean => {
     mobileHours > 0 ||
     (task.androidDevs?.length ?? 0) > 0 ||
     (task.iosDevs?.length ?? 0) > 0 ||
-    task.mobileApp === "star" ||
-    task.mobileApp === "hubs" ||
+    hasMobileAppFlag(task) ||
     Boolean(task.needsIos);
   const hasFe = task.feHours > 0 || (task.feDevs?.length ?? 0) > 0;
   return hasFe && !hasBe && !hasMob;
@@ -115,7 +117,7 @@ export function buildTaskDetailsSummaryRows(task: Task): TaskDetailsSummaryRow[]
   );
   const mobilePeople =
     (task.androidDevs?.length ?? 0) + (task.iosDevs?.length ?? 0);
-  const hasMobileApp = task.mobileApp === "star" || task.mobileApp === "hubs";
+  const hasMobileApp = hasMobileAppFlag(task);
   const parentStyle = usesDevTestingLabels(task, mobileHours);
 
   const feLabel = parentStyle ? "Dev" : "FE";

@@ -3,7 +3,8 @@
 import { Fragment } from "react";
 import { createPortal } from "react-dom";
 import { type StoryPhase } from "@/lib/scheduler/currentPhase";
-import { mobileAppLabel } from "@/lib/scheduler/mobilePlatform";
+import { mobileAppLabel, mobileAppName, NO_MOBILE_APP, pickableMobileApps } from "@/lib/settings/boardSettings";
+import { useBoardSettings } from "@/lib/settings/boardSettingsClient";
 import {
   type MobileAppFlag,
   type Task,
@@ -59,6 +60,8 @@ export function EstimateCells({
     pmOptions,
     canManageSprintLifecycle,
   } = ctx;
+  const { mobileApps } = useBoardSettings();
+  const appName = mobileAppName(task.mobileApp, mobileApps);
   return (
     <>
       <EstimateCell inline={inline} className="details-group-cell details-group-start min-w-0">
@@ -203,12 +206,12 @@ export function EstimateCells({
                         {task.moStartDate.slice(5)}
                       </span>
                     ) : null}
-                    {task.mobileApp === "star" || task.mobileApp === "hubs" ? (
+                    {appName ? (
                       <span
                         className="mobile-meta-chip"
-                        title={mobileAppLabel(task.mobileApp) ?? undefined}
+                        title={mobileAppLabel(task.mobileApp, mobileApps) ?? undefined}
                       >
-                        {task.mobileApp === "star" ? "Star" : "Hubs"}
+                        {appName}
                       </span>
                     ) : null}
                   </div>
@@ -311,7 +314,7 @@ export function EstimateCells({
                           {isEditor ? (
                             <select
                               className="mobile-options-action mobile-options-select"
-                              value={task.mobileApp ?? "none"}
+                              value={task.mobileApp ?? NO_MOBILE_APP}
                               aria-label="Mobile app flag"
                               onChange={(event) =>
                                 updateTask(task.id, {
@@ -319,13 +322,16 @@ export function EstimateCells({
                                 })
                               }
                             >
-                              <option value="none">None</option>
-                              <option value="star">Star app</option>
-                              <option value="hubs">Hubs app</option>
+                              <option value={NO_MOBILE_APP}>None</option>
+                              {pickableMobileApps(mobileApps, task.mobileApp).map((app) => (
+                                <option key={app.id} value={app.id}>
+                                  {mobileAppLabel(app.id, mobileApps)}
+                                </option>
+                              ))}
                             </select>
                           ) : (
                             <span className="mobile-options-readonly">
-                              {mobileAppLabel(task.mobileApp) ?? "None"}
+                              {mobileAppLabel(task.mobileApp, mobileApps) ?? "None"}
                             </span>
                           )}
                         </div>

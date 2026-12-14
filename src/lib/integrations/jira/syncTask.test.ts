@@ -7,6 +7,10 @@ import { defaultSquadJiraConfig } from "./types";
 import * as client from "./client";
 import * as discoverSubtasks from "./discoverSubtasks";
 
+vi.mock("@/lib/settings/boardSettingsStore", async () => {
+  const { BOARD_SETTINGS_DEFAULTS } = await import("@/lib/settings/boardSettings");
+  return { readBoardSettings: vi.fn(async () => BOARD_SETTINGS_DEFAULTS) };
+});
 vi.mock("@/lib/authz/sessionJiraCredentials", () => ({
   requireJiraApiCredentials: vi.fn(async () => ({
     siteUrl: "https://test.atlassian.net",

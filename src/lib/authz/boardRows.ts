@@ -6,7 +6,7 @@
 import type { AssigneeRole, OwnershipMode, ResourceType, TaskReplanStep } from "@prisma/client";
 import { normalizeJiraSyncedFields } from "@/lib/tracker/shared";
 import { stableStringify } from "@/lib/history/sameSnapshot";
-import { normalizeMobileAppFlag } from "@/lib/scheduler/mobilePlatform";
+import { normalizeMobileAppFlag } from "@/lib/settings/boardSettings";
 
 const asStringArray = (value: unknown): string[] =>
   Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];

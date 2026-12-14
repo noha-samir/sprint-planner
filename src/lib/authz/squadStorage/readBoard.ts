@@ -2,7 +2,7 @@
  * Read path: loads a squad's board from the database and maps it to the client payload shape.
  */
 import { prisma } from "@/lib/db/prisma";
-import { normalizeMobileAppFlag } from "@/lib/scheduler/mobilePlatform";
+import { normalizeMobileAppFlag } from "@/lib/settings/boardSettings";
 import { buildJiraSyncedFields, normalizeJiraSyncedFields } from "@/lib/tracker/shared";
 import { sanitizeSquadKey } from "../permissions";
 

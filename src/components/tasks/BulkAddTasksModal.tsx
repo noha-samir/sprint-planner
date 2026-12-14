@@ -1,6 +1,8 @@
 "use client";
 
 /** Modal grid for adding many tasks at once. */
+import { findMobileAppByText, pickableMobileApps } from "@/lib/settings/boardSettings";
+import { useBoardSettings } from "@/lib/settings/boardSettingsClient";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   applyClipboardPasteToDrafts,
@@ -63,6 +65,7 @@ export function BulkAddTasksModal({ resources, onConfirm, onCancel }: BulkAddTas
   const [pasteMissingLinks, setPasteMissingLinks] = useState(0);
   const focusedCellRef = useRef<{ rowIndex: number; colIndex: number }>({ rowIndex: 0, colIndex: 0 });
   const isDraggingRef = useRef(false);
+  const { mobileApps } = useBoardSettings();
 
   const resourcesByType = useMemo(() => {
     const map: Record<ResourceType, Resource[]> = {
@@ -80,8 +83,8 @@ export function BulkAddTasksModal({ resources, onConfirm, onCancel }: BulkAddTas
   }, [resources]);
 
   const resolvedRows = useMemo(
-    () => draftRows.map((draft) => resolveBulkTaskRow(draft, resources)),
-    [draftRows, resources],
+    () => draftRows.map((draft) => resolveBulkTaskRow(draft, resources, mobileApps)),
+    [draftRows, resources, mobileApps],
   );
 
   const validRows = useMemo(() => resolvedRows.filter((row) => row.isValid), [resolvedRows]);
@@ -314,15 +317,18 @@ export function BulkAddTasksModal({ resources, onConfirm, onCancel }: BulkAddTas
                           ) : column.kind === "mobileApp" ? (
                             <select
                               className="w-full border-0 bg-transparent px-1 py-1.5 text-xs outline-none focus:ring-1 focus:ring-inset focus:ring-blue-400"
-                              value={normalizeAppDraft(draft.mobileAppRaw)}
+                              value={findMobileAppByText(draft.mobileAppRaw, mobileApps)?.id ?? ""}
                               onFocus={() => {
                                 focusedCellRef.current = { rowIndex, colIndex };
                               }}
                               onChange={(event) => updateCell(rowIndex, "mobileAppRaw", event.target.value)}
                             >
                               <option value="">None</option>
-                              <option value="star">Star</option>
-                              <option value="hubs">Hubs</option>
+                              {pickableMobileApps(mobileApps).map((app) => (
+                                <option key={app.id} value={app.id}>
+                                  {app.name}
+                                </option>
+                              ))}
                             </select>
                           ) : column.kind === "hours" ? (
                             <input
@@ -423,9 +429,3 @@ export function BulkAddTasksModal({ resources, onConfirm, onCancel }: BulkAddTas
   );
 }
 
-const normalizeAppDraft = (raw: string): string => {
-  const value = raw.trim().toLowerCase();
-  if (value === "star" || value === "star app") return "star";
-  if (value === "hubs" || value === "hubs app" || value === "hub") return "hubs";
-  return "";
-};

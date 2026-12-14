@@ -137,6 +137,22 @@ describe("buildSubtaskPlan", () => {
     ]);
   });
 
+  it("names the app from the board settings, including an added or renamed one", () => {
+    const config = defaultSquadJiraConfig();
+    config.assigneeMap = { Avery: "mo-1" };
+    const apps = [
+      { id: "star", name: "Stars", hidden: false },
+      { id: "courier", name: "Courier", hidden: true },
+    ];
+    const task = { ...baseTask(), feDevs: [], beDevs: [], androidDevs: ["Avery"], androidHours: 5 };
+    expect(buildSubtaskPlan({ ...task, mobileApp: "courier" }, config, undefined, apps)[0].summary).toBe(
+      "[Android] [Courier app] Pricing Engine",
+    );
+    expect(buildSubtaskPlan({ ...task, mobileApp: "star" }, config, undefined, apps)[0].summary).toBe(
+      "[Android] [Stars app] Pricing Engine",
+    );
+  });
+
   it("creates a 0h subtask when an assignee is present", () => {
     const config = defaultSquadJiraConfig();
     config.assigneeMap = { Jordan: "fe-1" };

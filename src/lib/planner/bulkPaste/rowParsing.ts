@@ -6,6 +6,7 @@ import type { Resource, ResourceType } from "@/lib/scheduler/types";
 import type { BulkPasteParseResult, BulkPasteRow, BulkTaskDraftRow, ClipboardCell } from "./types";
 import { buildResourceSets, parseEstimationHours, resolveAssignees } from "./cellValues";
 import { parseClipboardTable } from "./clipboardTable";
+import { DEFAULT_MOBILE_APPS, findMobileAppByText, NO_MOBILE_APP, type MobileApp } from "@/lib/settings/boardSettings";
 
 const HEADER_FIRST_CELL =
   /^(story\s*name|story\s*link|name|link|be(\s*devs?)?|fe(\s*devs?)?|mo(\s*devs?)?|qc(\s*engineers?)?)$/i;
@@ -14,41 +15,29 @@ const isHeaderRow = (cells: string[]): boolean => HEADER_FIRST_CELL.test(cells[0
 
 const looksLikeMoStartDate = (raw: string): boolean => /^\d{4}-\d{2}-\d{2}/.test(raw.trim());
 
-const looksLikeMobileAppCell = (raw: string): boolean => {
-  const value = raw.trim().toLowerCase();
-  return (
-    value === "" ||
-    value === "star" ||
-    value === "hubs" ||
-    value === "hub" ||
-    value === "star app" ||
-    value === "hubs app"
-  );
-};
+const looksLikeMobileAppCell = (raw: string, apps: readonly MobileApp[]): boolean =>
+  raw.trim() === "" || findMobileAppByText(raw, apps) !== null;
 
-const isCurrentBulkGridPasteRow = (cells: string[]): boolean => {
+const isCurrentBulkGridPasteRow = (cells: string[], apps: readonly MobileApp[]): boolean => {
   if (cells.length < 14) {
     return false;
   }
   if (looksLikeMoStartDate(cells[11] ?? "")) {
     return false;
   }
-  return looksLikeMobileAppCell(cells[8] ?? "");
+  return looksLikeMobileAppCell(cells[8] ?? "", apps);
 };
 
 const clipboardCellsToStrings = (table: ClipboardCell[][]): string[][] =>
   table.map((row) => row.map((cell) => cell.text));
 
-const parseMobileAppFlag = (raw: string): "none" | "star" | "hubs" => {
-  const normalized = raw.trim().toLowerCase();
-  if (normalized === "star" || normalized === "star app") return "star";
-  if (normalized === "hubs" || normalized === "hubs app" || normalized === "hub") return "hubs";
-  return "none";
-};
+const parseMobileAppFlag = (raw: string, apps: readonly MobileApp[]): string =>
+  findMobileAppByText(raw, apps)?.id ?? NO_MOBILE_APP;
 
 const parseRowCells = (
   cells: string[],
   resourceSets: Map<ResourceType, Set<string>>,
+  apps: readonly MobileApp[],
 ): BulkPasteRow => {
   const colCount = cells.length;
   const storyName = (colCount >= 1 ? cells[0] : "").trim();
@@ -83,13 +72,13 @@ const parseRowCells = (
   let feHours = 0;
   let androidHours = 0;
   let iosHours = 0;
-  let mobileApp: "none" | "star" | "hubs" = "none";
+  let mobileApp: string = NO_MOBILE_APP;
   let qcHours = 0;
 
   if (legacyWithFlagAndStart) {
     feRaw = cells[4] ?? "";
     androidRaw = cells[6] ?? "";
-    mobileApp = parseMobileAppFlag(cells[8] ?? "");
+    mobileApp = parseMobileAppFlag(cells[8] ?? "", apps);
     iosRaw = cells[10] ?? "";
     qcRaw = cells[13] ?? "";
     beHours = parseEstimationHours(cells[3] ?? "");
@@ -97,10 +86,10 @@ const parseRowCells = (
     androidHours = parseEstimationHours(cells[7] ?? "");
     iosHours = parseEstimationHours(cells[11] ?? "");
     qcHours = parseEstimationHours(cells[14] ?? "");
-  } else if (colCount >= 14 && isCurrentBulkGridPasteRow(cells)) {
+  } else if (colCount >= 14 && isCurrentBulkGridPasteRow(cells, apps)) {
     feRaw = cells[4] ?? "";
     androidRaw = cells[6] ?? "";
-    mobileApp = parseMobileAppFlag(cells[8] ?? "");
+    mobileApp = parseMobileAppFlag(cells[8] ?? "", apps);
     iosRaw = cells[9] ?? "";
     qcRaw = cells[11] ?? "";
     pmRaw = cells[13] ?? "";
@@ -122,7 +111,7 @@ const parseRowCells = (
   } else if (withAndroidIosApp) {
     feRaw = cells[4] ?? "";
     androidRaw = cells[6] ?? "";
-    mobileApp = parseMobileAppFlag(cells[8] ?? "");
+    mobileApp = parseMobileAppFlag(cells[8] ?? "", apps);
     iosRaw = cells[9] ?? "";
     qcRaw = cells[11] ?? "";
     beHours = parseEstimationHours(cells[3] ?? "");
@@ -224,8 +213,11 @@ const parseRowCells = (
  * Parse clipboard text copied from Excel or Google Sheets into bulk task rows.
  * Supports 1, 2, 5/6 (assignees), or 8/10/11 (name then hours per role) tab-separated columns per row.
  */
-export const parseBulkTaskPaste = (text: string, resources: Resource[]): BulkPasteParseResult =>
-  parseBulkTaskPasteFromTable(parseClipboardTable("", text), resources);
+export const parseBulkTaskPaste = (
+  text: string,
+  resources: Resource[],
+  apps: readonly MobileApp[] = DEFAULT_MOBILE_APPS,
+): BulkPasteParseResult => parseBulkTaskPasteFromTable(parseClipboardTable("", text), resources, apps);
 
 /**
  * Turn a clipboard grid into bulk task rows. Skips a header first row; counts empty and invalid rows
@@ -234,6 +226,7 @@ export const parseBulkTaskPaste = (text: string, resources: Resource[]): BulkPas
 export const parseBulkTaskPasteFromTable = (
   table: ClipboardCell[][],
   resources: Resource[],
+  apps: readonly MobileApp[] = DEFAULT_MOBILE_APPS,
 ): BulkPasteParseResult => {
   if (table.length === 0) {
     return { rows: [], skippedEmpty: 0 };
@@ -256,7 +249,7 @@ export const parseBulkTaskPasteFromTable = (
     }
 
     const clipboardRow = table[index] ?? [];
-    const parsed = parseRowCells(cells, resourceSets);
+    const parsed = parseRowCells(cells, resourceSets, apps);
     if (clipboardRow[0]?.href) {
       parsed.storyLink = clipboardRow[0].href;
       if (!parsed.storyName && clipboardRow[0].text) {
@@ -281,7 +274,11 @@ export const parseBulkTaskPasteFromTable = (
 /**
  * Resolve a single editable spreadsheet row into a validated bulk task row.
  */
-export const resolveBulkTaskRow = (draft: BulkTaskDraftRow, resources: Resource[]): BulkPasteRow => {
+export const resolveBulkTaskRow = (
+  draft: BulkTaskDraftRow,
+  resources: Resource[],
+  apps: readonly MobileApp[] = DEFAULT_MOBILE_APPS,
+): BulkPasteRow => {
   const resourceSets = buildResourceSets(resources);
   const parsed = parseRowCells(
     [
@@ -300,6 +297,7 @@ export const resolveBulkTaskRow = (draft: BulkTaskDraftRow, resources: Resource[
       draft.qcHoursRaw,
     ],
     resourceSets,
+    apps,
   );
   const pmKnown = resourceSets.get("PM") ?? new Set<string>();
   const pm = resolveAssignees(draft.productManagersRaw ?? "", "PM", pmKnown);

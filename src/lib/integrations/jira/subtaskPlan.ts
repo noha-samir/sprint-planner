@@ -2,7 +2,8 @@
  * Plan which Jira subtasks and parent fields a story push should write, and list warnings and errors before it runs.
  */
 import type { Task } from "@/lib/scheduler/types";
-import { effectiveIosHours, mobileAppLabel } from "@/lib/scheduler/mobilePlatform";
+import { effectiveIosHours } from "@/lib/scheduler/mobilePlatform";
+import { DEFAULT_MOBILE_APPS, mobileAppLabel, type MobileApp } from "@/lib/settings/boardSettings";
 import { splitHoursAcrossAssignees } from "./hours";
 import type {
   JiraSubtaskRole,
@@ -64,9 +65,15 @@ const findExistingSubtaskKey = (
 
 const roleLabel = (role: JiraSubtaskRole) => ROLE_SUMMARY_LABEL[role];
 
-const roleSummary = (role: JiraSubtaskRole, task: Task, assigneeName: string, assigneeCount: number): string => {
+const roleSummary = (
+  role: JiraSubtaskRole,
+  task: Task,
+  assigneeName: string,
+  assigneeCount: number,
+  apps: readonly MobileApp[],
+): string => {
   const title = storyTitle(task);
-  const app = role === "android" || role === "ios" ? mobileAppLabel(task.mobileApp) : "";
+  const app = role === "android" || role === "ios" ? mobileAppLabel(task.mobileApp, apps) : "";
   const withApp = app ? `[${roleLabel(role)}] [${app}] ${title}` : `[${roleLabel(role)}] ${title}`;
   if (assigneeCount <= 1) {
     return withApp;
@@ -82,6 +89,7 @@ const pushDevSubtasks = (
   role: JiraSubtaskRole,
   assignees: string[],
   hours: number,
+  apps: readonly MobileApp[],
 ) => {
   const names = namedAssignees(assignees);
   if (names.length === 0) {
@@ -99,7 +107,7 @@ const pushDevSubtasks = (
       assigneeName,
       jiraAccountId: resolveAccountId(config, assigneeName),
       hours: hourChunks[index] ?? 0,
-      summary: roleSummary(role, task, assigneeName, names.length),
+      summary: roleSummary(role, task, assigneeName, names.length, apps),
       existingKey,
     });
   });
@@ -108,19 +116,20 @@ const pushDevSubtasks = (
 /**
  * Build FE/BE/Android/IOS Jira subtasks named after the main story.
  * Creates a row when an assignee is present (including 0 hours).
- * iOS only when needsIos is true.
+ * iOS only when needsIos is true. Mobile sub-task titles name the story's app from `apps` (the board settings).
  */
 export const buildSubtaskPlan = (
   task: Task,
   config: SquadJiraConfig,
   jiraMeta?: TaskJiraMeta,
+  apps: readonly MobileApp[] = DEFAULT_MOBILE_APPS,
 ): PlannedJiraSubtask[] => {
   const rows: PlannedJiraSubtask[] = [];
-  pushDevSubtasks(rows, task, config, jiraMeta, "fe", task.feDevs, task.feHours);
-  pushDevSubtasks(rows, task, config, jiraMeta, "be", task.beDevs, task.beHours);
-  pushDevSubtasks(rows, task, config, jiraMeta, "android", task.androidDevs ?? [], task.androidHours ?? 0);
+  pushDevSubtasks(rows, task, config, jiraMeta, "fe", task.feDevs, task.feHours, apps);
+  pushDevSubtasks(rows, task, config, jiraMeta, "be", task.beDevs, task.beHours, apps);
+  pushDevSubtasks(rows, task, config, jiraMeta, "android", task.androidDevs ?? [], task.androidHours ?? 0, apps);
   if (task.needsIos) {
-    pushDevSubtasks(rows, task, config, jiraMeta, "ios", task.iosDevs ?? [], task.iosHours ?? 0);
+    pushDevSubtasks(rows, task, config, jiraMeta, "ios", task.iosDevs ?? [], task.iosHours ?? 0, apps);
   }
   return rows;
 };

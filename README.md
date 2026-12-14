@@ -493,7 +493,8 @@ All routes are under `src/app/api/`. All except `/api/auth/*` need a session. Th
 | `/api/people/borrows` | GET, POST | EM, super admin | People you can borrow · borrow one |
 | `/api/access` | GET · PATCH, PUT | All roles · super admin | Access registry; PATCH turns sign-in on/off (squads are hidden, never deleted) |
 | `/api/access/people` | POST, DELETE | Super admin | Create/update a person · remove (soft delete) |
-| `/api/settings/app` | GET · PUT | Session · super admin | Allowed email domain |
+| `/api/settings/app` | GET · PUT | Public · super admin | Allowed email domain (GET is public for the sign-in page) |
+| `/api/settings/board` | GET · PUT | Session · super admin | Shared board settings: mobile apps (ids never change; hide, never remove) |
 | `/api/settings/sprint` | GET · PUT | Session · super admin | Shared sprint settings (`apply: now / next_sprint`) |
 | `/api/tracker/config` | GET, PUT | Super admin | Squad tracker settings |
 | `/api/tracker/status` | GET | Session | Is the tracker connected |
@@ -640,7 +641,8 @@ Tests sit next to the code (`*.test.ts`). There are no route, proxy or end-to-en
 | --- | --- |
 | How dates are calculated | `src/lib/scheduler/engine.ts`, `calendar.ts`, `statusReplan.ts` |
 | Capacity and utilization | `src/lib/scheduler/capacityBreakdown.ts`, `utilization.ts`, `src/lib/planner/sprintCapacity.ts` |
-| Shared sprint settings | `src/lib/scheduler/sharedSprintSettings.ts`, `src/lib/planner/sprintSettingsStore.ts`, `src/app/api/settings/sprint/` |
+| Shared sprint settings (hours, holidays, weekend, release times) | `src/lib/scheduler/sharedSprintSettings.ts`, `src/lib/planner/sprintSettingsStore.ts`, `src/app/api/settings/sprint/` |
+| Shared board settings (mobile apps) | `src/lib/settings/boardSettings.ts`, `src/lib/settings/boardSettingsStore.ts`, `src/app/api/settings/board/` |
 | What gets saved and how | `src/lib/authz/squadStorage.ts`, `src/components/sync/PlannerServerSync.tsx`, `src/store/usePlannerStore.ts` |
 | Who can do what | `src/lib/access/control.ts`, `src/lib/access/server.ts`, `src/lib/planner/sprintLifecycleGuard.ts` |
 | Sign-in and sessions | `src/auth.ts`, `src/proxy.ts`, `src/lib/authz/` |

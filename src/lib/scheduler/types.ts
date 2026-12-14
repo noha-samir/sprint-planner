@@ -7,7 +7,8 @@ export type TaskWorkflowStatus = string;
 export type TaskReplanStep = "Start" | "FE" | "Integration" | "QC" | "Buffer";
 
 /** Product flag appended to Android/IOS Jira subtask summaries. */
-export type MobileAppFlag = "none" | "star" | "hubs";
+/** "none", or the id of a mobile app from the shared board settings. */
+export type MobileAppFlag = string;
 
 export interface Task {
   id: string;

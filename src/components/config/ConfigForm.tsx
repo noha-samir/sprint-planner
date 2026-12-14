@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useSession } from "next-auth/react";
 import { format, parseISO } from "date-fns";
 import { sessionCapabilities } from "@/lib/access/control";
+import { BoardSettingsForm } from "@/components/config/BoardSettingsForm";
 import { PublicHolidays } from "@/components/config/PublicHolidays";
 import { SprintWindowCalendar } from "@/components/config/SprintWindowCalendar";
 import { flushPlannerStateToServer, reloadPlannerFromServer } from "@/lib/planner/flushPlannerState";
@@ -310,6 +311,8 @@ export function ConfigForm() {
           <p className={message.tone === "error" ? "text-sm text-rose-700" : "text-sm text-emerald-700"}>{message.text}</p>
         ) : null}
       </section>
+
+      <BoardSettingsForm canEdit={canEditShared} />
 
       {askApply ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4" role="presentation">

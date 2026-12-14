@@ -1,6 +1,7 @@
 /**
  * Push a planner story to Jira: create or update its role subtasks, then update the parent fields and status.
  */
+import { readBoardSettings } from "@/lib/settings/boardSettingsStore";
 import type { Task } from "@/lib/scheduler/types";
 import {
   createJiraSubtask,
@@ -132,7 +133,8 @@ export const syncTaskToJira = async (
   const discovered = matchAllRoleSubtasksFromSummaries(children);
   const jiraMeta = mergeDiscoveredIntoJiraMeta(parentIssueKey, task, task.jira, discovered);
 
-  const plan = buildSubtaskPlan(task, squadConfig, jiraMeta);
+  const { mobileApps } = await readBoardSettings();
+  const plan = buildSubtaskPlan(task, squadConfig, jiraMeta, mobileApps);
   const developmentHours =
     Math.max(0, task.feHours) +
     Math.max(0, task.beHours) +
