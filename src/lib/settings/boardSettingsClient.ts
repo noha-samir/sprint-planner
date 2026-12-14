@@ -2,7 +2,8 @@
 
 /** Browser cache of the shared board settings: loaded once per page, refreshed after a save. */
 import { useEffect, useSyncExternalStore } from "react";
-import { BOARD_SETTINGS_DEFAULTS, type BoardSettings } from "./boardSettings";
+import { setStoryStatusCatalog } from "@/lib/scheduler/taskStatus";
+import { BOARD_SETTINGS_DEFAULTS, type BoardSettings, type MobileApp, type StoryStatusEdit } from "./boardSettings";
 
 type State = { settings: BoardSettings | null; error: string | null };
 
@@ -11,6 +12,8 @@ let inflight: Promise<void> | null = null;
 const listeners = new Set<() => void>();
 
 const setState = (next: State) => {
+  // The status rules (phase, schedule, filters) follow the saved status list.
+  if (next.settings && next.settings !== state.settings) setStoryStatusCatalog(next.settings.storyStatuses);
   state = next;
   listeners.forEach((listener) => listener());
 };
@@ -60,14 +63,21 @@ export const useBoardSettingsState = (): State => {
 /** The board settings to use now: the saved ones, or the defaults until they load. */
 export const useBoardSettings = (): BoardSettings => useBoardSettingsState().settings ?? BOARD_SETTINGS_DEFAULTS;
 
-/** Save the board settings (super admin). Returns an error message, or null when saved. */
-export const saveBoardSettings = async (settings: BoardSettings): Promise<string | null> => {
+/**
+ * Save part of the board settings (super admin); the part left out keeps its saved value.
+ * @returns An error message, or null when saved, and how many stories a status rename changed.
+ */
+export const saveBoardSettings = async (change: {
+  mobileApps?: MobileApp[];
+  storyStatuses?: StoryStatusEdit[];
+}): Promise<{ error: string | null; storiesRenamed: number }> => {
   const response = await fetch("/api/settings/board", {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(settings),
+    body: JSON.stringify(change),
   });
-  if (!response.ok) return readError(response, "Could not save the board settings.");
-  setState({ settings: (await response.json()) as BoardSettings, error: null });
-  return null;
+  if (!response.ok) return { error: await readError(response, "Could not save the board settings."), storiesRenamed: 0 };
+  const body = (await response.json()) as { settings: BoardSettings; storiesRenamed: number };
+  setState({ settings: body.settings, error: null });
+  return { error: null, storiesRenamed: body.storiesRenamed };
 };

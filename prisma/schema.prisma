@@ -109,11 +109,13 @@ model SprintSettings {
 
 /// Board settings shared by every squad (one row, id 1). Only a super admin edits them; null columns use the defaults in code.
 model BoardSettings {
-  id         Int      @id @default(1)
+  id            Int      @id @default(1)
   /// Mobile apps a story can target: [{ id, name, hidden }]. Ids are stored on stories and never removed.
-  mobileApps Json?
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
+  mobileApps    Json?
+  /// Story statuses: [{ name, behavesLike, hiddenByDefault, excludedFromSchedule }]. Names match the Jira workflow.
+  storyStatuses Json?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
 }
 
 /// Public holidays for every squad (yyyy-MM-dd). A sprint only counts the ones inside its window.

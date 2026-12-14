@@ -1,3 +1,4 @@
+import { ensureStoryStatusCatalog } from "@/lib/settings/boardSettingsStore";
 import type { SessionAccess } from "@/lib/access/server";
 import { canReadFromSession, canWriteFromSession, forbidden, getSessionAccess, resolveRequestedSquadId, getSquadIdFromRequest, unauthenticated } from "@/lib/access/server";
 import { NextResponse } from "next/server";
@@ -19,6 +20,8 @@ const requireSessionAccess = async (
     return { error: unauthenticated() };
   }
   const squadId = await resolveRequestedSquadId(access, getSquadIdFromRequest(request));
+  // Jira work maps statuses through the saved status list (board settings).
+  await ensureStoryStatusCatalog();
   return { access, squadId };
 };
 

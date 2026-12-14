@@ -1,4 +1,4 @@
-import { isTodoTaskStatus } from "@/lib/scheduler/taskStatus";
+import { behavesLikeStatus, isTodoTaskStatus } from "@/lib/scheduler/taskStatus";
 
 /**
  * Forward workflow through release:
@@ -61,7 +61,7 @@ const PRE_DEVELOPMENT_STATUSES = new Set([
  * @returns Rank, or null when the status is not part of the stepped workflow (Blocked, Cancelled).
  */
 export const jiraStatusForwardRank = (status: string): number | null => {
-  const value = status.trim().toLowerCase();
+  const value = behavesLikeStatus(status).trim().toLowerCase();
   if (value in FORWARD_STEP_RANK) return FORWARD_STEP_RANK[value];
   if (PRE_DEVELOPMENT_STATUSES.has(value)) return PRE_DEVELOPMENT_RANK;
   return isTodoTaskStatus(status) && !value.includes("review") ? PRE_DEVELOPMENT_RANK : null;
@@ -80,7 +80,7 @@ export const isPreDevelopmentJiraStatus = (status: string): boolean =>
  * @param status - Planner or Jira status name.
  */
 export const isProductHandoffStatus = (status: string): boolean => {
-  const value = status.trim().toLowerCase();
+  const value = behavesLikeStatus(status).trim().toLowerCase();
   return PRE_DEVELOPMENT_STATUSES.has(value) && value !== "backlog" && value !== "ready for development";
 };
 

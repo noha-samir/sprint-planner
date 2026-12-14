@@ -1,4 +1,6 @@
 import {
+  behavesLikeStatus,
+  statusNameFor,
   isBlockedTaskStatus,
   isBufferPhaseTaskStatus,
   isDiscopedTaskStatus,
@@ -16,16 +18,10 @@ export const CHILD_DRIVEN_PARENT_STATUS = {
   READY_FOR_TESTING: "Ready for Testing",
 } as const;
 
-const STAGE_STATUS = [
-  CHILD_DRIVEN_PARENT_STATUS.TODO,
-  CHILD_DRIVEN_PARENT_STATUS.IN_PROGRESS,
-  CHILD_DRIVEN_PARENT_STATUS.READY_FOR_REVIEW,
-  CHILD_DRIVEN_PARENT_STATUS.READY_FOR_TESTING,
-] as const;
-
 type Stage = 0 | 1 | 2 | 3;
 
-const normalize = (value: string) => value.trim().toLowerCase();
+/** Lowercase built-in name the status behaves like (board settings may rename statuses). */
+const normalize = (value: string) => behavesLikeStatus(value).trim().toLowerCase();
 
 /** Initial Review and Final Review are review steps, so the parent sits at Ready for Review. */
 const isReviewStatus = (status: string): boolean => {
@@ -73,11 +69,11 @@ export const deriveParentStatusFromChildren = (childStatuses: Array<string | und
   if (active.length === 0) return null;
 
   const stages = active.map(workflowStageForStatus);
-  if (stages.every((stage) => stage === 0)) return CHILD_DRIVEN_PARENT_STATUS.TODO;
+  if (stages.every((stage) => stage === 0)) return statusNameFor(CHILD_DRIVEN_PARENT_STATUS.TODO);
   const slowest = Math.min(...stages);
-  if (slowest >= 3) return CHILD_DRIVEN_PARENT_STATUS.READY_FOR_TESTING;
-  if (slowest >= 2) return CHILD_DRIVEN_PARENT_STATUS.READY_FOR_REVIEW;
-  return CHILD_DRIVEN_PARENT_STATUS.IN_PROGRESS;
+  if (slowest >= 3) return statusNameFor(CHILD_DRIVEN_PARENT_STATUS.READY_FOR_TESTING);
+  if (slowest >= 2) return statusNameFor(CHILD_DRIVEN_PARENT_STATUS.READY_FOR_REVIEW);
+  return statusNameFor(CHILD_DRIVEN_PARENT_STATUS.IN_PROGRESS);
 };
 
 export type ParentStatusFromChildrenResult = {
@@ -102,7 +98,7 @@ export const resolveParentStatusFromChildren = (
   const implied = deriveParentStatusFromChildren(childStatuses);
   if (!implied) return {};
 
-  const impliedStage = STAGE_STATUS.indexOf(implied as (typeof STAGE_STATUS)[number]);
+  const impliedStage = workflowStageForStatus(implied);
   const parentStage = workflowStageForStatus(parentStatus);
   if (impliedStage > parentStage) {
     return { status: implied };

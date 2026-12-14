@@ -63,7 +63,8 @@ import {
   type JiraPushConflictStory,
 } from "@/components/sync/JiraPushConflictDialog";
 import { activeSprintTasks } from "@/store/taskRules";
-import { taskStatuses, usePlannerStore } from "@/store/usePlannerStore";
+import { usePlannerStore } from "@/store/usePlannerStore";
+import { useBoardSettings } from "@/lib/settings/boardSettingsClient";
 import { useJiraSyncStore } from "@/store/useJiraSyncStore";
 import {
   DEFAULT_TASK_STATUS,
@@ -246,6 +247,14 @@ export function TaskTable() {
     maxHeight: 240,
   });
   const [visibleStatuses, setVisibleStatuses] = useState<string[]>(defaultVisibleStatuses);
+  const { storyStatuses } = useBoardSettings();
+  const statusNames = useMemo(() => storyStatuses.map((status) => status.name), [storyStatuses]);
+  // The saved status list arrived or changed: start from its default filter (during render, not in an effect).
+  const [statusCatalogSeen, setStatusCatalogSeen] = useState(storyStatuses);
+  if (statusCatalogSeen !== storyStatuses) {
+    setStatusCatalogSeen(storyStatuses);
+    setVisibleStatuses(defaultVisibleStatusFilter(storyStatuses.map((status) => status.name)));
+  }
   const [jiraSprintFilter, setJiraSprintFilter] = useState<JiraSprintFilter>("open");
   const [ownerBuckets, setOwnerBuckets] = useState<OwnerBucket[]>([]);
   const [ownerPeople, setOwnerPeople] = useState<string[]>([]);
@@ -737,8 +746,8 @@ export function TaskTable() {
     kindFilter === "stories" ? "Stories" : kindFilter === "standalone" ? "Standalone" : "";
 
   const statusFilterOptions = useMemo(
-    () => buildStatusFilterOptions(taskStatuses, tasks.map((task) => task.status)),
-    [tasks],
+    () => buildStatusFilterOptions(statusNames, tasks.map((task) => task.status)),
+    [statusNames, tasks],
   );
   const defaultVisibleStatusOptions = useMemo(
     () => defaultVisibleStatusFilter(statusFilterOptions),
@@ -759,7 +768,7 @@ export function TaskTable() {
         return current;
       }
       const currentKeys = new Set(current.map((status) => status.trim().toLowerCase()));
-      const knownKeys = new Set(taskStatuses.map((status) => status.trim().toLowerCase()));
+      const knownKeys = new Set(statusNames.map((status) => status.trim().toLowerCase()));
       const toAdd = statusFilterOptions.filter((status) => {
         const key = status.trim().toLowerCase();
         if (currentKeys.has(key) || knownKeys.has(key)) {
@@ -2911,7 +2920,7 @@ export function TaskTable() {
         <BulkStatusModal
           storyCount={bulkStatusTasks.length}
           currentStatuses={bulkStatusCurrent}
-          statuses={taskStatuses}
+          statuses={statusNames}
           jiraLinkedCount={bulkStatusTasks.filter((task) => isTaskEligibleForJiraSync(task)).length}
           onClose={() => setBulkStatusIds(null)}
           onSave={(status) => {

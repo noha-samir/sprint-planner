@@ -304,6 +304,7 @@ Old routes `/config`, `/resources` and `/jira-settings` redirect to the matching
 - Capacity: hours per day × working days. The shared development hours per day (6 by default) count as development time; the rest is breaks and meetings.
 - Production is the next business day, with a cutoff (16:00 by default) after which it moves to the following working day at the next-day release time (10:00 by default). Both are shared settings.
 - Release order per squad: *earliest stories first* or *latest release only*.
+- Story statuses are a shared list (Squad → Sprint). Names must match the Jira workflow; each status behaves like one of the planner's built-in statuses (`src/lib/scheduler/taskStatus.ts`), which decides its phase, release dates and Jira steps. To Do and Discoped keep their names.
 
 ---
 
@@ -494,7 +495,7 @@ All routes are under `src/app/api/`. All except `/api/auth/*` need a session. Th
 | `/api/access` | GET · PATCH, PUT | All roles · super admin | Access registry; PATCH turns sign-in on/off (squads are hidden, never deleted) |
 | `/api/access/people` | POST, DELETE | Super admin | Create/update a person · remove (soft delete) |
 | `/api/settings/app` | GET · PUT | Public · super admin | Allowed email domain (GET is public for the sign-in page) |
-| `/api/settings/board` | GET · PUT | Session · super admin | Shared board settings: mobile apps (ids never change; hide, never remove) |
+| `/api/settings/board` | GET · PUT | Session · super admin | Shared board settings: mobile apps (ids never change; hide, never remove) and story statuses (a rename also renames stories; a used status cannot be removed) |
 | `/api/settings/sprint` | GET · PUT | Session · super admin | Shared sprint settings (`apply: now / next_sprint`) |
 | `/api/tracker/config` | GET, PUT | Super admin | Squad tracker settings |
 | `/api/tracker/status` | GET | Session | Is the tracker connected |
@@ -642,7 +643,7 @@ Tests sit next to the code (`*.test.ts`). There are no route, proxy or end-to-en
 | How dates are calculated | `src/lib/scheduler/engine.ts`, `calendar.ts`, `statusReplan.ts` |
 | Capacity and utilization | `src/lib/scheduler/capacityBreakdown.ts`, `utilization.ts`, `src/lib/planner/sprintCapacity.ts` |
 | Shared sprint settings (hours, holidays, weekend, release times) | `src/lib/scheduler/sharedSprintSettings.ts`, `src/lib/planner/sprintSettingsStore.ts`, `src/app/api/settings/sprint/` |
-| Shared board settings (mobile apps) | `src/lib/settings/boardSettings.ts`, `src/lib/settings/boardSettingsStore.ts`, `src/app/api/settings/board/` |
+| Shared board settings (mobile apps, story statuses) | `src/lib/settings/boardSettings.ts`, `src/lib/settings/boardSettingsStore.ts`, `src/app/api/settings/board/` |
 | What gets saved and how | `src/lib/authz/squadStorage.ts`, `src/components/sync/PlannerServerSync.tsx`, `src/store/usePlannerStore.ts` |
 | Who can do what | `src/lib/access/control.ts`, `src/lib/access/server.ts`, `src/lib/planner/sprintLifecycleGuard.ts` |
 | Sign-in and sessions | `src/auth.ts`, `src/proxy.ts`, `src/lib/authz/` |

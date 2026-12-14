@@ -10,7 +10,7 @@ import {
   type ClipboardCell,
 } from "@/lib/planner/bulkTaskPaste";
 import { isStandaloneIssueType, isTechnicalTaskIssueType } from "@/lib/planner/taskIssueFilters";
-import { DEFAULT_JIRA_STORY_STATUSES, normalizeTaskStatus } from "@/lib/scheduler/taskStatus";
+import { normalizeTaskStatus, storyStatusNames } from "@/lib/scheduler/taskStatus";
 import type { Resource, ResourceType, Task } from "@/lib/scheduler/types";
 
 export type PeopleField = "beDevs" | "feDevs" | "androidDevs" | "iosDevs" | "qcs" | "productManagers";
@@ -80,7 +80,7 @@ const isValidHoursText = (raw: string): boolean => {
  */
 export const resolveBulkEditStatus = (raw: string): string | null => {
   const status = normalizeTaskStatus(raw);
-  return DEFAULT_JIRA_STORY_STATUSES.includes(status) ? status : null;
+  return storyStatusNames().includes(status) ? status : null;
 };
 
 /**

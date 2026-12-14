@@ -6,8 +6,7 @@ import { safeStoryHref } from "@/lib/ui/safeStoryHref";
 import { effectiveMobileHours } from "@/lib/scheduler/mobilePlatform";
 import { matchResourceByAssigneeLabel, resourceDisplayName } from "@/lib/planner/resourceIdentity";
 import type { Resource, Task, TaskReplanStep } from "@/lib/scheduler/types";
-import { taskStatuses } from "@/store/usePlannerStore";
-import { defaultVisibleStatusFilter, isExcludedFromSchedule } from "@/lib/scheduler/taskStatus";
+import { defaultVisibleStatusFilter, isExcludedFromSchedule, storyStatusNames } from "@/lib/scheduler/taskStatus";
 
 export const fmt = (date: Date | null) => (date ? format(date, "EEE dd MMM, hh:mm a") : "-");
 export const fmtDateOnly = (date: Date) => format(date, "EEE dd MMM");
@@ -45,7 +44,7 @@ export const canCalculateRelease = (task: Task) =>
     task.qcHours > 0 ||
     (task.bufferHours ?? 0) > 0);
 
-export const defaultVisibleStatuses = defaultVisibleStatusFilter(taskStatuses);
+export const defaultVisibleStatuses = (): string[] => defaultVisibleStatusFilter(storyStatusNames());
 export const developmentHours = (task: Task) =>
   task.beHours + task.feHours + effectiveMobileHours(task) + task.integrationHours;
 export const replanStepOptions: { value: Exclude<TaskReplanStep, "Buffer">; label: string; hint: string }[] = [

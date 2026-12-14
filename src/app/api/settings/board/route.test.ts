@@ -13,6 +13,7 @@ import {
 } from "@/test/routeTestUtils";
 import { PublicError } from "@/lib/http/publicError";
 import { readBoardSettings, writeBoardSettings } from "@/lib/settings/boardSettingsStore";
+import { defaultStoryStatusCatalog } from "@/lib/scheduler/taskStatus";
 import { GET, PUT } from "./route";
 
 vi.mock("@/auth", () => ({ auth: vi.fn() }));
@@ -27,6 +28,7 @@ const stored = {
     { id: "star", name: "Star", hidden: false },
     { id: "hubs", name: "Hubs", hidden: true },
   ],
+  storyStatuses: defaultStoryStatusCatalog(),
 };
 
 const put = (body: unknown) => PUT(apiRequest("/api/settings/board", { method: "PUT", body }));
@@ -35,7 +37,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   isolateRouteTest();
   vi.mocked(readBoardSettings).mockResolvedValue(stored);
-  vi.mocked(writeBoardSettings).mockResolvedValue(stored);
+  vi.mocked(writeBoardSettings).mockResolvedValue({ settings: stored, storiesRenamed: 0 });
 });
 
 describe("GET /api/settings/board", () => {
@@ -70,12 +72,20 @@ describe("PUT /api/settings/board", () => {
   it("saves the list", async () => {
     setSession(sessionFor("super_admin"));
     const res = await put(stored);
-    expect(await res.json()).toEqual(stored);
+    expect(await res.json()).toEqual({ settings: stored, storiesRenamed: 0 });
     expect(writeBoardSettings).toHaveBeenCalledWith(stored);
   });
 
+  it("saves only the statuses, with the names they rename", async () => {
+    setSession(sessionFor("super_admin"));
+    const storyStatuses = [{ name: "QA", behavesLike: "Testing", hiddenByDefault: false, excludedFromSchedule: false, previousName: "Testing" }];
+    await put({ storyStatuses });
+    expect(writeBoardSettings).toHaveBeenCalledWith({ storyStatuses });
+  });
+
   it.each([
-    ["no list", {}],
+    ["no part", {}],
+    ["a status without behavesLike", { storyStatuses: [{ name: "QA", hiddenByDefault: false, excludedFromSchedule: false }] }],
     ["an app without hidden", { mobileApps: [{ id: "star", name: "Star" }] }],
     ["more than 20 apps", { mobileApps: Array.from({ length: 21 }, (_, i) => ({ id: `a${i}`, name: `A${i}`, hidden: false })) }],
   ])("answers 400 for %s", async (_label, body) => {

@@ -44,7 +44,7 @@ export function BoardSettingsForm({ canEdit }: { canEdit: boolean }) {
     if (!draft) return;
     setSaving(true);
     setMessage(null);
-    const error = await saveBoardSettings(draft);
+    const { error } = await saveBoardSettings({ mobileApps: draft.mobileApps });
     if (!error) setEdits(null);
     setSaving(false);
     setMessage(error ? { tone: "error", text: error } : { tone: "success", text: "Saved. Every squad uses these apps." });

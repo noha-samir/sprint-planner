@@ -218,6 +218,10 @@ export function HelpDocs() {
             day after the weekend, and releases on the last working day before it are flagged.
           </li>
           <li>
+            Mobile apps and story statuses are shared lists under Squad → Sprint (a super admin edits them). Status
+            names match Jira; each status behaves like one of the planner&apos;s statuses for phases and dates.
+          </li>
+          <li>
             <strong>New this sprint</strong> stories (including Next Sprint rows reset to To Do) use full remaining
             hours by status.
           </li>

@@ -9,8 +9,13 @@ import {
   mobileAppsErrors,
   normalizeMobileAppFlag,
   normalizeMobileApps,
+  normalizeStoryStatuses,
   pickableMobileApps,
+  removedStoryStatuses,
+  storyStatusesErrors,
+  storyStatusRenames,
 } from "./boardSettings";
+import { defaultStoryStatusCatalog } from "@/lib/scheduler/taskStatus";
 
 const apps = [
   { id: "star", name: "Star", hidden: false },
@@ -77,5 +82,43 @@ describe("saving a list", () => {
     ["the reserved id none", [{ id: "none", name: "None", hidden: false }], []],
   ])("refuses %s", (_label, list, saved) => {
     expect(mobileAppsErrors(list, saved).length).toBeGreaterThan(0);
+  });
+});
+
+describe("story statuses", () => {
+  const defaults = () => defaultStoryStatusCatalog();
+
+  it("accepts the default list and a renamed status", () => {
+    expect(storyStatusesErrors(defaults())).toEqual([]);
+    const renamed = defaults().map((s) => (s.name === "Testing" ? { ...s, name: "QA" } : s));
+    expect(storyStatusesErrors(renamed)).toEqual([]);
+  });
+
+  it.each([
+    ["To Do renamed", defaults().map((s) => (s.name === "To Do" ? { ...s, name: "Open" } : s))],
+    ["Discoped removed", defaults().filter((s) => s.name !== "Discoped")],
+    ["a repeated name", [...defaults(), { ...defaults()[2] }]],
+    ["an unknown behaviour", [...defaults(), { name: "X", behavesLike: "Nope", hiddenByDefault: false, excludedFromSchedule: false }]],
+    ["an empty name", [...defaults(), { name: " ", behavesLike: "Testing", hiddenByDefault: false, excludedFromSchedule: false }]],
+  ])("refuses %s", (_label, list) => {
+    expect(storyStatusesErrors(list).length).toBeGreaterThan(0);
+  });
+
+  it("finds renames and removals against the saved names", () => {
+    const saved = ["To Do", "Testing", "UAT"];
+    const edits = [
+      { name: "To Do", behavesLike: "To Do", hiddenByDefault: false, excludedFromSchedule: false, previousName: "To Do" },
+      { name: "QA", behavesLike: "Testing", hiddenByDefault: false, excludedFromSchedule: false, previousName: "testing" },
+      { name: "New", behavesLike: "In Progress", hiddenByDefault: false, excludedFromSchedule: false, previousName: null },
+    ];
+    expect(storyStatusRenames(edits, saved)).toEqual([{ from: "Testing", to: "QA" }]);
+    expect(removedStoryStatuses(edits, saved)).toEqual(["UAT"]);
+  });
+
+  it("maps a stored behaviour to the built-in spelling and falls back to the defaults", () => {
+    expect(normalizeStoryStatuses([{ name: " QA ", behavesLike: "testing", hiddenByDefault: 1, excludedFromSchedule: false }])).toEqual([
+      { name: "QA", behavesLike: "Testing", hiddenByDefault: false, excludedFromSchedule: false },
+    ]);
+    expect(normalizeStoryStatuses(undefined)).toEqual(defaultStoryStatusCatalog());
   });
 });

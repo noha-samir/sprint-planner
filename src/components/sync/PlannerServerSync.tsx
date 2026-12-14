@@ -1,5 +1,6 @@
 "use client";
 
+import { loadBoardSettings } from "@/lib/settings/boardSettingsClient";
 import { useSession } from "next-auth/react";
 import { useEffect, useMemo, useRef } from "react";
 import { sessionCapabilities } from "@/lib/access/control";
@@ -140,11 +141,14 @@ export function PlannerServerSync() {
         initializedSquadRef.current = activeSquadId ?? null;
       }
       try {
+        // Status rules follow the saved status list, so load it with the board (it is cached after the first time).
+        const boardSettingsReady = loadBoardSettings();
         const response = await fetch("/api/board", {
           cache: "no-store",
           headers: squadHeaders,
           signal: controller.signal,
         });
+        await boardSettingsReady;
         if (controller.signal.aborted) return;
         if (!response.ok) {
           if (replacingSquad) {
@@ -317,6 +321,7 @@ export function PlannerServerSync() {
         etag = response.headers.get("ETag");
         lastFullAt = Date.now();
         const data = await response.json();
+        await loadBoardSettings();
         if (controller.signal.aborted) return;
         if (data.config == null && Array.isArray(data.tasks) && Array.isArray(data.resources)) {
           const local = usePlannerStore.getState();

@@ -5,6 +5,7 @@ import { useSession } from "next-auth/react";
 import { format, parseISO } from "date-fns";
 import { sessionCapabilities } from "@/lib/access/control";
 import { BoardSettingsForm } from "@/components/config/BoardSettingsForm";
+import { StoryStatusesForm } from "@/components/config/StoryStatusesForm";
 import { PublicHolidays } from "@/components/config/PublicHolidays";
 import { SprintWindowCalendar } from "@/components/config/SprintWindowCalendar";
 import { flushPlannerStateToServer, reloadPlannerFromServer } from "@/lib/planner/flushPlannerState";
@@ -313,6 +314,7 @@ export function ConfigForm() {
       </section>
 
       <BoardSettingsForm canEdit={canEditShared} />
+      <StoryStatusesForm canEdit={canEditShared} />
 
       {askApply ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4" role="presentation">

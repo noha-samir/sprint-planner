@@ -35,6 +35,40 @@ const OLD_PLANNER_TO_JIRA: Record<string, TaskWorkflowStatus> = {
 
 const normalize = (value: string) => value.trim().toLowerCase();
 
+/**
+ * One configured story status (board settings). Its name must match the Jira workflow; `behavesLike` is the
+ * built-in status whose rules it follows (phase, release dates, Jira steps).
+ */
+export type StoryStatusDefinition = {
+  name: string;
+  behavesLike: string;
+  /** Unticked in the dashboard status filter by default. */
+  hiddenByDefault: boolean;
+  /** The scheduler gives stories in this status no work and no dates. */
+  excludedFromSchedule: boolean;
+};
+
+/** Statuses the planner has rules for; a configured status behaves like one of these. */
+export const BUILT_IN_STORY_STATUSES: TaskWorkflowStatus[] = [];
+
+/** Built-in statuses that keep their name: new stories start in To Do, and Discoped never goes to Jira. */
+export const FIXED_STORY_STATUSES: TaskWorkflowStatus[] = ["Discoped", "To Do"];
+
+let catalog: StoryStatusDefinition[] | null = null;
+let catalogByName = new Map<string, StoryStatusDefinition>();
+
+/** Built-in status a status name follows: its configured `behavesLike`, or the name itself. */
+export const behavesLikeStatus = (status: string): string => catalogByName.get(normalize(status))?.behavesLike ?? status;
+
+const statusKey = (status: string) => normalize(behavesLikeStatus(status));
+
+/**
+ * The configured name for a built-in status (the first status that behaves like it), or the built-in name.
+ * Used where the planner writes a status itself, e.g. a parent status derived from Jira subtasks.
+ */
+export const statusNameFor = (builtIn: string): string =>
+  catalog?.find((item) => normalize(item.behavesLike) === normalize(builtIn))?.name ?? builtIn;
+
 /** Map legacy planner statuses and unknown values onto a Jira / planner status name. */
 export const normalizeTaskStatus = (raw: string | null | undefined): TaskWorkflowStatus => {
   const trimmed = raw?.trim() || "";
@@ -47,54 +81,78 @@ export const normalizeTaskStatus = (raw: string | null | undefined): TaskWorkflo
   if (OLD_PLANNER_TO_JIRA[trimmed]) {
     return OLD_PLANNER_TO_JIRA[trimmed];
   }
-  const exact = DEFAULT_JIRA_STORY_STATUSES.find((status) => normalize(status) === normalize(trimmed));
+  const exact = storyStatusNames().find((status) => normalize(status) === normalize(trimmed));
   return exact ?? trimmed;
 };
 
 export const DEFAULT_TASK_STATUS: TaskWorkflowStatus = "To Do";
 
+BUILT_IN_STORY_STATUSES.push(...DEFAULT_JIRA_STORY_STATUSES, "Backlog", "Ready for Development");
+
+/** The default list: every planner status, following its own rules. */
+export const defaultStoryStatusCatalog = (): StoryStatusDefinition[] =>
+  DEFAULT_JIRA_STORY_STATUSES.map((name) => ({
+    name,
+    behavesLike: name,
+    hiddenByDefault: builtInHiddenByDefault(name),
+    excludedFromSchedule: builtInExcludedFromSchedule(name),
+  }));
+
+/**
+ * Use a saved status list (board settings) for every rule in this module; null goes back to the defaults.
+ * The browser calls it when the board settings load; the server before Jira work.
+ */
+export const setStoryStatusCatalog = (list: readonly StoryStatusDefinition[] | null): void => {
+  catalog = list && list.length > 0 ? list.map((item) => ({ ...item })) : null;
+  catalogByName = new Map((catalog ?? []).map((item) => [normalize(item.name), item]));
+};
+
+/** Status names in board order: the saved list, or the default list. */
+export const storyStatusNames = (): TaskWorkflowStatus[] =>
+  catalog ? catalog.map((item) => item.name) : [...DEFAULT_JIRA_STORY_STATUSES];
+
 /** Discoped (planner-only status). */
-export const isDiscopedTaskStatus = (status: string): boolean => normalize(status) === "discoped";
+export const isDiscopedTaskStatus = (status: string): boolean => statusKey(status) === "discoped";
 
 /** Discoped / Cancelled / Closed — out of active planning. */
 export const isInactiveTaskStatus = (status: string): boolean => {
-  const value = normalize(status);
+  const value = statusKey(status);
   return value === "cancelled" || value === "closed" || value === "discoped";
 };
 
 /** Production / done shipping states (was Released). Ready for Production and STAGING stay schedulable (buffer phase). */
 export const isReleasedTaskStatus = (status: string): boolean => {
-  const value = normalize(status);
+  const value = statusKey(status);
   return value === "production" || value === "done" || value === "released";
 };
 
 /** Ready for Production / STAGING — past QC, schedule from buffer. */
 export const isBufferPhaseTaskStatus = (status: string): boolean => {
-  const value = normalize(status);
+  const value = statusKey(status);
   return value === "ready for production" || value === "staging";
 };
 
 /** UAT. */
-export const isUatTaskStatus = (status: string): boolean => normalize(status) === "uat";
+export const isUatTaskStatus = (status: string): boolean => statusKey(status) === "uat";
 
 /** Blocked. */
-export const isBlockedTaskStatus = (status: string): boolean => normalize(status) === "blocked";
+export const isBlockedTaskStatus = (status: string): boolean => statusKey(status) === "blocked";
 
 /** UAT / STAGING — go-live dates pending on the PM. */
 export const isReleasePendingOnPmStatus = (status: string): boolean => {
-  const value = normalize(status);
+  const value = statusKey(status);
   return value === "uat" || value === "staging";
 };
 
 /** Ready for Production — go-live dates pending on the EM. */
 export const isReleasePendingOnEmStatus = (status: string): boolean =>
-  normalize(status) === "ready for production";
+  statusKey(status) === "ready for production";
 
 /** Scheduler no longer owns UAT/Production dates (PM or EM handoff). */
 export const isReleaseDateHandoffStatus = (status: string): boolean =>
   isReleasePendingOnPmStatus(status) || isReleasePendingOnEmStatus(status);
 
-const isReadyForDevelopmentStatus = (status: string): boolean => normalize(status) === "ready for development";
+const isReadyForDevelopmentStatus = (status: string): boolean => statusKey(status) === "ready for development";
 
 /** Blocked / Ready for Development — work is not moving, so no UAT/Production dates are promised. */
 export const isReleaseDateOnHoldStatus = (status: string): boolean =>
@@ -128,16 +186,16 @@ export const noReleaseDateLabel = (status: string): NoReleaseDateLabel | null =>
 
 /** Ready for Testing / Testing / Pending Bug Fixes — the QC phase. */
 export const isTestingTaskStatus = (status: string): boolean => {
-  const value = normalize(status);
+  const value = statusKey(status);
   return value === "testing" || value === "ready for testing" || value === "pending bug fixes";
 };
 
 /** Testing — QC has already started on the story (Ready for Testing has not). */
-export const isQcInProgressStatus = (status: string): boolean => normalize(status) === "testing";
+export const isQcInProgressStatus = (status: string): boolean => statusKey(status) === "testing";
 
 /** Still in the open / backlog-ish bucket (was TODO) — used for reorder. */
 export const isTodoTaskStatus = (status: string): boolean => {
-  const value = normalize(status);
+  const value = statusKey(status);
   return (
     value === "to do" ||
     value === "todo" ||
@@ -154,17 +212,24 @@ export const isTodoTaskStatus = (status: string): boolean => {
   );
 };
 
-/** Inactive or released — the scheduler gives these stories no dates. */
-export const isExcludedFromSchedule = (status: string): boolean =>
-  isInactiveTaskStatus(status) || isReleasedTaskStatus(status);
+function builtInExcludedFromSchedule(status: string): boolean {
+  return isInactiveTaskStatus(status) || isReleasedTaskStatus(status);
+}
 
-/** Statuses hidden in the dashboard filter by default. */
-export const isHiddenByDefaultStatusFilter = (status: string): boolean => {
+function builtInHiddenByDefault(status: string): boolean {
   if (isInactiveTaskStatus(status) || isReleasedTaskStatus(status)) {
     return true;
   }
-  return normalize(status) === "backlog";
-};
+  return statusKey(status) === "backlog";
+}
+
+/** Inactive or released (or set so in the board settings) — the scheduler gives these stories no dates. */
+export const isExcludedFromSchedule = (status: string): boolean =>
+  catalogByName.get(normalize(status))?.excludedFromSchedule ?? builtInExcludedFromSchedule(status);
+
+/** Statuses hidden in the dashboard filter by default (board settings decide for configured statuses). */
+export const isHiddenByDefaultStatusFilter = (status: string): boolean =>
+  catalogByName.get(normalize(status))?.hiddenByDefault ?? builtInHiddenByDefault(status);
 
 /**
  * Status filter options: known planner list first, then any extra statuses already on tasks.
@@ -253,7 +318,7 @@ const STATUS_COLOR_BY_NAME: Record<string, TaskStatusColorKey> = {
 
 /** Resolve the unique color key for a status label. */
 export const taskStatusColorKey = (status: string): TaskStatusColorKey =>
-  STATUS_COLOR_BY_NAME[normalize(status)] ?? "default";
+  STATUS_COLOR_BY_NAME[statusKey(status)] ?? "default";
 
 /** CSS class for a table row in this status's color. */
 export const statusRowClass = (status: string): string => `status-row-${taskStatusColorKey(status)}`;
@@ -272,7 +337,7 @@ export type ResourceInsightStatusBucket = "todo" | "in-progress" | "in-review" |
 
 /** Resource insight bucket for a status. Any status with "review" in it counts as in review. */
 export const resourceInsightStatusBucket = (status: string): ResourceInsightStatusBucket => {
-  const value = normalize(status);
+  const value = statusKey(status);
   if (
     value === "done" ||
     value === "production" ||

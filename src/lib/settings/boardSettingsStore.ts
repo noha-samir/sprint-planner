@@ -2,12 +2,20 @@
 import "server-only";
 
 import { prisma } from "@/lib/db/prisma";
+import { logHandledError } from "@/lib/logging/logger";
 import { PublicError } from "@/lib/http/publicError";
+import { setStoryStatusCatalog } from "@/lib/scheduler/taskStatus";
 import {
   BOARD_SETTINGS_DEFAULTS,
   mobileAppsErrors,
   normalizeMobileApps,
+  normalizeStoryStatuses,
+  removedStoryStatuses,
+  storyStatusesErrors,
+  storyStatusRenames,
   type BoardSettings,
+  type MobileApp,
+  type StoryStatusEdit,
 } from "./boardSettings";
 
 const SETTINGS_ID = 1;
@@ -17,25 +25,106 @@ export const readBoardSettings = async (): Promise<BoardSettings> => {
   const row = await prisma.boardSettings.findUnique({ where: { id: SETTINGS_ID } });
   return {
     mobileApps: row?.mobileApps == null ? BOARD_SETTINGS_DEFAULTS.mobileApps : normalizeMobileApps(row.mobileApps),
+    storyStatuses:
+      row?.storyStatuses == null ? BOARD_SETTINGS_DEFAULTS.storyStatuses : normalizeStoryStatuses(row.storyStatuses),
   };
 };
 
+/** A change to the board settings; a missing part keeps its saved value. */
+export type BoardSettingsChange = {
+  mobileApps?: MobileApp[];
+  /** Rows carry `previousName` when they rename a saved status. */
+  storyStatuses?: StoryStatusEdit[];
+};
+
 /**
- * Save the shared board settings (super admin). Throws `PublicError(400)` when the list is not valid,
- * including when a saved app is missing (apps are hidden, never removed).
+ * Save the shared board settings (super admin). Throws `PublicError(400)` when a list is not valid, when a saved
+ * app is missing (apps are hidden, never removed) or when a removed status is still used by stories.
+ * A renamed status is renamed on every story that has it, in the same transaction; those squads' boards get a
+ * new version so an open tab reloads instead of saving the old name back.
+ * @returns The saved settings and how many stories were renamed.
  */
-export const writeBoardSettings = async (input: BoardSettings): Promise<BoardSettings> => {
-  const mobileApps = normalizeMobileApps(input.mobileApps);
+export const writeBoardSettings = async (
+  change: BoardSettingsChange,
+): Promise<{ settings: BoardSettings; storiesRenamed: number }> => {
   const saved = await readBoardSettings();
-  const errors = mobileAppsErrors(
-    mobileApps,
-    saved.mobileApps.map((app) => app.id),
-  );
+  const mobileApps = change.mobileApps ? normalizeMobileApps(change.mobileApps) : saved.mobileApps;
+  const statusEdits = change.storyStatuses ?? null;
+  const storyStatuses = statusEdits ? normalizeStoryStatuses(statusEdits) : saved.storyStatuses;
+
+  const errors = [
+    ...(change.mobileApps ? mobileAppsErrors(mobileApps, saved.mobileApps.map((app) => app.id)) : []),
+    ...(statusEdits ? storyStatusesErrors(storyStatuses) : []),
+  ];
   if (errors.length > 0) throw new PublicError(errors.join(" "), 400);
-  await prisma.boardSettings.upsert({
-    where: { id: SETTINGS_ID },
-    create: { id: SETTINGS_ID, mobileApps },
-    update: { mobileApps },
+
+  const savedNames = saved.storyStatuses.map((status) => status.name);
+  const renames = statusEdits ? storyStatusRenames(statusEdits, savedNames) : [];
+  const removed = statusEdits ? removedStoryStatuses(statusEdits, savedNames) : [];
+
+  const storiesRenamed = await prisma.$transaction(async (tx) => {
+    if (removed.length > 0) {
+      const inUse = await tx.task.count({
+        where: { OR: removed.map((name) => ({ status: { equals: name, mode: "insensitive" as const } })) },
+      });
+      if (inUse > 0) {
+        throw new PublicError(
+          `${removed.join(", ")} ${removed.length === 1 ? "is" : "are"} still used by ${inUse} ${inUse === 1 ? "story" : "stories"}. Rename the status instead, or move those stories first.`,
+          400,
+        );
+      }
+    }
+
+    let renamed = 0;
+    if (renames.length > 0) {
+      const matchOld = { OR: renames.map(({ from }) => ({ status: { equals: from, mode: "insensitive" as const } })) };
+      const squads = await tx.task.findMany({ where: matchOld, select: { squadId: true }, distinct: ["squadId"] });
+      // Two passes through placeholders so swapping two names cannot merge them.
+      const placeholders = renames.map((_, index) => `__status_rename_${index}__`);
+      for (const [index, { from }] of renames.entries()) {
+        await tx.task.updateMany({
+          where: { status: { equals: from, mode: "insensitive" } },
+          data: { status: placeholders[index] },
+        });
+      }
+      for (const [index, { to }] of renames.entries()) {
+        const result = await tx.task.updateMany({ where: { status: placeholders[index] }, data: { status: to } });
+        renamed += result.count;
+      }
+      const squadIds = squads.map((row) => row.squadId);
+      if (squadIds.length > 0) {
+        await tx.sprintConfig.updateMany({ where: { squadId: { in: squadIds } }, data: { updatedAt: new Date() } });
+      }
+    }
+
+    await tx.boardSettings.upsert({
+      where: { id: SETTINGS_ID },
+      create: { id: SETTINGS_ID, mobileApps, storyStatuses },
+      update: { mobileApps, storyStatuses },
+    });
+    return renamed;
   });
-  return { mobileApps };
+
+  setStoryStatusCatalog(storyStatuses);
+  statusCatalogLoadedAt = Date.now();
+  return { settings: { mobileApps, storyStatuses }, storiesRenamed };
+};
+
+const CATALOG_TTL_MS = 30_000;
+let statusCatalogLoadedAt = 0;
+
+/**
+ * Make the status rules on this server use the saved status list (cached for 30 seconds).
+ * Call before Jira work that reads or writes statuses. A read error keeps the list in use.
+ */
+export const ensureStoryStatusCatalog = async (): Promise<void> => {
+  if (Date.now() - statusCatalogLoadedAt < CATALOG_TTL_MS) return;
+  try {
+    const { storyStatuses } = await readBoardSettings();
+    setStoryStatusCatalog(storyStatuses);
+    statusCatalogLoadedAt = Date.now();
+  } catch (error) {
+    // Keep the list already in use; the next request tries again.
+    logHandledError("board_settings_read_failed", error);
+  }
 };

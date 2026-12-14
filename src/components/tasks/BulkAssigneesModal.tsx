@@ -23,7 +23,7 @@ import {
   type BulkGridSelection,
 } from "@/lib/planner/bulkTaskPaste";
 import { parseJiraIssueKey } from "@/lib/tracker/shared";
-import { DEFAULT_JIRA_STORY_STATUSES, statusChipClass } from "@/lib/scheduler/taskStatus";
+import { statusChipClass, storyStatusNames } from "@/lib/scheduler/taskStatus";
 import type { Resource, ResourceType, Task } from "@/lib/scheduler/types";
 
 export type BulkAssigneesReason = "manual" | "added" | "jira";
@@ -62,9 +62,11 @@ const COLUMN_CLASS: Record<BulkEditColumn["kind"], string> = {
 
 const columnClass = (column: BulkEditColumn): string => COLUMN_CLASS[column.kind];
 
-/** Planner statuses, plus the cell's current value when it is a Jira-only status (e.g. Ready for Development). */
-const statusOptionsFor = (current: string): readonly string[] =>
-  !current || DEFAULT_JIRA_STORY_STATUSES.includes(current) ? DEFAULT_JIRA_STORY_STATUSES : [current, ...DEFAULT_JIRA_STORY_STATUSES];
+/** Planner statuses (board settings), plus the cell's current value when it is a Jira-only status (e.g. Ready for Development). */
+const statusOptionsFor = (current: string): readonly string[] => {
+  const names = storyStatusNames();
+  return !current || names.includes(current) ? names : [current, ...names];
+};
 
 const lockedCellHint = (row: BulkEditDraftRow, field: BulkEditField): string | undefined => {
   if (!isBulkEditCellLocked(row, field)) return undefined;
@@ -258,7 +260,7 @@ export function BulkAssigneesModal({
                               }
                             >
                               <option value="">Pick…</option>
-                              {DEFAULT_JIRA_STORY_STATUSES.map((status) => (
+                              {storyStatusNames().map((status) => (
                                 <option key={status} value={status}>
                                   {status}
                                 </option>

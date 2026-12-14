@@ -25,7 +25,7 @@ import {
 import { OrderInput } from "@/components/common/OrderInput";
 import { StoryLinkWithPreview } from "@/components/tasks/StoryLinkWithPreview";
 import { ReleaseGroupInput } from "@/components/tasks/ReleaseGroupInput";
-import { taskStatuses } from "@/store/usePlannerStore";
+import { useBoardSettings } from "@/lib/settings/boardSettingsClient";
 import {
   noReleaseDateLabel,
   statusChipClass,
@@ -102,6 +102,7 @@ export function TaskRow({ task, taskIndex, ctx }: { task: Task; taskIndex: numbe
     toggleJiraExpanded,
     tableColSpan,
   } = ctx;
+  const { storyStatuses } = useBoardSettings();
   const computed = taskResultMap.get(task.id);
   const noReleaseLabel = noReleaseDateLabel(task.status);
   const productionReleaseDate = computed?.releaseDate
@@ -457,7 +458,7 @@ export function TaskRow({ task, taskIndex, ctx }: { task: Task; taskIndex: numbe
                   task.id,
                   "status",
                   <div className="flex flex-col gap-px">
-                    {taskStatuses.map((status) => (
+                    {storyStatuses.map(({ name: status }) => (
                       <button
                         key={status}
                         type="button"

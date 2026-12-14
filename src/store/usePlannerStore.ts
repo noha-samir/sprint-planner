@@ -46,10 +46,8 @@ import {
   type Config,
   type Resource,
   type Task,
-  type TaskWorkflowStatus,
 } from "@/lib/scheduler/types";
 import {
-  DEFAULT_JIRA_STORY_STATUSES,
   isReleasedTaskStatus,
 } from "@/lib/scheduler/taskStatus";
 import {
@@ -77,7 +75,6 @@ import { mergePersistedWithDerived, touchMutation } from "./planner/persistence"
 export { activeSprintTasks } from "./taskRules";
 export type { ServerPlannerSnapshot } from "./planner/types";
 
-export const taskStatuses: TaskWorkflowStatus[] = [...DEFAULT_JIRA_STORY_STATUSES];
 /** Throttled localStorage for the persisted board (see throttledStorage.ts). */
 const plannerStorage = createThrottledStorage(() => localStorage, 500);
 
