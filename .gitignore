@@ -66,3 +66,9 @@ next-env.d.ts
 .claude/
 .mcp.json
 skills-lock.json
+
+# end-to-end test run files
+/e2e/.state.json
+/e2e/.blocked-hosts.log
+/test-results/
+/playwright-report/

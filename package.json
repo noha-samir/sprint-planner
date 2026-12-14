@@ -17,7 +17,9 @@
     "db:seed": "dotenv -e .env.local -e .env -- tsx prisma/seed.ts --confirm-seed",
     "db:realign-homes": "dotenv -e .env.local -e .env -- tsx scripts/realign-person-homes.ts",
     "db:link-person-identity": "dotenv -e .env.local -e .env -- tsx scripts/link-person-identity.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "e2e": "tsx e2e/run.ts",
+    "e2e:load": "tsx e2e/run.ts --load"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.10.1",
@@ -33,6 +35,7 @@
     "zustand": "^5.0.12"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.0",
     "@tailwindcss/postcss": "^4",
     "@types/node": "^20",
     "@types/react": "^19",

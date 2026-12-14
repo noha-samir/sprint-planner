@@ -39,10 +39,11 @@ export type PlannerStateWriteInput = z.infer<typeof plannerStateWriteSchema>;
 export const parsePlannerStateWriteBody = (body: unknown): PlannerStateWriteInput =>
   plannerStateWriteSchema.parse(body);
 
+/** An archived sprint needs its start date (History is keyed by it); other config fields pass through. */
 export const historyWriteSchema = z.object({
   tasks: z.array(taskSchema).max(maxTasks).optional(),
   resources: z.array(resourceSchema).max(maxResources).optional(),
-  config: z.record(z.string(), z.unknown()),
+  config: z.object({ sprintStartDate: z.string().trim().min(1).max(40) }).passthrough(),
 });
 
 /** Validates a history snapshot save body. */

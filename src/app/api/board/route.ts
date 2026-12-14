@@ -10,6 +10,7 @@ import {
   writeSquadPlannerState,
 } from "@/lib/authz/squadStorage";
 import { logger } from "@/lib/logging/logger";
+import { PublicError } from "@/lib/http/publicError";
 import { parsePlannerStateWriteBody } from "@/lib/validation/apiBodies";
 import { withRoute, validationError, toErrorResponse } from "@/lib/http/apiError";
 
@@ -34,9 +35,12 @@ async function handleGET(request: Request) {
     const data = await readSquadPlannerState(requestedSquadId);
     return NextResponse.json(data, { headers: { ETag: etagFor(typeof data.updatedAt === "string" ? data.updatedAt : null), "Cache-Control": "no-store" } });
   } catch (error) {
-    logger.error("planner_state_get_failed", {
-      reason: error instanceof Error ? error.message : "unknown",
-    });
+    // A refusal (e.g. a squad outside the session) is an answer, not a failure: do not log it as an error.
+    if (!(error instanceof PublicError && error.status < 500)) {
+      logger.error("planner_state_get_failed", {
+        reason: error instanceof Error ? error.message : "unknown",
+      });
+    }
     return toErrorResponse(error, "Failed to load planner state", "api.planner-state.get");
   }
 }

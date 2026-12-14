@@ -1,0 +1,81 @@
+/** Sign-in, roles and squad scope on the API, against the real database. */
+import { expect, test } from "@playwright/test";
+import { getAs, headersFor, sendAs, state } from "../support/api";
+
+test.describe("signed out", () => {
+  for (const url of ["/api/board", "/api/settings/board", "/api/settings/sprint", "/api/access", "/api/history", "/api/people"]) {
+    test(`GET ${url} answers 401`, async ({ request }) => {
+      const response = await getAs(request, null, url);
+      expect(response.status()).toBe(401);
+      expect(await response.json()).toMatchObject({ code: "UNAUTHENTICATED" });
+    });
+  }
+
+  test("a write answers 401", async ({ request }) => {
+    const response = await sendAs(request, "post", null, "/api/board", { tasks: [] });
+    expect(response.status()).toBe(401);
+  });
+});
+
+test.describe("roles and squads", () => {
+  test("every role can read its own squad's board", async ({ request }) => {
+    for (const role of ["admin", "em", "editor", "reviewer"] as const) {
+      const response = await getAs(request, role, "/api/board");
+      expect(response.status(), role).toBe(200);
+    }
+  });
+
+  test("a squad outside the session answers 403", async ({ request }) => {
+    const response = await getAs(request, "otherEm", "/api/board", state.squads.north);
+    expect(response.status()).toBe(403);
+    const unknown = await getAs(request, "editor", "/api/board", `${state.squads.north}-missing`);
+    expect(unknown.status()).toBe(403);
+  });
+
+  test("a reviewer cannot save the board", async ({ request }) => {
+    const board = await (await getAs(request, "reviewer", "/api/board")).json();
+    const response = await sendAs(request, "post", "reviewer", "/api/board", { tasks: [], baseUpdatedAt: board.updatedAt ?? null });
+    expect(response.status()).toBe(403);
+  });
+
+  test("only a super admin can change shared settings", async ({ request }) => {
+    for (const role of ["em", "editor", "reviewer"] as const) {
+      const board = await sendAs(request, "put", role, "/api/settings/board", { mobileApps: [] });
+      expect(board.status(), role).toBe(403);
+      const sprint = await sendAs(request, "put", role, "/api/settings/sprint", { hoursPerDay: 8 });
+      expect(sprint.status(), role).toBe(403);
+    }
+  });
+
+  test("the super admin can read a real squad without changing it", async ({ request }) => {
+    test.skip(!state.squads.realSquadId, "no other squad on this database");
+    const response = await getAs(request, "admin", "/api/board", state.squads.realSquadId ?? undefined);
+    expect(response.status()).toBe(200);
+  });
+
+  test("a write from another site answers 403", async ({ request }) => {
+    const response = await request.post("/api/board", {
+      headers: { ...headersFor("editor"), origin: "https://elsewhere.example" },
+      data: { tasks: [] },
+    });
+    expect(response.status()).toBe(403);
+  });
+
+  test("Access lists only the squads the user may see", async ({ request }) => {
+    const response = await getAs(request, "em", "/api/access");
+    expect(response.status()).toBe(200);
+    const body = await response.json();
+    const squadIds = (body.squads as Array<{ id: string }>).map((squad) => squad.id);
+    expect(squadIds).toContain(state.squads.north);
+    expect(squadIds).not.toContain(state.squads.south);
+  });
+});
+
+test.describe("turning access off", () => {
+  test("signs the person out at once", async ({ request }) => {
+    expect((await getAs(request, "revoked", "/api/board")).status()).toBe(200);
+    const off = await sendAs(request, "patch", "admin", "/api/access", { email: state.emails.revoked, plannerAccess: false });
+    expect(off.status()).toBe(200);
+    expect((await getAs(request, "revoked", "/api/board")).status()).toBe(401);
+  });
+});

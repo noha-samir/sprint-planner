@@ -73,6 +73,8 @@ First boot on an empty database: set `ALLOW_REGISTRY_BOOTSTRAP=1` and put your e
 | `npm run dev` | Dev server |
 | `npm run build` / `npm start` | Production build (`prisma generate` + `next build`) and serve |
 | `npm test` | Vitest, all tests |
+| `npm run e2e` | End-to-end tests (API + browser) on the test database, Jira blocked (section 15) |
+| `npm run e2e:load` | Load and stress test on the test database (section 15) |
 | `npm run lint` | ESLint |
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm run prisma:deploy` | Apply pending migrations (uses `.env.local`) |
@@ -627,6 +629,27 @@ An ESLint rule (`no-restricted-imports` in `eslint.config.mjs`) stops any code o
 
 | Check | Command | Status |
 | --- | --- | --- |
+| Unit and route tests | `npm test` | 163 files, 1,290 tests passing |
+| End-to-end (API + browser) | `npm run e2e` | 38 tests passing (31 API, 7 browser) |
+| Load and stress | `npm run e2e:load` | No failures at 50 readers + 2 writers; a burst of 10 saves from one version gives 1 save and 9 conflicts (409) |
+| Types | `npm run typecheck` | Clean |
+| Build | `npm run build` (also run by the pre-commit hook) | Passing |
+| Lint | `npm run lint` | Clean |
+
+Unit and route tests sit next to the code (`*.test.ts`, route tests in `src/app/api/**/route.test.ts`).
+
+**End-to-end tests** (`e2e/`, Playwright) run the production build against a real database:
+
+- **Database:** the test (staging) database. `e2e/run.ts` refuses to start unless both `DATABASE_URL` and `DIRECT_URL` point at the host named in `E2E_ALLOWED_DB_HOST` (set it in `.env.e2e`, which is not committed; the URLs come from `.env.local`). Never point it at production.
+- **Jira is never called:** the test server is started with `e2e/support/blockNetwork.cjs`, which refuses every outgoing HTTP(S) request; the browser aborts every request that leaves the machine; the test squads have no Jira settings. The run ends with the list of refused hosts (so far: none).
+- **Data:** each run creates two `e2e-<run>-…` squads and `e2e-<run>-…@example.com` users (super admin, EM, editor, reviewer, an EM of the other squad, and one whose access is turned off), saves the shared settings first, and always writes the settings back and deletes its own rows at the end, also after a failure. A run removes leftovers of an earlier stopped run.
+- **Sign-in:** the runner signs each test user in with a session cookie made with a one-run secret (no Jira sign-in), shaped like the one Auth.js issues.
+- **What is covered:** 401 when signed out, roles and squad scope (403), cross-site writes, Access scope, turning access off signs the person out, board save round trip, 409 on stale saves, 304 polling, 413 and 400 limits, shared status list (add, rename on stories, blocked removal), starting a sprint (EM only, archived to History, stale start refused), tracker routes failing cleanly without Jira, Delivery role check, and in the browser: sign-in redirect, dashboard, editing a story name saved to the database, reviewer read-only, another squad's stories hidden, the shared settings page, and every page opening without a page error.
+- Add `--build` to build first (the runner also builds when there is no build). Other arguments go to Playwright, e.g. `npm run e2e -- --project=api`.
+
+**Load test** (`e2e/load/loadTest.ts`, same runner and safeguards): rising readers (`E2E_LOAD_STAGES`, default 5, 10, 25, 50; `E2E_LOAD_SECONDS` per stage, default 20) on the test squad plus read-only loads of one real squad, two writers saving a 60-story board throughout, then a burst of 10 saves from one version. It reports requests, p50/p95/p99/max and failures per endpoint. Run from a PC, every database query crosses the internet (about 90 ms to the Frankfurt database), so the times are far above production, where Vercel (`fra1`) and Neon (eu-central-1) are in the same region; what it shows is stability, conflict handling and where requests queue (5 database connections per server instance).
+
+--- | --- | --- |
 | Unit tests | `npm test` | 128 files, 865 tests passing |
 | Types | `npm run typecheck` | Clean |
 | Build | `npm run build` (also run by the pre-commit hook) | Passing |
@@ -745,7 +768,7 @@ Status: ✅ done · 🔜 next · ⏳ later. Nothing below changes behaviour with
 
 | ID | Priority | Issue | Fix |
 | --- | --- | --- | --- |
-| T-1 | High | ✅ Board storage tests plus route tests for every API route (`src/app/api/**/route.test.ts`, shared helpers in `src/test/routeTestUtils.ts`): sign-in, roles, squad checks, validation, size limits and no leaked error text | Keep a route test with every new route |
+| T-1 | High | ✅ Board storage tests plus route tests for every API route (`src/app/api/**/route.test.ts`, shared helpers in `src/test/routeTestUtils.ts`): sign-in, roles, squad checks, validation, size limits and no leaked error text. ✅ End-to-end tests (API + browser) and a load test on the test database with Jira blocked (section 15) | Keep a route test with every new route; add an end-to-end test for every new flow |
 | T-2 | Medium | ✅ Tests no longer use the company email domain, real people's names or real squad ids (neutral names, `@example.com`, squads `north` / `south` / `east`) | Done |
 | T-3 | Medium | ✅ In-app Help (`HelpDocs.tsx`) matches the user guide: full role table, every page and Squad tab, shared development hours, no History limit, Delivery's worked rule and worklogs described as they work | Done |
 | T-4 | Low | ✅ Migrations are kept as they are (owner decision: no squash). New schema changes are added as new migrations | Done |
