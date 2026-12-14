@@ -7,7 +7,8 @@
  *   vi.mock("@/auth", () => ({ auth: vi.fn() }));
  *   vi.mock("@/lib/db/prisma", () => ({ prisma: {} }));   // or a stub with the models the route reads
  *
- * plus the store/service modules the route calls. The session comes from `setSession`, which drives
+ * plus the store/service modules the route calls, and start each test with `vi.resetAllMocks()` and
+ * `isolateRouteTest()` (so a mocked rejection never carries over to the next test). The session comes from `setSession`, which drives
  * the mocked `auth()`; the role checks in `@/lib/access/server` stay real, so the tests exercise the
  * same access rules as production. Only made-up data is used: example.com emails and squads named
  * north, south and east.

@@ -40,7 +40,7 @@ const BOARD_UPDATED_AT = "2026-12-01T09:00:00.000Z";
 const board = { tasks: [], resources: [], config: { sprintStartDate: "2026-12-06" }, updatedAt: BOARD_UPDATED_AT };
 
 beforeEach(() => {
-  vi.clearAllMocks();
+  vi.resetAllMocks();
   isolateRouteTest();
   vi.mocked(readAccessRegistry).mockResolvedValue(testRegistry());
   vi.mocked(readSquadPlannerState).mockResolvedValue(board as never);

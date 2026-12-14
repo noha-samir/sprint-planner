@@ -38,7 +38,7 @@ const post = (body: unknown, squadId?: string) =>
   POST(apiRequest("/api/board/sprints", { method: "POST", body, squadId }));
 
 beforeEach(() => {
-  vi.clearAllMocks();
+  vi.resetAllMocks();
   isolateRouteTest();
   vi.mocked(readAccessRegistry).mockResolvedValue(testRegistry());
   vi.mocked(writeSprintArchive).mockResolvedValue({ item: archiveItem, alreadyArchived: false } as never);
