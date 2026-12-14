@@ -9,8 +9,7 @@ import {
   getProductionReleaseDateFrom,
 } from "@/lib/scheduler/calendar";
 import { sessionCapabilities } from "@/lib/access/control";
-import { isJiraStoryLink, buildJiraIssueBrowseUrl, parseJiraIssueKey, listBoardOpenSprints, partitionJiraSprintAdd, partitionJiraSprintClear, taskMatchesJiraSprintFilter, type JiraSprintFilter, buildSubtaskStatusChips, isTaskEligibleForJiraPull, isTaskEligibleForJiraSync, listBulkSyncLeftOutStories, resolveTaskForJiraSync, JIRA_NEEDS_PUSH_TAG, JIRA_SYNC_ADDED_TAG, withoutLegacyNeedsPushTag, buildRevertToJiraPatch, formatJiraPendingChangesHint, formatRevertToJiraHint, listJiraPendingChanges, type JiraPendingChange, type RemoteChangedTask, PULL_SUGGEST_INTERVAL_MS, storiesSafeToSuggestPull, tasksEligibleForPullSuggestion, tasksForSuggestedPull, type PullSuggestStory, formatBulkSyncConfirmMessage, formatBulkSyncSummaryModel, bulkSyncHasActionErrors, type BulkSyncTaskResult, formatJiraStatusJumpWarning, jiraStatusJump, formatBulkPullConfirmMessage, formatBulkPullSummaryModel, withDiscoverWarning, bulkPullHasActionErrors, type BulkPullTaskResult, isActionFailureMessage, appendSummaryGroups, buildBulkSummaryResult, emphasizeMessage } from "@/lib/tracker/shared";
-import { safeStoryHref } from "@/lib/ui/safeStoryHref";
+import { isJiraStoryLink, buildJiraIssueBrowseUrl, parseJiraIssueKey, listBoardOpenSprints, partitionJiraSprintAdd, partitionJiraSprintClear, taskMatchesJiraSprintFilter, type JiraSprintFilter, buildSubtaskStatusChips, isTaskEligibleForJiraPull, isTaskEligibleForJiraSync, listBulkSyncLeftOutStories, resolveTaskForJiraSync, JIRA_NEEDS_PUSH_TAG, JIRA_SYNC_ADDED_TAG, withoutLegacyNeedsPushTag, buildRevertToJiraPatch, formatJiraPendingChangesHint, formatRevertToJiraHint, listJiraPendingChanges, type JiraPendingChange, type RemoteChangedTask, PULL_SUGGEST_INTERVAL_MS, storiesSafeToSuggestPull, tasksEligibleForPullSuggestion, tasksForSuggestedPull, formatBulkSyncConfirmMessage, formatBulkSyncSummaryModel, bulkSyncHasActionErrors, type BulkSyncTaskResult, formatJiraStatusJumpWarning, jiraStatusJump, formatBulkPullConfirmMessage, formatBulkPullSummaryModel, withDiscoverWarning, bulkPullHasActionErrors, type BulkPullTaskResult, isActionFailureMessage, appendSummaryGroups, buildBulkSummaryResult, emphasizeMessage } from "@/lib/tracker/shared";
 import { issueTypeChipClass } from "@/lib/ui/issueTypeChip";
 import {
   buildIssueTypeFilterOptions,
@@ -21,7 +20,7 @@ import {
 } from "@/lib/planner/taskIssueFilters";
 import { getPlannerServerReadySquadId, subscribePlannerServerReady } from "@/lib/planner/plannerServerReady";
 import { getCurrentStoryPhase, getStatusPhase, type StoryPhase } from "@/lib/scheduler/currentPhase";
-import { effectiveMobileHours, mobileAppLabel } from "@/lib/scheduler/mobilePlatform";
+import { mobileAppLabel } from "@/lib/scheduler/mobilePlatform";
 import { storyPhasePlanFromTask } from "@/lib/scheduler/storyTimelineEntries";
 import { getTasksNeedingRemark } from "@/lib/planner/pendingMarkProgress";
 import { copySelectedStoriesToClipboard } from "@/lib/planner/copySelectedStories";
@@ -57,11 +56,10 @@ import {
 } from "@/lib/planner/jiraTaskFlowCopy";
 import { gatherZeroHourTickets } from "@/lib/planner/zeroHourTickets";
 import { buildReleaseGroupColorMap } from "@/lib/planner/releaseGroupColors";
-import { savePlannerAfterJiraSync, type PlannerSaveResult } from "@/lib/planner/flushPlannerState";
+import { savePlannerAfterJiraSync } from "@/lib/planner/flushPlannerState";
 import { mapWithConcurrency } from "@/lib/async/mapWithConcurrency";
 import { usePlannerSaveStore } from "@/store/usePlannerSaveStore";
 import {
-  matchResourceByAssigneeLabel,
   peopleFromResources,
   resourceDisplayName,
   isBlockedEngineeringAssignee,
@@ -105,7 +103,6 @@ import {
   buildStatusFilterOptions,
   defaultVisibleStatusFilter,
   isDiscopedTaskStatus,
-  isExcludedFromSchedule,
   isHiddenByDefaultStatusFilter,
   noReleaseDateLabel,
   statusChipClass,
@@ -128,406 +125,63 @@ const MarkProgressDialog = dynamic(() => import("@/components/tasks/MarkProgress
 const ZeroHourTicketsDialog = dynamic(() => import("@/components/tasks/ZeroHourTicketsDialog").then((mod) => mod.ZeroHourTicketsDialog));
 const JiraPushConfirmDialog = dynamic(() => import("@/components/sync/JiraPushConfirmDialog").then((mod) => mod.JiraPushConfirmDialog));
 
-const fmt = (date: Date | null) => (date ? format(date, "EEE dd MMM, hh:mm a") : "-");
-const fmtDateOnly = (date: Date) => format(date, "EEE dd MMM");
-const fmtTimeOnly = (date: Date) => format(date, "hh:mm a");
-
-const toggleName = (items: string[], value: string) =>
-  items.includes(value) ? items.filter((item) => item !== value) : [...items, value];
-const clampHours = (value: number) => Math.max(0, Math.min(80, Number.isFinite(value) ? value : 0));
-const assigneeLabel = (name: string, resources: Resource[]) => {
-  const matched = matchResourceByAssigneeLabel(name, resources);
-  return matched ? resourceDisplayName(matched) : name;
-};
-const openAssigneeInsight = (
-  name: string,
-  resources: Resource[],
-  setInsightResourceName: (value: string | null) => void,
-) => {
-  const matched = matchResourceByAssigneeLabel(name, resources);
-  setInsightResourceName(matched?.name ?? name);
-};
-const totalEffortHours = (task: Task) =>
-  task.beHours +
-  task.feHours +
-  effectiveMobileHours(task) +
-  task.integrationHours +
-  task.qcHours +
-  (task.bufferHours ?? 0);
-
-const canCalculateRelease = (task: Task) =>
-  !isExcludedFromSchedule(task.status) &&
-  (task.feHours > 0 ||
-    task.beHours > 0 ||
-    effectiveMobileHours(task) > 0 ||
-    task.integrationHours > 0 ||
-    task.qcHours > 0 ||
-    (task.bufferHours ?? 0) > 0);
-
-const defaultVisibleStatuses = defaultVisibleStatusFilter(taskStatuses);
-const developmentHours = (task: Task) =>
-  task.beHours + task.feHours + effectiveMobileHours(task) + task.integrationHours;
-const replanStepOptions: { value: Exclude<TaskReplanStep, "Buffer">; label: string; hint: string }[] = [
-  { value: "Start", label: "Start", hint: "Replan from the beginning." },
-  { value: "FE", label: "FE", hint: "Treat BE as completed." },
-  { value: "Integration", label: "Integration", hint: "Treat FE and BE as completed." },
-  { value: "QC", label: "QC", hint: "Treat FE, BE, and Integration as completed." },
-];
-
-const replanStepSelectValue = (step: TaskReplanStep | null | undefined): Exclude<TaskReplanStep, "Buffer"> => {
-  if (step === "FE" || step === "Integration" || step === "QC") {
-    return step;
-  }
-  if (step === "Buffer") {
-    return "QC";
-  }
-  return "Start";
-};
-
-const storyHref = safeStoryHref;
-
-const storyDisplayName = (task: Pick<Task, "id" | "storyName" | "storyLink">) => {
-  const name = (task.storyName ?? "").trim();
-  if (name) return name;
-  const issueKey = parseJiraIssueKey(task.storyLink);
-  if (issueKey) return issueKey;
-  const link = task.storyLink.trim();
-  if (link) return link;
-  return "Untitled story";
-};
-
-const RELEASE_GROUP_HELP =
-  "Release group: stories with the same name share UAT and production release dates (case-sensitive). Use for bundles that must ship together.";
-
-const splitTodoLines = (raw: string | undefined) =>
-  (raw ?? "")
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter(Boolean);
-const formatTagLabel = (tag: string) => tag.trim().split(/\s+/).join(" - ");
-
-/** Latest of last pull / last push as "dd MMM HH:mm", or null when the story never synced. */
-const lastJiraSyncLabel = (task: Task): string | null => {
-  const times = [task.jira?.lastPushedAt, task.jira?.lastPulledAt]
-    .map((value) => (value ? Date.parse(value) : Number.NaN))
-    .filter(Number.isFinite);
-  return times.length > 0 ? format(new Date(Math.max(...times)), "dd MMM HH:mm") : null;
-};
-
-/** Stable key of a story's pending changes (detects edits made during this session). */
-const pendingChangesSignature = (changes: JiraPendingChange[] | undefined): string =>
-  (changes ?? []).map((change) => `${change.field}:${change.to}`).join("|");
-
-const toolbarTriggerClass = (active: boolean, extraClass = "") =>
-  ["toolbar-strip-btn", "inline-flex", "items-center", "gap-1.5", active ? "toolbar-strip-btn-active" : "", extraClass]
-    .filter(Boolean)
-    .join(" ");
-
-function ToolbarMenuChevron({ open }: { open: boolean }) {
-  return (
-    <span className="toolbar-strip-btn-chevron" aria-hidden>
-      {open ? "▴" : "▾"}
-    </span>
-  );
-}
-
-function ToolbarDropdownHeader({ title, subtitle }: { title: string; subtitle?: string }) {
-  return (
-    <div className="toolbar-dropdown-header">
-      <div className="toolbar-dropdown-title">{title}</div>
-      {subtitle ? <div className="toolbar-dropdown-subtitle">{subtitle}</div> : null}
-    </div>
-  );
-}
-
-type TableHeaderToggleProps = {
-  expanded: boolean;
-  disabled: boolean;
-  label: string;
-  title: string;
-  onToggle: () => void;
-};
-
-/**
- * Show/hide pill placed above a table header label (e.g. estimations, subtask statuses).
- * @param expanded - Whether the controlled content is currently visible (flips the chevron).
- * @param disabled - Blocks the toggle when there is nothing to show.
- * @param label - Button text for the current state.
- * @param title - Hover hint for the current state.
- * @param onToggle - Called on click; the caller flips its own visibility state.
- */
-function TableHeaderToggle({ expanded, disabled, label, title, onToggle }: TableHeaderToggleProps) {
-  return (
-    <button
-      type="button"
-      className="table-header-toggle"
-      disabled={disabled}
-      aria-expanded={expanded}
-      title={title}
-      onClick={onToggle}
-    >
-      <span>{label}</span>
-      <span className="table-header-toggle-chevron" aria-hidden>
-        ▾
-      </span>
-    </button>
-  );
-}
-
-type DetailsCornerToggleProps = {
-  expanded: boolean;
-  storyLabel: string;
-  onToggle: () => void;
-};
-
-/**
- * Corner pill that opens (pencil ▾) or closes (▴) one story's estimates editor below the row.
- * @param expanded - Whether the story's estimates editor is open.
- * @param storyLabel - Story name used in the accessible label.
- * @param onToggle - Flips the story's expanded state.
- */
-function DetailsCornerToggle({ expanded, storyLabel, onToggle }: DetailsCornerToggleProps) {
-  return (
-    <button
-      type="button"
-      className={`details-corner-toggle${expanded ? " details-corner-toggle-open" : ""}`}
-      aria-expanded={expanded}
-      aria-label={`${expanded ? "Close" : "Edit"} estimates for ${storyLabel}`}
-      title={
-        expanded
-          ? "Close the estimates editor for this story"
-          : "Edit this story's estimates — opens hours, people and buffer for BE / FE / Mobile / QC / PM below the row"
-      }
-      onClick={onToggle}
-    >
-      {expanded ? null : (
-        <svg viewBox="0 0 16 16" className="h-2.5 w-2.5" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden>
-          <path d="M11 2.5l2.5 2.5L6 12.5H3.5V10z" strokeLinejoin="round" />
-        </svg>
-      )}
-      <span aria-hidden className="text-[9px] leading-none">{expanded ? "▴" : "▾"}</span>
-    </button>
-  );
-}
-
-/**
- * Hover text for an assignee picker trigger: who is assigned, or what to pick when empty.
- * @param roleLabel - Plural role name shown in the hint, e.g. "backend developers".
- * @param names - Currently assigned names.
- */
-const assigneePickerHint = (roleLabel: string, names: readonly string[] | null | undefined): string =>
-  names && names.length > 0 ? `Assigned: ${names.join(", ")} — click to change` : `Choose ${roleLabel}`;
-
-type EstimateCellProps = {
-  inline: boolean;
-  className: string;
-  children: ReactNode;
-};
-
-/**
- * One estimation block (e.g. Backend): a table cell while the estimation columns are open,
- * or a grid item in the single-story panel row (same column widths, other rows unchanged).
- * @param inline - Render as a panel grid item instead of a table cell.
- * @param className - Table cell classes used in column mode.
- * @param children - Block content (phase box with hours and assignees).
- */
-function EstimateCell({ inline, className, children }: EstimateCellProps) {
-  if (inline) {
-    return <div className="task-details-panel-item">{children}</div>;
-  }
-  return <td className={className}>{children}</td>;
-}
-type AssigneePickerKind = "be" | "fe" | "android" | "ios" | "int" | "qc" | "pm" | "status";
-
-type AssigneePickerOpen = {
-  taskId: string;
-  kind: AssigneePickerKind;
-  trigger: HTMLElement;
-} | null;
-
-/** Stories pulled/pushed at the same time — small enough to stay under Jira rate limits. */
-const JIRA_SYNC_CONCURRENCY = 3;
-
-/** Pull one story at a time so the database pool is not opened by several stories at once. */
-const JIRA_PULL_CONCURRENCY = 1;
-
-/**
- * Banner line when saving after a Jira pull/push did not go through.
- * @param result - Save outcome (conflict = another save won even after merging).
- * @param subject - What is on screen but unsaved ("pull results" / "changes").
- */
-const jiraSyncSaveFailureMessage = (result: PlannerSaveResult, subject: string): string =>
-  result === "conflict"
-    ? `Planner save failed — someone else saved this planner at the same time; ${subject} are on screen but not saved. Click Reload in the sidebar, then run the Jira action again`
-    : `Planner save failed — ${subject} are on screen but not saved; wait before refreshing`;
-
-/** Backend → PM/Buffer estimation columns shown when Details is expanded (widths as % of the table). */
-const DETAILS_ESTIMATE_COLUMNS = [
-  { key: "be", widthPercent: 7 },
-  { key: "fe", widthPercent: 7 },
-  { key: "mobile", widthPercent: 15 },
-  { key: "integration", widthPercent: 8 },
-  { key: "qc", widthPercent: 7 },
-  { key: "pm-buffer", widthPercent: 8 },
-] as const;
-
-const DETAILS_ESTIMATE_GRID_TEMPLATE = DETAILS_ESTIMATE_COLUMNS.map((column) => `${column.widthPercent}fr`).join(" ");
-const DETAILS_ESTIMATE_TOTAL_PERCENT = DETAILS_ESTIMATE_COLUMNS.reduce((sum, column) => sum + column.widthPercent, 0);
-const JIRA_RETRY_DELAY_MS = 1500;
-const COMMENTS_PREFETCH_DELAY_MS = 200;
-/** Wait after the last story-link change before asking Jira for PM flags. */
-const PM_REFRESH_DEBOUNCE_MS = 800;
-
-/**
- * Send a request and retry it once after a short delay on a network error or 5xx
- * (e.g. the database was waking up). Only use for idempotent calls such as Jira pull.
- * @param send - Builds and sends a fresh request each time.
- * @returns The first non-5xx response, or the retry's response.
- */
-const fetchWithOneRetry = async (send: () => Promise<Response>): Promise<Response> => {
-  try {
-    const response = await send();
-    if (response.status < 500) return response;
-  } catch {
-    // Network error: fall through to the single retry.
-  }
-  await new Promise((resolve) => setTimeout(resolve, JIRA_RETRY_DELAY_MS));
-  return send();
-};
-
-/**
- * Parse a JSON response body without throwing when the server returned a non-JSON error page.
- * @returns The parsed body, or an empty object when the body is not JSON.
- */
-const readJsonBody = async <T extends object>(response: Response): Promise<Partial<T>> => {
-  try {
-    return (await response.json()) as Partial<T>;
-  } catch {
-    return {};
-  }
-};
-
-/**
- * Story-level error shown when a Jira pull/push request failed without a server message.
- * @param action - "Pull" or "Push".
- * @param status - HTTP status, or undefined when the server could not be reached.
- */
-const jiraRequestFailureMessage = (action: "Pull" | "Push", status?: number): string => {
-  if (status === undefined) return `${action} failed — could not reach the server; check your connection and try again`;
-  if (status >= 500) return `${action} failed — the server or database was busy (HTTP ${status}); try again`;
-  return `${action} failed (HTTP ${status})`;
-};
-
-type BulkStorySubmenu = "sprint" | "board";
-
-function BulkMenuItem({
-  className,
-  disabled,
-  title,
-  onClick,
-  glyph,
-  children,
-}: {
-  className: string;
-  disabled?: boolean;
-  title: string;
-  onClick: () => void;
-  glyph: string;
-  children: ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      role="menuitem"
-      className={`flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[12px] font-semibold disabled:opacity-45 ${className}`}
-      disabled={disabled}
-      title={title}
-      onClick={onClick}
-    >
-      <span className="w-4 shrink-0 text-center text-[12px] leading-none" aria-hidden>
-        {glyph}
-      </span>
-      <span className="min-w-0">{children}</span>
-    </button>
-  );
-}
-
-type DiscoveredBoardStory = {
-  key: string;
-  summary: string;
-  storyLink: string;
-  issueType?: string | null;
-  isEmStory?: boolean;
-  isPmStory?: boolean;
-  feHours?: number;
-  beHours?: number;
-  qcHours?: number;
-  androidHours?: number;
-  iosHours?: number;
-  feDevs?: string[];
-  beDevs?: string[];
-  qcs?: string[];
-  androidDevs?: string[];
-  iosDevs?: string[];
-};
-
-type PullSuggestModel = {
-  changed: PullSuggestStory[];
-  newStories: { key: string; summary: string }[];
-};
-
-/**
- * Search Jira for squad tickets that are not on the board yet.
- * Same search as Actions → Pull: open sprint, leftover open work, and EM tickets with no sprint.
- * @param squadId - Active squad.
- * @returns Stories to add, a warning, and an error when the search failed.
- */
-const searchMissingJiraStories = async (
-  squadId: string,
-): Promise<{ stories: DiscoveredBoardStory[]; warning: string | null; error: string | null }> => {
-  try {
-    const response = await fetch("/api/tracker/stories/discovery", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "x-squad-id": squadId },
-      body: JSON.stringify({
-        existingStoryLinks: usePlannerStore.getState().tasks.map((task) => task.storyLink),
-        plannerResources: usePlannerStore.getState().resources.map((resource) => ({
-          name: resource.name,
-          type: resource.type,
-        })),
-      }),
-    });
-    const body = await readJsonBody<{
-      error?: string;
-      stories?: DiscoveredBoardStory[];
-      warning?: string | null;
-      truncated?: boolean;
-    }>(response);
-    if (!response.ok) {
-      return {
-        stories: [],
-        warning: null,
-        error: body.error ?? "Failed to search Jira for tickets that are not on the board.",
-      };
-    }
-    const warning = [
-      body.warning,
-      body.truncated ? "Jira returned more than 200 matching stories — imported the first 200." : null,
-    ]
-      .filter(Boolean)
-      .join(" ");
-    return { stories: body.stories ?? [], warning: warning || null, error: null };
-  } catch {
-    return { stories: [], warning: null, error: "Failed to search Jira for tickets that are not on the board." };
-  }
-};
+import {
+  COMMENTS_PREFETCH_DELAY_MS,
+  DETAILS_ESTIMATE_COLUMNS,
+  DETAILS_ESTIMATE_GRID_TEMPLATE,
+  DETAILS_ESTIMATE_TOTAL_PERCENT,
+  JIRA_PULL_CONCURRENCY,
+  JIRA_SYNC_CONCURRENCY,
+  PM_REFRESH_DEBOUNCE_MS,
+  RELEASE_GROUP_HELP,
+  assigneeLabel,
+  assigneePickerHint,
+  canCalculateRelease,
+  clampHours,
+  defaultVisibleStatuses,
+  developmentHours,
+  fmt,
+  fmtDateOnly,
+  fmtTimeOnly,
+  formatTagLabel,
+  jiraSyncSaveFailureMessage,
+  lastJiraSyncLabel,
+  openAssigneeInsight,
+  pendingChangesSignature,
+  replanStepOptions,
+  replanStepSelectValue,
+  splitTodoLines,
+  storyDisplayName,
+  storyHref,
+  toggleName,
+  toolbarTriggerClass,
+  totalEffortHours,
+  type AssigneePickerKind,
+  type AssigneePickerOpen,
+  type BulkStorySubmenu,
+  type DiscoveredBoardStory,
+  type PullSuggestModel,
+} from "./taskTable/helpers";
+import {
+  BulkMenuItem,
+  DetailsCornerToggle,
+  EstimateCell,
+  TableHeaderToggle,
+  ToolbarDropdownHeader,
+  ToolbarMenuChevron,
+} from "./taskTable/parts";
+import {
+  fetchWithOneRetry,
+  jiraRequestFailureMessage,
+  readJsonBody,
+  searchMissingJiraStories,
+} from "./taskTable/jiraRequests";
 
 /** Main sprint table on the dashboard. */
 export function TaskTable() {
   const { data: session } = useSession();
   const activeSquadId = usePlannerStore((state) => state.activeSquadId);
   const hasHydrated = usePlannerStore((state) => state.hasHydrated);
-  const role = session?.user?.role;
   const caps = sessionCapabilities(session, activeSquadId);
   const isEditor = Boolean(caps?.canWrite);
   const canManageSprintLifecycle = Boolean(caps?.canManageSprintLifecycle);
@@ -666,7 +320,8 @@ export function TaskTable() {
   const sortMenuRef = useRef<HTMLDivElement | null>(null);
   const tasksMenuRef = useRef<HTMLDivElement | null>(null);
   /** Row order captured when Unpushed is turned on, so later edits do not jump the list. */
-  const unpushedOrderRef = useRef<string[] | null>(null);
+  /** Row order frozen when the "needs push" filter turns on, so rows do not jump while you push them. */
+  const [unpushedOrder, setUnpushedOrder] = useState<string[] | null>(null);
   const [isSprintFilterOpen, setIsSprintFilterOpen] = useState(false);
   const [isStatusFilterOpen, setIsStatusFilterOpen] = useState(false);
   const [actionFeedback, setActionFeedback] = useState<string | null>(null);
@@ -2179,21 +1834,20 @@ export function TaskTable() {
       safeResult.tasks.map((item) => [item.id, item.releaseDate] as const),
     );
     const sorted = sortTasksForDashboard(filtered, releaseDateById, dashboardSort);
-    if (needsPushFilterActive && unpushedOrderRef.current && unpushedOrderRef.current.length > 0) {
-      return sortTasksByFrozenOrder(filtered, unpushedOrderRef.current);
+    if (needsPushFilterActive && unpushedOrder && unpushedOrder.length > 0) {
+      return sortTasksByFrozenOrder(filtered, unpushedOrder);
     }
     return sorted;
-  }, [tasks, safeResult.tasks, visibleStatuses, jiraSprintFilter, ownerBucketSet, teamPeopleMatchSet, pmPeopleMatchSet, typeFilter, kindFilter, needsPushFilterActive, pendingJiraChangesById, dashboardSort, squadPmNames, resources, boardSearch]);
+  }, [tasks, safeResult.tasks, visibleStatuses, jiraSprintFilter, ownerBucketSet, teamPeopleMatchSet, pmPeopleMatchSet, typeFilter, kindFilter, needsPushFilterActive, pendingJiraChangesById, dashboardSort, squadPmNames, resources, boardSearch, unpushedOrder]);
 
-  useEffect(() => {
-    if (!needsPushFilterActive) {
-      unpushedOrderRef.current = null;
-      return;
-    }
-    if (!unpushedOrderRef.current) {
-      unpushedOrderRef.current = orderedTasks.map((task) => task.id);
-    }
-  }, [needsPushFilterActive, orderedTasks]);
+  // eslint-disable-next-line react-hooks/preserve-manual-memoization -- orderedTasks is derived each render
+  const orderedTaskIds = useMemo(() => orderedTasks.map((task) => task.id), [orderedTasks]);
+  // Freeze the order on the first render with the filter on; forget it when the filter turns off.
+  if (!needsPushFilterActive && unpushedOrder !== null) {
+    setUnpushedOrder(null);
+  } else if (needsPushFilterActive && unpushedOrder === null) {
+    setUnpushedOrder(orderedTaskIds);
+  }
 
   useEffect(() => {
     if (!focusTaskId) return;
@@ -3539,7 +3193,7 @@ export function TaskTable() {
                         className={`toolbar-menu-item ${on ? "toolbar-menu-item-active" : ""}`}
                         title={hint}
                         onClick={() => {
-                          unpushedOrderRef.current = null;
+                          setUnpushedOrder(null);
                           setDashboardSort(mode);
                           setIsSortMenuOpen(false);
                         }}

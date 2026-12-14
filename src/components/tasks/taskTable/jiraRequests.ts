@@ -1,0 +1,89 @@
+/** Browser-side request helpers for the task table's Jira actions. */
+import { usePlannerStore } from "@/store/usePlannerStore";
+import { JIRA_RETRY_DELAY_MS, type DiscoveredBoardStory } from "./helpers";
+
+/**
+ * Send a request and retry it once after a short delay on a network error or 5xx
+ * (e.g. the database was waking up). Only use for idempotent calls such as Jira pull.
+ * @param send - Builds and sends a fresh request each time.
+ * @returns The first non-5xx response, or the retry's response.
+ */
+export const fetchWithOneRetry = async (send: () => Promise<Response>): Promise<Response> => {
+  try {
+    const response = await send();
+    if (response.status < 500) return response;
+  } catch {
+    // Network error: fall through to the single retry.
+  }
+  await new Promise((resolve) => setTimeout(resolve, JIRA_RETRY_DELAY_MS));
+  return send();
+};
+
+/**
+ * Parse a JSON response body without throwing when the server returned a non-JSON error page.
+ * @returns The parsed body, or an empty object when the body is not JSON.
+ */
+export const readJsonBody = async <T extends object>(response: Response): Promise<Partial<T>> => {
+  try {
+    return (await response.json()) as Partial<T>;
+  } catch {
+    return {};
+  }
+};
+
+/**
+ * Story-level error shown when a Jira pull/push request failed without a server message.
+ * @param action - "Pull" or "Push".
+ * @param status - HTTP status, or undefined when the server could not be reached.
+ */
+export const jiraRequestFailureMessage = (action: "Pull" | "Push", status?: number): string => {
+  if (status === undefined) return `${action} failed — could not reach the server; check your connection and try again`;
+  if (status >= 500) return `${action} failed — the server or database was busy (HTTP ${status}); try again`;
+  return `${action} failed (HTTP ${status})`;
+};
+
+/**
+ * Search Jira for squad tickets that are not on the board yet.
+ * Same search as Actions → Pull: open sprint, leftover open work, and EM tickets with no sprint.
+ * @param squadId - Active squad.
+ * @returns Stories to add, a warning, and an error when the search failed.
+ */
+export const searchMissingJiraStories = async (
+  squadId: string,
+): Promise<{ stories: DiscoveredBoardStory[]; warning: string | null; error: string | null }> => {
+  try {
+    const response = await fetch("/api/tracker/stories/discovery", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-squad-id": squadId },
+      body: JSON.stringify({
+        existingStoryLinks: usePlannerStore.getState().tasks.map((task) => task.storyLink),
+        plannerResources: usePlannerStore.getState().resources.map((resource) => ({
+          name: resource.name,
+          type: resource.type,
+        })),
+      }),
+    });
+    const body = await readJsonBody<{
+      error?: string;
+      stories?: DiscoveredBoardStory[];
+      warning?: string | null;
+      truncated?: boolean;
+    }>(response);
+    if (!response.ok) {
+      return {
+        stories: [],
+        warning: null,
+        error: body.error ?? "Failed to search Jira for tickets that are not on the board.",
+      };
+    }
+    const warning = [
+      body.warning,
+      body.truncated ? "Jira returned more than 200 matching stories — imported the first 200." : null,
+    ]
+      .filter(Boolean)
+      .join(" ");
+    return { stories: body.stories ?? [], warning: warning || null, error: null };
+  } catch {
+    return { stories: [], warning: null, error: "Failed to search Jira for tickets that are not on the board." };
+  }
+};
