@@ -3,32 +3,30 @@
  */
 import type { Task } from "@/lib/scheduler/types";
 import { isBlockedTaskStatus, isDiscopedTaskStatus, normalizeTaskStatus } from "@/lib/scheduler/taskStatus";
-import {
-  matchPlannerPerson,
-  isBlockedEngineeringAssignee,
-  type PlannerPersonRef,
-} from "@/lib/planner/resourceIdentity";
+import type { PlannerPersonRef } from "@/lib/planner/resourceIdentity";
 import {
   JiraApiError,
 } from "./client";
-import { publicJiraErrorMessage } from "./jiraErrors";
 import { requireJiraApiCredentials } from "@/lib/authz/sessionJiraCredentials";
-import type { JiraApiCredentials } from "./credentials";
-import { jiraFetch } from "./client";
 import { listParentSubtasks, matchAllRoleSubtasksFromSummaries } from "./discoverSubtasks";
 import { resolveParentStatusFromChildren } from "./parentStatusFromChildren";
 import { readJiraIssueSprint } from "./jiraSprintRemote";
 import { mapWithConcurrency } from "@/lib/async/mapWithConcurrency";
-import {
-  hoursFromJiraNumberField,
-  hoursFromJiraTimetracking,
-} from "./hours";
+import { hoursFromJiraNumberField } from "./hours";
 import { parseJiraIssueKey } from "./issueKey";
 import { buildJiraSyncedFields } from "./syncedFields";
 import type { JiraSubtaskRole, JiraTaskSubtaskRef, SquadJiraConfig, TaskJiraMeta } from "./types";
 import { resolveIsEmStory } from "./emStoryFlag";
 import { resolveIsPmStory } from "@/lib/planner/pmStoryFlag";
 import { isStandaloneIssueType, isTechnicalTaskIssueType } from "@/lib/planner/taskIssueFilters";
+import { fetchIssueFields, readSubtaskDetails } from "./pull/issueFields";
+import {
+  engineeringAssigneeNames,
+  extractJiraUserField,
+  resolvePlannerNameFromJiraUser,
+  toPlannerPeople,
+  uniqueAssigneeNames,
+} from "./pull/jiraUsers";
 
 export type { BulkPullTaskResult, BulkPullFromJiraResult } from "./bulkPullMessages";
 export {
@@ -47,189 +45,8 @@ export interface SyncTaskFromJiraResult {
   statusFromChildren?: { from: string; to: string };
 }
 
-type JiraUserField = {
-  accountId?: string;
-  displayName?: string;
-};
-
-type JiraIssueFields = {
-  summary?: string;
-  status?: { name?: string };
-  assignee?: JiraUserField | null;
-  timetracking?: {
-    originalEstimateSeconds?: number | null;
-    originalEstimate?: string | null;
-  } | null;
-  [customField: string]: unknown;
-};
-
-
-const reverseAssigneeMap = (assigneeMap: Record<string, string>): Map<string, string> => {
-  const reversed = new Map<string, string>();
-  for (const [plannerName, accountId] of Object.entries(assigneeMap)) {
-    const id = accountId.trim();
-    const name = plannerName.trim();
-    if (id && name && !reversed.has(id)) {
-      reversed.set(id, name);
-    }
-  }
-  return reversed;
-};
-
-type ResourceRef = { name: string; type: string };
-
-/**
- * Hours (and empty assignee arrays) for a discovered Jira story/task/bug before Pull.
- * Uses the issue estimate only — never auto-assigns FE/BE/QC/MO from the Jira assignee.
- * Role assignees come later from Pull ([FE]/[BE]/QC fields) or manual edit.
- */
-export const resolveHoursForDiscoveredTask = (
-  _assigneeAccountId: string | null,
-  estimateSeconds: number | null,
-  _assigneeMap: Record<string, string>,
-  _resources: ResourceRef[],
-): {
-  feHours: number; beHours: number; qcHours: number; androidHours: number; iosHours: number;
-  feDevs: string[]; beDevs: string[]; qcs: string[]; androidDevs: string[]; iosDevs: string[];
-} => {
-  const hours = estimateSeconds != null && estimateSeconds > 0
-    ? Math.round((estimateSeconds / 3600) * 10) / 10
-    : 0;
-
-  return {
-    feHours: hours,
-    beHours: 0,
-    qcHours: 0,
-    androidHours: 0,
-    iosHours: 0,
-    feDevs: [],
-    beDevs: [],
-    qcs: [],
-    androidDevs: [],
-    iosDevs: [],
-  };
-};
-
-/**
- * Map a Jira user onto a planner resource canonical name.
- * Order: assigneeMap → roster name/nickname fuzzy match. Never stores unmapped Jira display names.
- */
-export const resolvePlannerNameFromJiraUser = (
-  user: JiraUserField | null | undefined,
-  assigneeMap: Record<string, string>,
-  people: PlannerPersonRef[],
-): { name: string; warning?: string } | null => {
-  if (!user) {
-    return null;
-  }
-  const accountId = user.accountId?.trim() ?? "";
-  const displayName = user.displayName?.trim() ?? "";
-  if (!accountId && !displayName) {
-    return null;
-  }
-
-  const byAccount = accountId ? reverseAssigneeMap(assigneeMap).get(accountId) : undefined;
-  if (byAccount) {
-    const mappedPerson = matchPlannerPerson(byAccount, people);
-    return { name: mappedPerson?.name ?? byAccount };
-  }
-
-  if (displayName) {
-    const matched = matchPlannerPerson(displayName, people);
-    if (matched) {
-      return { name: matched.name };
-    }
-    return null;
-  }
-
-  return null;
-};
-
-/**
- * Read a Jira user field as account id and display name. A plain string becomes the display name.
- * Returns null when neither is present.
- */
-export const extractJiraUserField = (value: unknown): JiraUserField | null => {
-  if (!value || typeof value !== "object") {
-    if (typeof value === "string" && value.trim()) {
-      return { displayName: value.trim() };
-    }
-    return null;
-  }
-  const record = value as JiraUserField;
-  if (!record.accountId?.trim() && !record.displayName?.trim()) {
-    return null;
-  }
-  return {
-    accountId: record.accountId?.trim(),
-    displayName: record.displayName?.trim(),
-  };
-};
-
-const fetchIssueFields = async (
-  credentials: JiraApiCredentials,
-  issueKey: string,
-  fieldIds: string[],
-): Promise<JiraIssueFields> => {
-  const unique = [...new Set(fieldIds.map((id) => id.trim()).filter(Boolean))];
-  const response = await jiraFetch(
-    credentials,
-    `/issue/${encodeURIComponent(issueKey)}?fields=${encodeURIComponent(unique.join(","))}`,
-  );
-  if (!response.ok) {
-    await response.text().catch(() => "");
-    throw new JiraApiError(
-      publicJiraErrorMessage(response.status, `Failed to load Jira issue ${issueKey}`),
-      response.status,
-    );
-  }
-  const body = (await response.json()) as { fields?: JiraIssueFields };
-  return body.fields ?? {};
-};
-
-const readSubtaskDetails = async (
-  credentials: JiraApiCredentials,
-  issueKey: string,
-  developmentEstimateFieldId: string,
-): Promise<{ assignee: JiraUserField | null; hours: number }> => {
-  const fields = ["assignee", "timetracking"];
-  if (developmentEstimateFieldId.trim()) {
-    fields.push(developmentEstimateFieldId.trim());
-  }
-  const issueFields = await fetchIssueFields(credentials, issueKey, fields);
-  const fromCustom = hoursFromJiraNumberField(issueFields[developmentEstimateFieldId.trim()]);
-  const fromTime = hoursFromJiraTimetracking(issueFields.timetracking);
-  return {
-    assignee: extractJiraUserField(issueFields.assignee),
-    hours: fromCustom ?? fromTime ?? 0,
-  };
-};
-
-const uniqueAssigneeNames = (names: string[]): string[] => {
-  const seen = new Set<string>();
-  const unique: string[] = [];
-  for (const name of names) {
-    const trimmed = name.trim();
-    if (!trimmed || seen.has(trimmed)) continue;
-    seen.add(trimmed);
-    unique.push(trimmed);
-  }
-  return unique;
-};
-
-const toPlannerPeople = (
-  peopleOrNames: PlannerPersonRef[] | string[] = [],
-): PlannerPersonRef[] =>
-  peopleOrNames.map((item) =>
-    typeof item === "string"
-      ? { name: item }
-      : { name: item.name, nickname: item.nickname, type: item.type },
-  );
-
-const engineeringAssigneeNames = (
-  names: string[],
-  people: PlannerPersonRef[],
-): string[] => names.filter((name) => !isBlockedEngineeringAssignee(name, people));
+export { resolveHoursForDiscoveredTask } from "./pull/discoveredHours";
+export { extractJiraUserField, resolvePlannerNameFromJiraUser } from "./pull/jiraUsers";
 
 /**
  * Pull parent status, QC/hours, and FE/BE/MO subtask assignees/hours into a planner patch.
