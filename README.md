@@ -688,7 +688,7 @@ Status: ✅ done · 🔜 next · ⏳ later. Nothing below changes behaviour with
 
 Done:
 
-- [x] Security: S-1 to S-15 (sessions, rate limits, CSP, token keys, cross-site writes, logging, no stale default squad)
+- [x] Security: S-1 to S-14 (sessions, rate limits, CSP, token keys, cross-site writes, logging)
 - [x] Data integrity: D-1 to D-11 (soft delete only, one-transaction sprint start, locks, version checks, squad ids from names)
 - [x] Performance: P-1 to P-8 (write only what changed, indexes, 304 polling, lazy dialogs, throttled local save)
 - [x] Endpoints and errors: E-1 to E-8 (one error map, clean 401/403/400/413, no leaked internals)
@@ -737,7 +737,6 @@ Still open:
 | S-12 | Low | ✅ The Excel export body is checked with a Zod schema and the filename is built only from validated dates | `src/app/api/tracker/delivery/route.ts` |
 | S-13 | Low | ✅ Push and Pull use the squad's own Jira site | `syncTaskToJira` / `syncTaskFromJira` take the squad |
 | S-14 | Low | ✅ The logger redacts every field: emails masked, secret-named fields and token-like strings removed, text cut at 500 characters | `src/lib/logging/redact.ts` |
-| S-15 | Low | ✅ `DEFAULT_SQUAD_ID` removed from Vercel (Production and Preview) after the squad id rename; the first visible squad is used. The code also ignores a default that names no squad | Done |
 
 ### Data integrity
 
