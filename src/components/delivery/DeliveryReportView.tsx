@@ -2,41 +2,12 @@
 
 /** Delivery report view for the open squad. */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { buildJiraIssueBrowseUrl, parseJiraIssueKey, applyDeliveryDetails, addHours, DELIVERY_DURATION_NOTE, DELIVERY_ESTIMATE_NOTE, compareDeliveryList, compareDeliveryRecords, PRODUCTION_ROLLOUT_LABEL, settleDeliveryRows, formatDeliveryReleaseDate, shareOfTotal, scheduleShareCounts, sprintScheduleLabel, summarizeDeliveryRecords, type DeliveryDetailPatch, type DeliveryPreset, type DeliveryRecord, type DeliveryReport } from "@/lib/tracker/shared";
-import { safeStoryHref } from "@/lib/ui/safeStoryHref";
+import { applyDeliveryDetails, addHours, DELIVERY_ESTIMATE_NOTE, compareDeliveryList, compareDeliveryRecords, settleDeliveryRows, shareOfTotal, scheduleShareCounts, sprintScheduleLabel, summarizeDeliveryRecords, type DeliveryDetailPatch, type DeliveryPreset, type DeliveryRecord, type DeliveryReport } from "@/lib/tracker/shared";
 import { usePlannerStore } from "@/store/usePlannerStore";
-import { DETAIL_BATCH_GUESS_MS, deliveryRemaining, formatClock, formatRemaining, listEstimateMs } from "./deliveryLoadClock";
-
-const PRESETS: Array<{ id: DeliveryPreset; label: string; hint: string }> = [
-  { id: "last-month", label: "Last Month", hint: "From one month ago through today." },
-  { id: "last-3-months", label: "Last 3 Months", hint: "From three months ago through today." },
-  { id: "last-6-months", label: "Last 6 Months", hint: "From six months ago through today." },
-  { id: "last-year", label: "Last Year", hint: "From one year ago through today." },
-  { id: "custom", label: "Custom", hint: "Pick a start and an end. The span can be at most one year." },
-];
-
-const DETAIL_BATCH = 40;
-
-type SortKey = "name" | "epic" | "type" | "status" | "rollout" | "hours" | "sprints" | "schedule" | "release";
-
-type SummaryFilter = "total" | "worked" | "released" | "in-progress" | "blocked" | "cancelled";
-
-const hoursText = (value: number | null, pending: boolean): string =>
-  pending ? "" : value == null ? "-" : value.toLocaleString(undefined, { maximumFractionDigits: 2 });
-
-const customSpanError = (from: string, to: string): string | null => {
-  if (!from || !to) return "Choose a start date and an end date.";
-  if (from > to) return "The start date has to be on or before the end date.";
-  const days = Math.round((Date.parse(`${to}T00:00:00.000Z`) - Date.parse(`${from}T00:00:00.000Z`)) / 86_400_000);
-  if (days > 366) return "A custom range can be at most 1 year.";
-  return null;
-};
-
-const LOAD_STEPS = ["Read tickets", "Load flags and dates"] as const;
-
-const Spinner = () => (
-  <span className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-slate-300 border-t-slate-700" aria-label="Loading" />
-);
+import { DETAIL_BATCH_GUESS_MS, deliveryRemaining, listEstimateMs } from "./deliveryLoadClock";
+import { ReplaceReportDialog, ReportInfo, ReportLoadingDialog } from "./deliveryReport/dialogs";
+import { customSpanError, DETAIL_BATCH, hoursText, PRESETS, type SortKey, type SummaryFilter } from "./deliveryReport/helpers";
+import { RecordRows, Spinner } from "./deliveryReport/parts";
 
 /**
  * Squad delivery report. Nothing is read from Jira until Get report is clicked.
@@ -409,97 +380,23 @@ export function DeliveryReportView() {
   return (
     <main className="relative mx-auto flex min-h-0 w-full max-w-[1400px] flex-1 flex-col gap-3 overflow-hidden">
       {replacePreset ? (
-        <div
-          className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-900/50 p-4"
-          onClick={() => setReplacePreset(null)}
-          role="presentation"
-        >
-          <div
-            className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-4 shadow-xl"
-            onClick={(event) => event.stopPropagation()}
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="delivery-replace-title"
-          >
-            <h2 id="delivery-replace-title" className="text-base font-semibold text-slate-900">
-              Get another report?
-            </h2>
-            <p className="mt-2 text-sm text-slate-700">
-              This reads Jira again for {PRESETS.find((item) => item.id === replacePreset)?.label ?? "these dates"}
-              {replacePreset === "custom" && customFrom && customTo ? ` (${customFrom} to ${customTo})` : ""}. The report
-              on screen will be replaced.
-            </p>
-            <div className="mt-4 flex justify-end gap-2">
-              <button
-                type="button"
-                className="rounded-xl border border-slate-200 px-3 py-1.5 text-sm text-slate-700"
-                data-hover-hint="Keep the report that is already on screen."
-                onClick={() => setReplacePreset(null)}
-              >
-                Keep this report
-              </button>
-              <button
-                type="button"
-                className="btn-primary px-3 py-1.5 text-sm"
-                data-hover-hint="Read Jira again and replace the report on screen."
-                onClick={() => void loadReport(replacePreset)}
-              >
-                Get report
-              </button>
-            </div>
-          </div>
-        </div>
+        <ReplaceReportDialog
+          replacePreset={replacePreset}
+          customFrom={customFrom}
+          customTo={customTo}
+          onKeep={() => setReplacePreset(null)}
+          onConfirm={() => void loadReport(replacePreset)}
+        />
       ) : null}
 
       {receiving ? (
-        <div className="jira-sync-loading-backdrop" role="presentation">
-          <div
-            className="jira-sync-loading-card"
-            role="dialog"
-            aria-modal="true"
-            aria-busy="true"
-            aria-labelledby="delivery-loading-title"
-          >
-            <div className="flex items-center gap-3">
-              <span className="jira-sync-loading-spinner" aria-hidden />
-              <h2 id="delivery-loading-title" className="min-w-0 flex-1 text-base font-semibold leading-snug">
-                Getting the report
-              </h2>
-            </div>
-            <div className="jira-sync-banner-bar mt-3" aria-hidden>
-              {detailProgress ? (
-                <div className="jira-sync-banner-bar-fill" style={{ width: `${detailPercent}%` }} />
-              ) : (
-                <div className="jira-sync-banner-bar-indeterminate" />
-              )}
-            </div>
-            <ol className="mt-3 space-y-2" aria-live="polite">
-              {LOAD_STEPS.map((label, index) => {
-                const current = detailProgress ? index === 1 : index === 0;
-                const done = detailProgress != null && index === 0;
-                return (
-                  <li
-                    key={label}
-                    className={`flex items-center gap-2 text-[13px] leading-snug ${current ? "font-semibold text-slate-900" : done ? "text-slate-600" : "text-slate-400"}`}
-                    aria-current={current ? "step" : undefined}
-                  >
-                    <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-current text-[11px]">
-                      {done ? "✓" : index + 1}
-                    </span>
-                    <span className="min-w-0 flex-1">{label}</span>
-                    {index === 1 && detailProgress ? (
-                      <span className="shrink-0 tabular-nums">{detailProgress.done} of {detailProgress.total}</span>
-                    ) : null}
-                  </li>
-                );
-              })}
-            </ol>
-            <p className="mt-3 text-[13px] font-semibold tabular-nums text-slate-800">
-              Elapsed {formatClock(elapsedMs)}
-              {listOverrun ? " · past the first estimate" : remainingMs > 0 ? ` · about ${formatRemaining(remainingMs)} left` : " · finishing"}
-            </p>
-          </div>
-        </div>
+        <ReportLoadingDialog
+          detailProgress={detailProgress}
+          detailPercent={detailPercent}
+          elapsedMs={elapsedMs}
+          listOverrun={listOverrun}
+          remainingMs={remainingMs}
+        />
       ) : null}
 
       <div className="flex shrink-0 flex-wrap items-end justify-between gap-3">
@@ -699,172 +596,3 @@ export function DeliveryReportView() {
     </main>
   );
 }
-
-const ReportInfo = ({ onClose }: { onClose: () => void }) => (
-  <div
-    className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-900/50 p-4"
-    onClick={onClose}
-    role="presentation"
-  >
-    <div
-      className="max-h-[80vh] w-full max-w-lg overflow-auto rounded-2xl border border-slate-200 bg-white p-4 shadow-xl"
-      onClick={(event) => event.stopPropagation()}
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="delivery-info-title"
-    >
-      <h2 id="delivery-info-title" className="text-base font-semibold text-slate-900">
-        About this report
-      </h2>
-      <div className="mt-3 space-y-3 text-sm text-slate-700">
-        <p>
-          A ticket stays when the squad worked it or released it inside the dates. One ticket can be
-          more than one of those. Created during the dates is not enough on its own. Done is completed. A Bug, Production Bug, Task,
-          Technical Task, or Spike ends at Done, so that Done day is its release. A subtask is not listed when its parent
-          is in this squad. When the parent is another squad, our subtask stays and its release date is the parent&apos;s.
-          Production is released for every other type. The flags use the status history, not only the status the ticket has today.
-        </p>
-        <div>
-          <p className="font-semibold text-slate-900">Hours</p>
-          <p className="mt-1">{DELIVERY_ESTIMATE_NOTE}</p>
-        </div>
-        <p>{DELIVERY_DURATION_NOTE}</p>
-      </div>
-      <div className="mt-4 flex justify-end">
-        <button type="button" className="btn-primary px-3 py-1.5 text-sm" data-hover-hint="Close this explanation." onClick={onClose}>
-          Close
-        </button>
-      </div>
-    </div>
-  </div>
-);
-
-const ticketHref = (siteUrl: string | undefined, key: string): string => {
-  const issueKey = parseJiraIssueKey(key);
-  if (!issueKey || !siteUrl?.trim()) return "";
-  return safeStoryHref(buildJiraIssueBrowseUrl(siteUrl, issueKey));
-};
-
-const RecordRows = ({
-  record,
-  hoursPending,
-  siteUrl,
-  number,
-}: {
-  record: DeliveryRecord;
-  hoursPending: boolean;
-  siteUrl?: string;
-  number: number;
-}) => {
-  const href = ticketHref(siteUrl, record.key);
-  const name = record.name.trim();
-  const title = (
-    <>
-      <span className="font-semibold text-slate-900">{record.key}</span>
-      {name && name.toUpperCase() !== record.key.toUpperCase() ? <span className="text-slate-700"> {name}</span> : null}
-    </>
-  );
-  const epicKey = record.parentEpicKey?.trim() ?? "";
-  const epicName = record.parentEpicName?.trim() ?? "";
-  const epicHref = epicKey ? ticketHref(siteUrl, epicKey) : "";
-  const epicTitle = epicKey ? (
-    <>
-      <span className="font-semibold text-slate-900">{epicKey}</span>
-      {epicName && epicName.toUpperCase() !== epicKey.toUpperCase() ? <span className="text-slate-700"> {epicName}</span> : null}
-    </>
-  ) : null;
-  return (
-  <tr>
-    <td className="px-3 py-2 tabular-nums text-slate-500" data-hover-hint={`Row ${number} in the current sort.`}>
-      {number}
-    </td>
-    <td className="max-w-0 px-3 py-2">
-      {href ? (
-        <a
-          href={href}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="block cursor-pointer truncate hover:underline"
-          data-hover-hint={`Open ${record.key} in Jira.`}
-        >
-          {title}
-        </a>
-      ) : (
-        <div className="truncate" data-hover-hint={`${record.name} (${record.key}).`}>{title}</div>
-      )}
-    </td>
-    <td className="max-w-0 px-3 py-2">
-      {epicTitle && epicHref ? (
-        <a
-          href={epicHref}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="block cursor-pointer truncate hover:underline"
-          data-hover-hint={`Open ${epicKey} in Jira.`}
-        >
-          {epicTitle}
-        </a>
-      ) : epicTitle ? (
-        <div className="truncate" data-hover-hint={`${epicName || epicKey}.`}>{epicTitle}</div>
-      ) : (
-        <span data-hover-hint="This ticket has no epic.">-</span>
-      )}
-    </td>
-    <td className="px-3 py-2" data-hover-hint={`Jira issue type: ${record.recordType}.`}>
-      {record.recordType}
-    </td>
-    <td className="px-3 py-2" data-hover-hint={`Jira status now: ${record.jiraStatus || "unknown"}.`}>
-      {record.jiraStatus || "-"}
-    </td>
-    <td
-      className="px-3 py-2"
-      data-hover-hint="Fully when this ticket is in Production, Released, or Closed. A Done Bug, Production Bug, Task, Technical Task, or Spike counts as fully on production."
-    >
-      {hoursPending || !record.productionRollout ? <Spinner /> : PRODUCTION_ROLLOUT_LABEL[record.productionRollout]}
-    </td>
-    <td
-      className="px-3 py-2"
-      data-hover-hint={`Development estimate ${hoursText(record.estimatedDevelopmentHours, false)}. Testing estimate ${hoursText(record.estimatedTestingHours, false)}. When this ticket's own field is empty, the number is the sum of its children in this squad. An empty field is -.`}
-    >
-      {hoursPending ? (
-        <Spinner />
-      ) : (
-        <>
-          <div>Dev {hoursText(record.estimatedDevelopmentHours, false)}</div>
-          <div>Test {hoursText(record.estimatedTestingHours, false)}</div>
-          <div className="font-semibold">
-            Total {hoursText(addHours(record.estimatedDevelopmentHours, record.estimatedTestingHours), false)}
-          </div>
-        </>
-      )}
-    </td>
-    <td
-      className="px-3 py-2"
-      data-hover-hint={
-        record.sprintNames.length > 0
-          ? `${record.sprintCount} sprint${record.sprintCount === 1 ? "" : "s"}: ${record.sprintNames.join(", ")}.`
-          : "Jira has no sprint on this ticket."
-      }
-    >
-      {hoursPending ? <Spinner /> : record.sprintCount}
-    </td>
-    <td
-      className="px-3 py-2"
-      data-hover-hint={
-        record.sprintCount <= 0
-          ? "No sprint on this ticket."
-          : record.sprintCount > 1
-            ? `Carried over ${record.sprintCount} sprints: ${record.sprintNames.join(", ")}.`
-            : record.productionRollout === "fully"
-              ? `On time. One sprint and fully on production: ${record.sprintNames.join(", ") || "unnamed"}.`
-              : "Not on production. One sprint, and this ticket is not fully on production."
-      }
-    >
-      {hoursPending ? <Spinner /> : sprintScheduleLabel(record.sprintCount, record.productionRollout === "fully")}
-    </td>
-    <td className="px-3 py-2" data-hover-hint="The day this ticket moved to Production, Released, or Closed. A Done Bug, Production Bug, Task, Technical Task, or Spike uses its Done day. Closing later keeps that earlier day. A subtask whose parent is another squad uses the parent's release day.">
-      {hoursPending ? <Spinner /> : formatDeliveryReleaseDate(record.productionReleaseDate)}
-    </td>
-  </tr>
-  );
-};
