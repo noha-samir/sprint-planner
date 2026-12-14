@@ -5,7 +5,7 @@ import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, use
 import { createPortal } from "react-dom";
 import { useSession } from "next-auth/react";
 import { sessionCapabilities } from "@/lib/access/control";
-import { parseJiraIssueKey, listBoardOpenSprints, partitionJiraSprintAdd, partitionJiraSprintClear, taskMatchesJiraSprintFilter, type JiraSprintFilter, isTaskEligibleForJiraPull, isTaskEligibleForJiraSync, listBulkSyncLeftOutStories, resolveTaskForJiraSync, JIRA_SYNC_ADDED_TAG, buildRevertToJiraPatch, formatRevertToJiraHint, listJiraPendingChanges, type JiraPendingChange, type RemoteChangedTask, PULL_SUGGEST_INTERVAL_MS, storiesSafeToSuggestPull, tasksEligibleForPullSuggestion, tasksForSuggestedPull, formatBulkSyncConfirmMessage, formatJiraStatusJumpWarning, jiraStatusJump, formatBulkPullConfirmMessage } from "@/lib/tracker/shared";
+import { parseJiraIssueKey, listBoardOpenSprints, taskMatchesJiraSprintFilter, type JiraSprintFilter, isTaskEligibleForJiraPull, isTaskEligibleForJiraSync, listBulkSyncLeftOutStories, resolveTaskForJiraSync, listJiraPendingChanges, type JiraPendingChange, PULL_SUGGEST_INTERVAL_MS, storiesSafeToSuggestPull, tasksEligibleForPullSuggestion, tasksForSuggestedPull } from "@/lib/tracker/shared";
 import {
   buildIssueTypeFilterOptions,
   effectiveIssueType,
@@ -15,7 +15,6 @@ import {
 import { getPlannerServerReadySquadId, subscribePlannerServerReady } from "@/lib/planner/plannerServerReady";
 import { getCurrentStoryPhase } from "@/lib/scheduler/currentPhase";
 import { getTasksNeedingRemark } from "@/lib/planner/pendingMarkProgress";
-import { copySelectedStoriesToClipboard } from "@/lib/planner/copySelectedStories";
 import {
   sortTasksByFrozenOrder,
   sortTasksForDashboard,
@@ -30,16 +29,11 @@ import {
   type OwnerBucket,
 } from "@/lib/planner/ownerPeopleFilter";
 import { taskMatchesBoardSearch } from "@/lib/planner/boardSearch";
-import {
-  STORY_LINK_HINT,
-} from "@/lib/planner/jiraTaskFlowCopy";
 import { gatherZeroHourTickets } from "@/lib/planner/zeroHourTickets";
 import { buildReleaseGroupColorMap } from "@/lib/planner/releaseGroupColors";
 import {
   resourceDisplayName,
   isBlockedEngineeringAssignee,
-  formatSubtaskAssigneesOutsideRole,
-  subtaskAssigneesOutsideRole,
 } from "@/lib/planner/resourceIdentity";
 import { schedule } from "@/lib/scheduler/engine";
 import {
@@ -70,22 +64,12 @@ import {
   DEFAULT_TASK_STATUS,
   buildStatusFilterOptions,
   defaultVisibleStatusFilter,
-  isDiscopedTaskStatus,
   isHiddenByDefaultStatusFilter,
   noReleaseDateLabel,
 } from "@/lib/scheduler/taskStatus";
 import dynamic from "next/dynamic";
 
 /** Dialogs load on first open, so their code stays out of the dashboard's first download. */
-const ResourceInsightModal = dynamic(() => import("@/components/resources/ResourceInsightModal").then((mod) => mod.ResourceInsightModal));
-const BulkAddTasksModal = dynamic(() => import("@/components/tasks/BulkAddTasksModal").then((mod) => mod.BulkAddTasksModal));
-const AddTaskModal = dynamic(() => import("@/components/tasks/AddTaskModal").then((mod) => mod.AddTaskModal));
-const BulkAssigneesModal = dynamic(() => import("@/components/tasks/BulkAssigneesModal").then((mod) => mod.BulkAssigneesModal));
-const GroupStoriesModal = dynamic(() => import("@/components/tasks/GroupStoriesModal").then((mod) => mod.GroupStoriesModal));
-const BulkStatusModal = dynamic(() => import("@/components/tasks/BulkStatusModal").then((mod) => mod.BulkStatusModal));
-const JiraSprintChoiceModal = dynamic(() => import("@/components/tasks/JiraSprintChoiceModal").then((mod) => mod.JiraSprintChoiceModal));
-const StoryCommentsModal = dynamic(() => import("@/components/tasks/StoryCommentsModal").then((mod) => mod.StoryCommentsModal));
-const MobileStartDateModal = dynamic(() => import("@/components/tasks/MobileStartDateModal").then((mod) => mod.MobileStartDateModal));
 const MarkProgressDialog = dynamic(() => import("@/components/tasks/MarkProgressDialog").then((mod) => mod.MarkProgressDialog));
 const ZeroHourTicketsDialog = dynamic(() => import("@/components/tasks/ZeroHourTicketsDialog").then((mod) => mod.ZeroHourTicketsDialog));
 const JiraPushConfirmDialog = dynamic(() => import("@/components/sync/JiraPushConfirmDialog").then((mod) => mod.JiraPushConfirmDialog));
@@ -94,39 +78,28 @@ import {
   COMMENTS_PREFETCH_DELAY_MS,
   DETAILS_ESTIMATE_COLUMNS,
   PM_REFRESH_DEBOUNCE_MS,
-  clampHours,
   defaultVisibleStatuses,
   openAssigneeInsight,
   pendingChangesSignature,
   storyDisplayName,
-  storyLabelForSync,
-  toolbarTriggerClass,
   type AssigneePickerKind,
   type AssigneePickerOpen,
   type BulkStorySubmenu,
-  type DiscoveredBoardStory,
   type PullSuggestModel,
 } from "./taskTable/helpers";
 import {
   TableHeaderToggle,
-  ToolbarMenuChevron,
 } from "./taskTable/parts";
 import {
   checkRemoteJiraChanges,
   searchMissingJiraStories,
 } from "./taskTable/jiraRequests";
-import { runJiraPullForTasks, runJiraPushForTasks } from "./taskTable/jiraSync";
-import {
-  KindFilterPanel,
-  OwnerFilterPanel,
-  SortMenuPanel,
-  SprintFilterPanel,
-  StatusFilterPanel,
-  TasksMenuPanel,
-  TypeFilterPanel,
-} from "./taskTable/toolbarMenus";
-import { DeleteStoryDialog, StoryTagsDialog, StoryTimelineDialog, StoryTodoDialog } from "./taskTable/storyDialogs";
+import { runJiraPullForTasks } from "./taskTable/jiraSync";
 import { TaskRow } from "./taskTable/TaskRow";
+import { TaskTableToolbar, type TaskTableToolbarContext } from "./taskTable/TaskTableToolbar";
+import { useJiraPushPull } from "./taskTable/jiraPushPull";
+import { useSelectionActions } from "./taskTable/selectionActions";
+import { TaskTableDialogs, type TaskTableDialogsContext } from "./taskTable/TaskTableDialogs";
 import { TaskTableHead, type TaskTableHeadContext } from "./taskTable/TaskTableHead";
 import type { TaskRowContext } from "./taskTable/rowContext";
 
@@ -1147,221 +1120,6 @@ export function TaskTable() {
     setBoardSearch("");
   };
 
-  /**
-   * Push stories to Jira: remote-change check → confirm / conflict dialog → push → save → summary banner.
-   * Shared by Actions → Push to Jira and the row "Needs push" badge.
-   * @param taskIds - Stories to push (non-eligible ones are reported as left out).
-   */
-  const pushTasksToJira = (taskIds: string[]) => {
-    runAfterBulkMenuClose(async () => {
-      if (!activeSquadId) {
-        window.alert("Select a squad before syncing to Jira.");
-        return;
-      }
-
-      const selectedTasksForSync = taskIds
-        .map((taskId) => getTaskForJiraSync(taskId))
-        .filter((task): task is Task => task !== null);
-
-      const eligibleTasks = selectedTasksForSync.filter(isTaskEligibleForJiraSync);
-      const discopedTasks = selectedTasksForSync.filter((task) => isDiscopedTaskStatus(task.status));
-      const leftOutStories = listBulkSyncLeftOutStories(selectedTasksForSync);
-
-      if (selectedTasksForSync.length === 0) {
-        window.alert("Select one or more stories to push to Jira.");
-        return;
-      }
-      if (eligibleTasks.length === 0) {
-        window.alert(
-          discopedTasks.length > 0
-            ? "Discoped stories are not synced to Jira."
-            : "No selected stories with a Jira link.",
-        );
-        return;
-      }
-      setJiraSyncPreparing({
-        mode: "push",
-        title: "Getting ready to push",
-        detail: `Checking Jira for changes you haven't pulled on ${eligibleTasks.length === 1 ? "1 story" : `${eligibleTasks.length} stories`}…`,
-      });
-      let remoteChanges: RemoteChangedTask[] | null;
-      try {
-        remoteChanges = await checkRemoteJiraChanges(activeSquadId, eligibleTasks);
-      } finally {
-        setJiraSyncPreparing(null);
-      }
-      const statusJumpWarning = formatJiraStatusJumpWarning(
-        eligibleTasks.flatMap((task) => {
-          const fromStatus = task.jira?.syncedFields?.status ?? "";
-          const jump = jiraStatusJump(fromStatus, task.status);
-          return jump ? [{ storyName: storyLabelForSync(task), ...jump }] : [];
-        }),
-      );
-      if (remoteChanges && remoteChanges.length > 0) {
-        const taskById = new Map(eligibleTasks.map((task) => [task.id, task]));
-        const changedStories: JiraPushConflictStory[] = remoteChanges.flatMap((change) => {
-          const task = taskById.get(change.taskId);
-          return task ? [{ ...change, storyName: storyLabelForSync(task) }] : [];
-        });
-        const choice = await askPushConflict(eligibleTasks.length, changedStories, leftOutStories, statusJumpWarning);
-        if (choice === "cancel") return;
-        if (choice === "pull") {
-          const tasksToPull = changedStories
-            .map((story) => taskById.get(story.taskId))
-            .filter((task): task is Task => task != null && isTaskEligibleForJiraPull(task));
-          await runJiraPullForTasks(activeSquadId, tasksToPull, resources, {
-            skippedCount: 0,
-            headlinePrefix: "Pulled Jira changes before push — review and push again.",
-          });
-          return;
-        }
-      } else {
-        const confirmMessage = [
-          formatBulkSyncConfirmMessage(
-            eligibleTasks.length,
-            selectedTasksForSync.length,
-            discopedTasks.length,
-            leftOutStories,
-          ),
-          remoteChanges === null
-            ? "Could not check Jira for newer changes. Pushing will overwrite anything changed in Jira since your last pull."
-            : null,
-        ]
-          .filter(Boolean)
-          .join("\n");
-        const confirmed = await askPushConfirm(confirmMessage, statusJumpWarning);
-        if (!confirmed) return;
-      }
-
-      await runJiraPushForTasks(activeSquadId, eligibleTasks, Math.max(0, selectedTasksForSync.length - eligibleTasks.length));
-    });
-  };
-
-  const bulkSyncToJira = () =>
-    pushTasksToJira(orderedTasks.filter((task) => selectedTaskIdSet.has(task.id)).map((task) => task.id));
-
-  /**
-   * Add discovered Jira tickets as board rows.
-   * @param stories - Tickets missing from the board.
-   * @returns Ids of the new rows.
-   */
-  const importDiscoveredStories = (stories: DiscoveredBoardStory[]): string[] => {
-    if (stories.length === 0) return [];
-    if (!visibleStatuses.includes(DEFAULT_TASK_STATUS)) {
-      setVisibleStatuses((current) => [...current, DEFAULT_TASK_STATUS]);
-    }
-    const newIds = addTasks(
-      stories.map((story) => ({
-        storyName: story.summary,
-        storyLink: story.storyLink,
-        feDevs: story.feDevs ?? [],
-        beDevs: story.beDevs ?? [],
-        androidDevs: story.androidDevs ?? [],
-        iosDevs: story.iosDevs ?? [],
-        qcs: story.qcs ?? [],
-        productManagers: [],
-        feHours: story.feHours ?? 0,
-        beHours: story.beHours ?? 0,
-        androidHours: story.androidHours ?? 0,
-        iosHours: story.iosHours ?? 0,
-        qcHours: story.qcHours ?? 0,
-        issueType: story.issueType ?? undefined,
-        isEmStory: story.isEmStory ?? false,
-        isPmStory: story.isPmStory ?? false,
-        tags: [JIRA_SYNC_ADDED_TAG],
-        warnings: [],
-        isValid: true,
-      })),
-    );
-    if (newIds[0]) setFocusTaskId(newIds[0]);
-    return newIds;
-  };
-
-  const bulkPullFromJira = () => {
-    runAfterBulkMenuClose(async () => {
-      if (!activeSquadId) {
-        window.alert("Select a squad before syncing from Jira.");
-        return;
-      }
-
-      const selectedRows = orderedTasks.filter((task) => selectedTaskIdSet.has(task.id));
-      const selectedTasksForSync = selectedRows
-        .map((row) => getTaskForJiraSync(row.id))
-        .filter((task): task is Task => task !== null);
-
-      const eligibleTasks = selectedTasksForSync.filter(isTaskEligibleForJiraPull);
-      const discopedTasks = selectedTasksForSync.filter((task) => isDiscopedTaskStatus(task.status));
-
-      setJiraSyncPreparing({
-        mode: "pull",
-        title: "Getting ready to pull",
-        detail: "Searching Jira for this squad's open-sprint tickets, leftover open work from closed sprints, and EM tickets with no sprint…",
-      });
-      const found = await searchMissingJiraStories(activeSquadId);
-      setJiraSyncPreparing(null);
-      const missingStories = found.stories;
-      let discoverWarning = found.warning;
-      if (found.error) {
-        if (eligibleTasks.length === 0) {
-          window.alert(found.error);
-          return;
-        }
-        discoverWarning = found.error;
-      }
-
-      if (eligibleTasks.length === 0 && missingStories.length === 0) {
-        window.alert(
-          discopedTasks.length > 0
-            ? "Discoped stories are not synced from Jira."
-            : discoverWarning ||
-                (selectedTasksForSync.length > 0
-                  ? "No selected stories with a Jira link to pull."
-                  : "No matching Jira tickets are missing from the dashboard."),
-        );
-        return;
-      }
-      if (
-        !window.confirm(
-          [
-            formatBulkPullConfirmMessage(
-              eligibleTasks.length,
-              selectedTasksForSync.length,
-              discopedTasks.length,
-              missingStories.length,
-            ),
-            discoverWarning,
-          ]
-            .filter(Boolean)
-            .join("\n\n"),
-        )
-      ) {
-        return;
-      }
-
-      const addedTaskIds = importDiscoveredStories(missingStories);
-
-      const importedTasks = missingStories
-        .map((story) =>
-          usePlannerStore.getState().tasks.find((task) => parseJiraIssueKey(task.storyLink) === story.key),
-        )
-        .filter((task): task is Task => task != null && isTaskEligibleForJiraPull(task));
-      const tasksToPull = [...eligibleTasks, ...importedTasks];
-      const importedLine =
-        missingStories.length > 0
-          ? `Added ${missingStories.length === 1 ? "1 story" : `${missingStories.length} stories`} from Jira that ${missingStories.length === 1 ? "was" : "were"} not on the dashboard.`
-          : "";
-
-      await runJiraPullForTasks(activeSquadId, tasksToPull, resources, {
-        skippedCount: Math.max(0, selectedTasksForSync.length - eligibleTasks.length),
-        discoverWarning,
-        headlinePrefix: importedLine,
-        forceSave: missingStories.length > 0,
-        addedTaskIds,
-      });
-      openBulkAssigneesForNewTasks(addedTaskIds, "jira");
-    });
-  };
-
   useEffect(() => {
     const clearPullNotice = () => {
       pullSuggestRequestRef.current += 1;
@@ -1469,7 +1227,7 @@ export function TaskTable() {
     })();
   };
 
-  // eslint-disable-next-line react-hooks/preserve-manual-memoization -- sort depends on live schedule map
+   
   const orderedTasks = useMemo(() => {
     const filtered = tasks.filter((task) => {
       if (boardSearch.trim()) return taskMatchesBoardSearch(task, boardSearch);
@@ -1500,7 +1258,7 @@ export function TaskTable() {
     return sorted;
   }, [tasks, safeResult.tasks, visibleStatuses, jiraSprintFilter, ownerBucketSet, teamPeopleMatchSet, pmPeopleMatchSet, typeFilter, kindFilter, needsPushFilterActive, pendingJiraChangesById, dashboardSort, squadPmNames, resources, boardSearch, unpushedOrder]);
 
-  // eslint-disable-next-line react-hooks/preserve-manual-memoization -- orderedTasks is derived each render
+   
   const orderedTaskIds = useMemo(() => orderedTasks.map((task) => task.id), [orderedTasks]);
   // Freeze the order on the first render with the filter on; forget it when the filter turns off.
   if (!needsPushFilterActive && unpushedOrder !== null) {
@@ -1531,11 +1289,11 @@ export function TaskTable() {
 
   const releaseGroupColorMap = useMemo(
     () => buildReleaseGroupColorMap(orderedTasks.map((task) => task.releaseGroup)),
-    // eslint-disable-next-line react-hooks/preserve-manual-memoization -- orderedTasks is derived each render
+     
     [orderedTasks],
   );
 
-  // eslint-disable-next-line react-hooks/preserve-manual-memoization -- Set identity for selection checks
+   
   const selectedTaskIdSet = useMemo(() => new Set(selectedTaskIds), [selectedTaskIds]);
   const expandedJiraTaskIdSet = useMemo(() => new Set(expandedJiraTaskIds), [expandedJiraTaskIds]);
   const expandedDetailsTaskIdSet = useMemo(() => new Set(expandedDetailsTaskIds), [expandedDetailsTaskIds]);
@@ -1859,373 +1617,71 @@ export function TaskTable() {
     setMobileOptionsOpen({ taskId, trigger });
   };
 
-  const expandJiraForSelected = () => {
-    closeBulkStoryMenu();
-    const ids = orderedTasks.filter((task) => selectedTaskIdSet.has(task.id)).map((task) => task.id);
-    setExpandedJiraTaskIds((current) => [...new Set([...current, ...ids])]);
-  };
-
-  const hideJiraForSelected = () => {
-    closeBulkStoryMenu();
-    const ids = new Set(
-      orderedTasks.filter((task) => selectedTaskIdSet.has(task.id)).map((task) => task.id),
-    );
-    setExpandedJiraTaskIds((current) => current.filter((id) => !ids.has(id)));
-  };
-
-  const selectedJiraUpdatesVisible =
-    visibleSelectedCount > 0 &&
-    orderedTasks
-      .filter((task) => selectedTaskIdSet.has(task.id))
-      .every((task) => expandedJiraTaskIdSet.has(task.id));
-
-  const applyAddedJiraSprints = (
-    addedRows: Array<{ taskId: string; jiraSprintId: number; jiraSprintName: string }>,
-  ) => {
-    const bySprint = new Map<string, { ids: string[]; jiraSprintId: number; jiraSprintName: string }>();
-    for (const row of addedRows) {
-      const key = `${row.jiraSprintId}`;
-      const group = bySprint.get(key) ?? {
-        ids: [],
-        jiraSprintId: row.jiraSprintId,
-        jiraSprintName: row.jiraSprintName,
-      };
-      group.ids.push(row.taskId);
-      bySprint.set(key, group);
-    }
-    for (const group of bySprint.values()) {
-      updateTasks(group.ids, {
-        jiraSprintId: group.jiraSprintId,
-        jiraSprintName: group.jiraSprintName,
-        jiraSprintState: "active",
-      });
-    }
-  };
-
-  const postAddJiraSprints = async (
-    tasks: Array<{ id: string; storyName: string; storyLink: string; jiraSprintState: string | null }>,
-    sprintIdByProject?: Record<string, number>,
-  ) => {
-    if (!activeSquadId) return;
-    setJiraSyncPreparing({
-      mode: "sprint",
-      title: sprintIdByProject ? "Updating Jira" : "Checking Jira",
-      detail: sprintIdByProject
-        ? "Adding the selected stories to the sprint you chose…"
-        : "Reading the open sprints, then updating the tickets…",
-    });
-    try {
-      const response = await fetch("/api/tracker/sprint/stories", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "x-squad-id": activeSquadId,
-        },
-        body: JSON.stringify({
-          tasks,
-          ...(sprintIdByProject ? { sprintIdByProject } : {}),
-        }),
-      });
-      const body = (await response.json()) as {
-        error?: string;
-        added?: Array<{ taskId: string; jiraSprintId: number; jiraSprintName: string }>;
-        skipped?: Array<{ storyName: string; reason: string }>;
-        choices?: JiraSprintChoice[];
-      };
-      if (!response.ok) {
-        setActionFeedback(body.error ?? "Could not add the Jira sprint.");
-        return;
-      }
-      const addedRows = body.added ?? [];
-      applyAddedJiraSprints(addedRows);
-      if ((body.choices?.length ?? 0) > 0) {
-        setJiraSprintChoices(body.choices ?? null);
-        return;
-      }
-      const skippedRows = body.skipped ?? [];
-      const sprintNames = [...new Set(addedRows.map((row) => row.jiraSprintName).filter(Boolean))];
-      const sprintLabel = sprintNames.length === 1 ? ` (${sprintNames[0]})` : "";
-      const addedLine =
-        addedRows.length === 1
-          ? `Added 1 story to the Jira sprint${sprintLabel}.`
-          : `Added ${addedRows.length} stories to the Jira sprint${sprintLabel}.`;
-      const skippedLine =
-        skippedRows.length > 0
-          ? ` Skipped: ${skippedRows.map((row) => `${row.storyName} (${row.reason})`).join(", ")}.`
-          : "";
-      setActionFeedback(`${addedLine}${skippedLine}`);
-    } catch {
-      setActionFeedback("Could not add the Jira sprint.");
-    } finally {
-      setJiraSyncPreparing(null);
-    }
-  };
-
-  const addSelectedJiraSprints = () => {
-    if (!isEditor || !activeSquadId) return;
-    const { eligible, skipped } = partitionJiraSprintAdd(selectedTasks);
-    closeBulkStoryMenu();
-    if (eligible.length === 0) {
-      setActionFeedback(
-        skipped.length === 0
-          ? "Select stories that are not already in the open Jira sprint."
-          : skipped.map((row) => `${row.storyName}: ${row.reason}`).join(" "),
-      );
-      return;
-    }
-    const noun = eligible.length === 1 ? "story" : "stories";
-    if (
-      !window.confirm(`Add ${eligible.length} ${noun} to a Jira sprint? This updates the ticket in Jira.`)
-    ) {
-      return;
-    }
-    const tasks = selectedTasks.map((task) => ({
-      id: task.id,
-      storyName: task.storyName,
-      storyLink: task.storyLink ?? "",
-      jiraSprintState: task.jiraSprintState ?? null,
-    }));
-    pendingJiraSprintAddTasks.current = tasks;
-    void postAddJiraSprints(tasks);
-  };
-
-  const clearSelectedJiraSprints = () => {
-    if (!isEditor || !activeSquadId) return;
-    const { eligible, skipped } = partitionJiraSprintClear(selectedTasks);
-    closeBulkStoryMenu();
-    if (eligible.length === 0) {
-      setActionFeedback(
-        skipped.length === 0
-          ? "Select stories that are in an open Jira sprint."
-          : skipped.map((row) => `${row.storyName}: ${row.reason}`).join(" "),
-      );
-      return;
-    }
-    const noun = eligible.length === 1 ? "story" : "stories";
-    if (
-      !window.confirm(
-        `Remove ${eligible.length} ${noun} from the Jira sprint? They stay on this board with no Jira sprint.`,
-      )
-    ) {
-      return;
-    }
-    void (async () => {
-      setJiraSyncPreparing({
-        mode: "sprint",
-        title: "Updating Jira",
-        detail: "Removing the selected stories from their Jira sprint…",
-      });
-      try {
-        const response = await fetch("/api/tracker/backlog/stories", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "x-squad-id": activeSquadId,
-          },
-          body: JSON.stringify({
-            tasks: selectedTasks.map((task) => ({
-              id: task.id,
-              storyName: task.storyName,
-              storyLink: task.storyLink,
-              jiraSprintState: task.jiraSprintState ?? null,
-            })),
-          }),
-        });
-        const body = (await response.json()) as {
-          error?: string;
-          cleared?: Array<{ taskId: string }>;
-          skipped?: Array<{ storyName: string; reason: string }>;
-        };
-        if (!response.ok) {
-          setActionFeedback(body.error ?? "Could not remove the Jira sprint.");
-          return;
-        }
-        const clearedIds = (body.cleared ?? []).map((row) => row.taskId);
-        if (clearedIds.length > 0) {
-          updateTasks(clearedIds, { jiraSprintId: null, jiraSprintName: null, jiraSprintState: "none" });
-        }
-        const skippedRows = body.skipped ?? skipped;
-        const clearedLine =
-          clearedIds.length === 1
-            ? "Removed 1 story from its Jira sprint."
-            : `Removed ${clearedIds.length} stories from their Jira sprint.`;
-        const skippedLine =
-          skippedRows.length > 0
-            ? ` Skipped: ${skippedRows.map((row) => `${row.storyName} (${row.reason})`).join(", ")}.`
-            : "";
-        setActionFeedback(`${clearedLine}${skippedLine}`);
-      } catch {
-        setActionFeedback("Could not remove the Jira sprint.");
-      } finally {
-        setJiraSyncPreparing(null);
-      }
-    })();
-  };
-
-  const toggleJiraUpdatesForSelected = () => {
-    if (selectedJiraUpdatesVisible) {
-      hideJiraForSelected();
-    } else {
-      expandJiraForSelected();
-    }
-  };
-
-  const setBufferHoursForSelected = () => {
-    if (!canManageSprintLifecycle) return;
-    runAfterBulkMenuClose(() => {
-      const ids = selectedTasks.map((task) => task.id);
-      if (ids.length === 0) {
-        return;
-      }
-      const raw = window.prompt(
-        `Set buffer hours for ${ids.length} selected ${ids.length === 1 ? "story" : "stories"}`,
-        "0",
-      );
-      if (raw == null) {
-        return;
-      }
-      const next = clampHours(Number(raw));
-      updateTasks(ids, { bufferHours: next });
-      setActionFeedback(
-        ids.length === 1
-          ? `Buffer set to ${next}h for 1 story.`
-          : `Buffer set to ${next}h for ${ids.length} stories.`,
-      );
-    });
-  };
-
-  const copyStoryLinksForSelected = () => {
-    runAfterBulkMenuClose(async () => {
-      if (selectedTasks.length === 0) {
-        return;
-      }
-      try {
-        await copySelectedStoriesToClipboard(
-          selectedTasks.map((task) => ({
-            storyName: task.storyName,
-            storyLink: task.storyLink,
-          })),
-        );
-        setActionFeedback(
-          selectedTasks.length === 1
-            ? "Copied 1 story link."
-            : `Copied ${selectedTasks.length} story links.`,
-        );
-      } catch {
-        setActionFeedback("Could not copy story links.");
-      }
-    });
-  };
-
-  const addTagForSelected = () => {
-    runAfterBulkMenuClose(() => {
-      if (selectedTasks.length === 0) {
-        return;
-      }
-      if (selectedTasks.length === 1) {
-        setTagInputDraft("");
-        setTaskTagModalId(selectedTasks[0].id);
-        return;
-      }
-      const raw = window.prompt(`Add a tag to ${selectedTasks.length} selected stories`);
-      if (raw == null) {
-        return;
-      }
-      const tag = raw.trim();
-      if (!tag) {
-        return;
-      }
-      selectedTasks.forEach((task) => {
-        const existing = task.tags ?? [];
-        if (existing.some((item) => item.toLowerCase() === tag.toLowerCase())) {
-          return;
-        }
-        updateTask(task.id, { tags: [...existing, tag] });
-      });
-      setActionFeedback(`Tag "${tag}" added to selected stories.`);
-    });
-  };
-
-  const openGroupStoriesForSelected = () => {
-    runAfterBulkMenuClose(() => {
-      if (selectedTasks.length > 0) {
-        setGroupStoriesIds(selectedTasks.map((task) => task.id));
-      }
-    });
-  };
-
-  const openBulkStatusForSelected = () => {
-    runAfterBulkMenuClose(() => {
-      if (selectedTasks.length > 0) {
-        setBulkStatusIds(selectedTasks.map((task) => task.id));
-      }
-    });
-  };
-
-  const addTodoForSelected = () => {
-    runAfterBulkMenuClose(() => {
-      if (selectedTasks.length === 0) {
-        return;
-      }
-      if (selectedTasks.length === 1) {
-        setTodoModalDraft(selectedTasks[0].taskNotes ?? "");
-        setTaskTodoModalId(selectedTasks[0].id);
-        return;
-      }
-      const raw = window.prompt(`Add todo line(s) to ${selectedTasks.length} selected stories`);
-      if (raw == null) {
-        return;
-      }
-      const addition = raw.trim();
-      if (!addition) {
-        return;
-      }
-      selectedTasks.forEach((task) => {
-        const current = (task.taskNotes ?? "").trim();
-        updateTask(task.id, { taskNotes: current ? `${current}\n${addition}` : addition });
-      });
-      setActionFeedback(`Todo added to ${selectedTasks.length} selected stories.`);
-    });
-  };
-
-  /** Row ↺ next to Needs push: after a confirm, set the edited fields back to what Jira had at the last pull/push. */
-  const revertTaskToJira = (task: Task, changes: JiraPendingChange[]) => {
-    if (jiraSyncInProgress) return;
-    const storyLabel = task.storyName.trim() || task.storyLink.trim() || "this story";
-    const skippedLines = formatSubtaskAssigneesOutsideRole(subtaskAssigneesOutsideRole(task, resources));
-    const skippedNote = skippedLines.length > 0 ? `\n\n⚠ Not put back:\n${skippedLines.map((line) => `• ${line}`).join("\n")}` : "";
-    if (!window.confirm(`${storyLabel}\n\n${formatRevertToJiraHint(changes)}${skippedNote}`)) return;
-    updateTask(task.id, buildRevertToJiraPatch(task));
-    setActionFeedback(
-      [
-        `Reverted ${changes.length} ${changes.length === 1 ? "field" : "fields"} on "${storyLabel}" to the Jira values.`,
-        ...skippedLines.map((line) => `⚠ ${line}.`),
-      ].join(" "),
-    );
-  };
-
-  const removeSelectedTasks = () => {
-    runAfterBulkMenuClose(() => {
-      if (selectedTasks.length === 0) {
-        return;
-      }
-      if (selectedTasks.length === 1) {
-        setTaskPendingDelete(selectedTasks[0].id);
-        return;
-      }
-      if (
-        !window.confirm(
-          `Remove ${selectedTasks.length} selected stories from the planner? This cannot be undone.`,
-        )
-      ) {
-        return;
-      }
-      selectedTasks.forEach((task) => removeTask(task.id));
-      setSelectedTaskIds([]);
-      setActionFeedback(`${selectedTasks.length} stories removed.`);
-    });
-  };
-
+  const {
+    pushTasksToJira,
+    bulkSyncToJira,
+    importDiscoveredStories,
+    bulkPullFromJira,
+  } = useJiraPushPull({
+    runAfterBulkMenuClose,
+    activeSquadId,
+    getTaskForJiraSync,
+    setJiraSyncPreparing,
+    askPushConflict,
+    resources,
+    askPushConfirm,
+    orderedTasks,
+    selectedTaskIdSet,
+    visibleStatuses,
+    setVisibleStatuses,
+    addTasks,
+    setFocusTaskId,
+    openBulkAssigneesForNewTasks,
+  });
+  const {
+    postAddJiraSprints,
+    addSelectedJiraSprints,
+    clearSelectedJiraSprints,
+    toggleJiraUpdatesForSelected,
+    setBufferHoursForSelected,
+    copyStoryLinksForSelected,
+    addTagForSelected,
+    openGroupStoriesForSelected,
+    openBulkStatusForSelected,
+    addTodoForSelected,
+    revertTaskToJira,
+    removeSelectedTasks,
+    selectedJiraUpdatesVisible,
+  } = useSelectionActions({
+    closeBulkStoryMenu,
+    orderedTasks,
+    selectedTaskIdSet,
+    setExpandedJiraTaskIds,
+    visibleSelectedCount,
+    expandedJiraTaskIdSet,
+    updateTasks,
+    activeSquadId,
+    setJiraSyncPreparing,
+    setActionFeedback,
+    setJiraSprintChoices,
+    isEditor,
+    selectedTasks,
+    pendingJiraSprintAddTasks,
+    canManageSprintLifecycle,
+    runAfterBulkMenuClose,
+    setTagInputDraft,
+    setTaskTagModalId,
+    updateTask,
+    setGroupStoriesIds,
+    setBulkStatusIds,
+    setTodoModalDraft,
+    setTaskTodoModalId,
+    jiraSyncInProgress,
+    resources,
+    setTaskPendingDelete,
+    removeTask,
+    setSelectedTaskIds,
+  });
   const totalStoryCount = tasks.length;
   const visibleStoryCount = orderedTasks.length;
 
@@ -2376,294 +1832,160 @@ export function TaskTable() {
     toggleJiraExpanded,
     tableColSpan,
   };
+  const taskTableDialogsContext: TaskTableDialogsContext = {
+    selectedTimelineTask,
+    selectedTimelineComputed,
+    selectedTimelineNoReleaseLabel,
+    pendingMarkProgressIds,
+    isEditor,
+    modalCurrentPhase,
+    updateTask,
+    setSelectedTimelineTaskId,
+    moStartDateModalTask,
+    setMoStartDateModalId,
+    tagModalTask,
+    tagInputDraft,
+    setTagInputDraft,
+    setTaskTagModalId,
+    todoModalTask,
+    todoModalDraft,
+    setTodoModalDraft,
+    setTaskTodoModalId,
+    taskPendingDelete,
+    tasks,
+    setTaskPendingDelete,
+    removeTask,
+    taskTagModalId,
+    taskTodoModalId,
+    moStartDateModalId,
+    isAddTaskOpen,
+    boardOpenSprints,
+    setIsAddTaskOpen,
+    confirmAddTask,
+    isBulkAddOpen,
+    assignableResources,
+    setIsBulkAddOpen,
+    addTasks,
+    setFocusTaskId,
+    openBulkAssigneesForNewTasks,
+    groupStoriesTasks,
+    groupStoriesCurrentGroups,
+    boardReleaseGroups,
+    releaseGroupColorMap,
+    setGroupStoriesIds,
+    updateTasks,
+    setActionFeedback,
+    commentsTask,
+    commentsIssueKey,
+    activeSquadId,
+    closeComments,
+    jiraSprintChoices,
+    setJiraSprintChoices,
+    pendingJiraSprintAddTasks,
+    postAddJiraSprints,
+    bulkStatusTasks,
+    bulkStatusCurrent,
+    statusNames,
+    setBulkStatusIds,
+    revealStatusInFilter,
+    bulkAssignees,
+    bulkAssigneesTasks,
+    resources,
+    canManageSprintLifecycle,
+    setBulkAssignees,
+    applyTaskPatches,
+    storyFieldsOpen,
+    storyFieldsTask,
+    storyFieldsMenuRef,
+    storyFieldsMenuPos,
+    commitOpenStoryFields,
+    storyFieldsDraft,
+    setStoryFieldsDraft,
+    linkInputsRef,
+    setStoryFieldsOpen,
+    insightResourceName,
+    setInsightResourceName,
+  };
+  const taskTableToolbarContext: TaskTableToolbarContext = {
+    boardSearch,
+    setBoardSearch,
+    totalStoryCount,
+    visibleStoryCount,
+    sprintFilterRef,
+    isSprintFilterOpen,
+    jiraSprintFilter,
+    closeOtherFilterMenus,
+    setIsSprintFilterOpen,
+    jiraSprintFilterSummary,
+    setJiraSprintFilter,
+    statusFilterRef,
+    isStatusFilterOpen,
+    isStatusFilterCustom,
+    setIsStatusFilterOpen,
+    visibleStatuses,
+    statusFilterOptions,
+    defaultVisibleStatusOptions,
+    toggleVisibleStatus,
+    setVisibleStatuses,
+    typeFilterRef,
+    typeFilterOpen,
+    isTypeFilterCustom,
+    setTypeFilterOpen,
+    typeFilter,
+    typeFilterOptions,
+    setTypeFilter,
+    ownerFilterRef,
+    ownerFilterOpen,
+    ownerBuckets,
+    ownerFilterHint,
+    setOwnerFilterOpen,
+    ownerFilterSummary,
+    clearOwnerFilter,
+    toggleOwnerBucket,
+    teamPeopleGroups,
+    pmPeopleGroups,
+    pickedTeamPeople,
+    pickedPmPeople,
+    clearScopePeople,
+    toggleOwnerPerson,
+    kindFilterRef,
+    kindFilterOpen,
+    kindFilterSummary,
+    setKindFilterOpen,
+    kindFilter,
+    setKindFilter,
+    needsPushCount,
+    needsPushOnly,
+    needsPushFilterActive,
+    needsPushToolbarHint,
+    toggleUnpushedFilter,
+    sortMenuRef,
+    isSortMenuOpen,
+    dashboardSort,
+    setIsSortMenuOpen,
+    setDashboardSort,
+    setUnpushedOrder,
+    canManageSprintLifecycle,
+    pendingMarkProgressIds,
+    isMarkingProgress,
+    jiraSyncInProgress,
+    markProgressHoverHint,
+    setTasksMenuOpen,
+    setMarkProgressOpen,
+    tasksMenuRef,
+    tasksMenuOpen,
+    isEditor,
+    handleAddTask,
+    setIsBulkAddOpen,
+    orderedTasks,
+    visibleSelectedCount,
+    selectedTasks,
+    openBulkAssignees,
+    setZeroHourOpen,
+  };
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2 overflow-hidden">
-      <div className="flex shrink-0 flex-nowrap items-center gap-2">
-        <h2 className="text-lg font-semibold text-slate-900">Tasks</h2>
-        <search className="toolbar-search">
-          <svg className="toolbar-search-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-            <circle cx="8.5" cy="8.5" r="5.5" stroke="currentColor" strokeWidth="1.6" />
-            <path d="M12.5 12.5L17 17" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-          </svg>
-          <input
-            type="search"
-            value={boardSearch}
-            placeholder="Search group or story number"
-            aria-label="Search by group or story number"
-            title="Search by release group or Jira story number. Other filters pause until this is cleared."
-            className="toolbar-search-input"
-            onChange={(event) => setBoardSearch(event.target.value)}
-          />
-          {boardSearch ? (
-            <button
-              type="button"
-              className="toolbar-search-clear"
-              title="Clear search"
-              aria-label="Clear search"
-              onClick={() => setBoardSearch("")}
-            >
-              ×
-            </button>
-          ) : null}
-        </search>
-        <span className="ml-auto text-sm font-semibold text-slate-700">
-          Stories: <span className="tabular-nums">{totalStoryCount}</span> total
-          {visibleStoryCount !== totalStoryCount ? (
-            <span className="ml-2 font-normal text-slate-500">
-              · <span className="font-medium tabular-nums text-slate-800">{visibleStoryCount}</span> shown
-            </span>
-          ) : null}
-        </span>
-      </div>
-      <div className="flex shrink-0 flex-col gap-2">
-        <div className="task-table-toolbar">
-          <div className="task-table-toolbar-filters">
-            <span className="task-table-toolbar-group-label">Filters</span>
-            <div className="relative" ref={sprintFilterRef}>
-              <button
-                type="button"
-                className={toolbarTriggerClass(isSprintFilterOpen || jiraSprintFilter !== "open")}
-                aria-expanded={isSprintFilterOpen}
-                aria-haspopup="listbox"
-                title="Filter by the Jira sprint on the ticket. This is not the board's next-sprint flag."
-                onClick={() => {
-                  if (!isSprintFilterOpen) closeOtherFilterMenus("sprint");
-                  setIsSprintFilterOpen((current) => !current);
-                }}
-              >
-                <span>Sprint</span>
-                <ToolbarMenuChevron open={isSprintFilterOpen} />
-                <span className="toolbar-strip-btn-value">{jiraSprintFilterSummary}</span>
-              </button>
-              {isSprintFilterOpen ? (
-                <SprintFilterPanel
-                  jiraSprintFilter={jiraSprintFilter}
-                  setJiraSprintFilter={setJiraSprintFilter}
-                  setIsSprintFilterOpen={setIsSprintFilterOpen}
-                />
-              ) : null}
-            </div>
-            <div className="relative" ref={statusFilterRef}>
-              <button
-                type="button"
-                className={toolbarTriggerClass(isStatusFilterOpen || isStatusFilterCustom)}
-                aria-expanded={isStatusFilterOpen}
-                aria-haspopup="true"
-                title="Choose which statuses to show in the table"
-                onClick={() => {
-                  if (!isStatusFilterOpen) closeOtherFilterMenus("status");
-                  setIsStatusFilterOpen((current) => !current);
-                }}
-              >
-                <span>Status</span>
-                <ToolbarMenuChevron open={isStatusFilterOpen} />
-                <span className="toolbar-strip-btn-value min-w-10 tabular-nums">
-                  {visibleStatuses.length}/{statusFilterOptions.length}
-                </span>
-              </button>
-              {isStatusFilterOpen ? (
-                <StatusFilterPanel
-                  visibleStatuses={visibleStatuses}
-                  statusFilterOptions={statusFilterOptions}
-                  defaultVisibleStatusOptions={defaultVisibleStatusOptions}
-                  toggleVisibleStatus={toggleVisibleStatus}
-                  setVisibleStatuses={setVisibleStatuses}
-                  setIsStatusFilterOpen={setIsStatusFilterOpen}
-                />
-              ) : null}
-            </div>
-            <div className="relative" ref={typeFilterRef}>
-              <button
-                type="button"
-                className={toolbarTriggerClass(typeFilterOpen || isTypeFilterCustom)}
-                aria-expanded={typeFilterOpen}
-                title="Choose which Jira issue types to show"
-                onClick={() => {
-                  if (!typeFilterOpen) closeOtherFilterMenus("type");
-                  setTypeFilterOpen((value) => !value);
-                }}
-              >
-                <span>Type</span>
-                <ToolbarMenuChevron open={typeFilterOpen} />
-                <span className="toolbar-strip-btn-value min-w-10 tabular-nums">
-                  {typeFilter.length}/{typeFilterOptions.length}
-                </span>
-              </button>
-              {typeFilterOpen ? (
-                <TypeFilterPanel
-                  typeFilter={typeFilter}
-                  typeFilterOptions={typeFilterOptions}
-                  setTypeFilter={setTypeFilter}
-                  setTypeFilterOpen={setTypeFilterOpen}
-                />
-              ) : null}
-            </div>
-            <div className="relative" ref={ownerFilterRef}>
-              <button
-                type="button"
-                className={toolbarTriggerClass(ownerFilterOpen || ownerBuckets.length > 0)}
-                aria-expanded={ownerFilterOpen}
-                aria-haspopup="true"
-                title={ownerFilterHint}
-                onClick={() => {
-                  if (!ownerFilterOpen) closeOtherFilterMenus("owner");
-                  setOwnerFilterOpen((value) => !value);
-                }}
-              >
-                <span>Owner</span>
-                <ToolbarMenuChevron open={ownerFilterOpen} />
-                <span className="toolbar-strip-btn-value">{ownerFilterSummary || "All"}</span>
-              </button>
-              {ownerFilterOpen ? (
-                <OwnerFilterPanel
-                  ownerBuckets={ownerBuckets}
-                  clearOwnerFilter={clearOwnerFilter}
-                  toggleOwnerBucket={toggleOwnerBucket}
-                  teamPeopleGroups={teamPeopleGroups}
-                  pmPeopleGroups={pmPeopleGroups}
-                  pickedTeamPeople={pickedTeamPeople}
-                  pickedPmPeople={pickedPmPeople}
-                  clearScopePeople={clearScopePeople}
-                  toggleOwnerPerson={toggleOwnerPerson}
-                  setOwnerFilterOpen={setOwnerFilterOpen}
-                />
-              ) : null}
-            </div>
-            <div className="relative" ref={kindFilterRef}>
-              <button
-                type="button"
-                className={toolbarTriggerClass(kindFilterOpen || Boolean(kindFilterSummary))}
-                aria-expanded={kindFilterOpen}
-                aria-haspopup="true"
-                title={kindFilterSummary ? `Kind: ${kindFilterSummary}` : "Filter stories vs standalone items"}
-                onClick={() => {
-                  if (!kindFilterOpen) closeOtherFilterMenus("kind");
-                  setKindFilterOpen((value) => !value);
-                }}
-              >
-                <span>Kind</span>
-                <ToolbarMenuChevron open={kindFilterOpen} />
-                <span className="toolbar-strip-btn-value">{kindFilterSummary || "All"}</span>
-              </button>
-              {kindFilterOpen ? (
-                <KindFilterPanel
-                  kindFilter={kindFilter}
-                  setKindFilter={setKindFilter}
-                  setKindFilterOpen={setKindFilterOpen}
-                />
-              ) : null}
-            </div>
-            {needsPushCount > 0 || needsPushOnly ? (
-              <button
-                type="button"
-                className={toolbarTriggerClass(needsPushFilterActive, "toolbar-strip-btn-needs-push")}
-                aria-pressed={needsPushFilterActive}
-                title={needsPushToolbarHint}
-                onClick={toggleUnpushedFilter}
-              >
-                <span className="needs-push-dot" aria-hidden />
-                <span>Unpushed ({needsPushCount})</span>
-              </button>
-            ) : null}
-          </div>
-          <div className="task-table-toolbar-sort">
-            <div className="task-table-toolbar-divider" aria-hidden />
-            <span className="task-table-toolbar-group-label">Sorting</span>
-            <div className="relative shrink-0" ref={sortMenuRef}>
-            <button
-              type="button"
-              className={toolbarTriggerClass(isSortMenuOpen || dashboardSort !== "default")}
-              aria-expanded={isSortMenuOpen}
-              aria-haspopup="listbox"
-              title="Sort the visible stories"
-              onClick={() => {
-                if (!isSortMenuOpen) closeOtherFilterMenus("sort");
-                setIsSortMenuOpen((current) => !current);
-              }}
-            >
-              <span>Sort</span>
-              <ToolbarMenuChevron open={isSortMenuOpen} />
-              <span className="toolbar-strip-btn-value">
-                {dashboardSort === "status"
-                  ? "Status"
-                  : dashboardSort === "release"
-                    ? "Release"
-                    : dashboardSort === "order"
-                      ? "Order"
-                      : "Default"}
-              </span>
-            </button>
-            {isSortMenuOpen ? (
-              <SortMenuPanel
-                dashboardSort={dashboardSort}
-                setDashboardSort={setDashboardSort}
-                setUnpushedOrder={setUnpushedOrder}
-                setIsSortMenuOpen={setIsSortMenuOpen}
-              />
-            ) : null}
-            </div>
-            <div className="task-table-toolbar-divider" aria-hidden />
-          </div>
-          <div className="task-table-toolbar-actions">
-            <span className="task-table-toolbar-group-label">Actions</span>
-            {canManageSprintLifecycle ? (
-              <button
-                type="button"
-                className={toolbarTriggerClass(
-                  false,
-                  pendingMarkProgressIds.size > 0 ? "toolbar-strip-btn-needs-progress" : "",
-                )}
-                disabled={isMarkingProgress || jiraSyncInProgress}
-                aria-busy={isMarkingProgress}
-                title={markProgressHoverHint}
-                onClick={() => {
-                  setTasksMenuOpen(false);
-                  setMarkProgressOpen(true);
-                }}
-              >
-                <span>{isMarkingProgress ? "Marking…" : "Mark Progress Now"}</span>
-                {!isMarkingProgress && pendingMarkProgressIds.size > 0 ? (
-                  <span className="toolbar-strip-btn-badge">{pendingMarkProgressIds.size}</span>
-                ) : null}
-              </button>
-            ) : null}
-            <div className="relative" ref={tasksMenuRef}>
-              <button
-                type="button"
-                className={toolbarTriggerClass(tasksMenuOpen)}
-                aria-expanded={tasksMenuOpen}
-                aria-haspopup="menu"
-                title="Add one task or paste several"
-                onClick={() => {
-                  setIsSprintFilterOpen(false);
-                  setIsStatusFilterOpen(false);
-                  setTypeFilterOpen(false);
-                  setOwnerFilterOpen(false);
-                  setKindFilterOpen(false);
-                  setIsSortMenuOpen(false);
-                  setTasksMenuOpen((value) => !value);
-                }}
-              >
-                <span>Tasks</span>
-                <ToolbarMenuChevron open={tasksMenuOpen} />
-              </button>
-              {tasksMenuOpen ? (
-                <TasksMenuPanel
-                  isEditor={isEditor}
-                  handleAddTask={handleAddTask}
-                  setTasksMenuOpen={setTasksMenuOpen}
-                  setIsBulkAddOpen={setIsBulkAddOpen}
-                  orderedTasks={orderedTasks}
-                  visibleSelectedCount={visibleSelectedCount}
-                  selectedTasks={selectedTasks}
-                  openBulkAssignees={openBulkAssignees}
-                  setZeroHourOpen={setZeroHourOpen}
-                />
-              ) : null}
-            </div>
-          </div>
-        </div>
-      </div>
+      <TaskTableToolbar ctx={taskTableToolbarContext} />
       {pullSuggest ? (
         <JiraPullSuggestBanner
           changed={pullSuggest.changed}
@@ -2788,242 +2110,7 @@ export function TaskTable() {
           </tbody>
         </table>
       </div>
-      {selectedTimelineTask && selectedTimelineComputed && (
-        <StoryTimelineDialog
-          task={selectedTimelineTask}
-          computed={selectedTimelineComputed}
-          noReleaseLabel={selectedTimelineNoReleaseLabel}
-          needsRemark={pendingMarkProgressIds.has(selectedTimelineTask.id)}
-          isEditor={isEditor}
-          currentPhase={modalCurrentPhase}
-          onReplanStepChange={(replanFromStep) => updateTask(selectedTimelineTask.id, { replanFromStep })}
-          onClose={() => setSelectedTimelineTaskId(null)}
-        />
-      )}
-      {moStartDateModalTask ? (
-        <MobileStartDateModal
-          key={moStartDateModalTask.id}
-          task={moStartDateModalTask}
-          disabled={!isEditor}
-          onClose={() => setMoStartDateModalId(null)}
-          onSave={(moStartDate) => updateTask(moStartDateModalTask.id, { moStartDate })}
-        />
-      ) : null}
-      {tagModalTask ? (
-        <StoryTagsDialog
-          task={tagModalTask}
-          draft={tagInputDraft}
-          onDraftChange={setTagInputDraft}
-          onPatch={(patch) => updateTask(tagModalTask.id, patch)}
-          onClose={() => {
-            setTaskTagModalId(null);
-            setTagInputDraft("");
-          }}
-        />
-      ) : null}
-      {todoModalTask ? (
-        <StoryTodoDialog
-          task={todoModalTask}
-          draft={todoModalDraft}
-          isEditor={isEditor}
-          onDraftChange={setTodoModalDraft}
-          onSave={() => {
-            updateTask(todoModalTask.id, { taskNotes: todoModalDraft });
-            setTaskTodoModalId(null);
-          }}
-          onClose={() => setTaskTodoModalId(null)}
-        />
-      ) : null}
-      {taskPendingDelete ? (
-        <DeleteStoryDialog
-          label={(() => {
-            const t = tasks.find((item) => item.id === taskPendingDelete);
-            return t ? (t.storyName ?? "").trim() || t.storyLink.trim() || t.id : "This task";
-          })()}
-          onCancel={() => setTaskPendingDelete(null)}
-          onConfirm={() => {
-            const id = taskPendingDelete;
-            removeTask(id);
-            setTaskPendingDelete(null);
-            if (id && taskTagModalId === id) {
-              setTaskTagModalId(null);
-              setTagInputDraft("");
-            }
-            if (id && taskTodoModalId === id) {
-              setTaskTodoModalId(null);
-            }
-            if (id && moStartDateModalId === id) {
-              setMoStartDateModalId(null);
-            }
-          }}
-        />
-      ) : null}
-      {isAddTaskOpen ? (
-        <AddTaskModal
-          sprints={boardOpenSprints}
-          onCancel={() => setIsAddTaskOpen(false)}
-          onConfirm={confirmAddTask}
-        />
-      ) : null}
-      {isBulkAddOpen ? (
-        <BulkAddTasksModal
-          resources={assignableResources}
-          onCancel={() => setIsBulkAddOpen(false)}
-          onConfirm={(rows) => {
-            const newIds = addTasks(rows);
-            setIsBulkAddOpen(false);
-            if (newIds.length > 0) {
-              setFocusTaskId(newIds[newIds.length - 1] ?? null);
-            }
-            openBulkAssigneesForNewTasks(newIds, "added");
-          }}
-        />
-      ) : null}
-      {groupStoriesTasks.length > 0 ? (
-        <GroupStoriesModal
-          storyCount={groupStoriesTasks.length}
-          currentGroups={groupStoriesCurrentGroups}
-          existingGroups={boardReleaseGroups}
-          colorMap={releaseGroupColorMap}
-          onClose={() => setGroupStoriesIds(null)}
-          onSave={(group) => {
-            const ids = groupStoriesTasks.map((task) => task.id);
-            updateTasks(ids, { releaseGroup: group });
-            setGroupStoriesIds(null);
-            const storyText = ids.length === 1 ? "1 story" : `${ids.length} stories`;
-            setActionFeedback(group ? `Grouped ${storyText} in "${group}".` : `Removed ${storyText} from their group.`);
-          }}
-        />
-      ) : null}
-      {commentsTask && commentsIssueKey ? (
-        <StoryCommentsModal
-          issueKey={commentsIssueKey}
-          storyLink={commentsTask.storyLink}
-          storyName={storyLabelForSync(commentsTask)}
-          squadId={activeSquadId}
-          canEdit={isEditor}
-          onClose={closeComments}
-        />
-      ) : null}
-      {jiraSprintChoices && jiraSprintChoices.length > 0 ? (
-        <JiraSprintChoiceModal
-          choices={jiraSprintChoices}
-          onClose={() => setJiraSprintChoices(null)}
-          onConfirm={(sprintIdByProject) => {
-            const tasks = pendingJiraSprintAddTasks.current;
-            setJiraSprintChoices(null);
-            void postAddJiraSprints(tasks, sprintIdByProject);
-          }}
-        />
-      ) : null}
-      {bulkStatusTasks.length > 0 ? (
-        <BulkStatusModal
-          storyCount={bulkStatusTasks.length}
-          currentStatuses={bulkStatusCurrent}
-          statuses={statusNames}
-          jiraLinkedCount={bulkStatusTasks.filter((task) => isTaskEligibleForJiraSync(task)).length}
-          onClose={() => setBulkStatusIds(null)}
-          onSave={(status) => {
-            const changedIds = bulkStatusTasks.filter((task) => task.status !== status).map((task) => task.id);
-            revealStatusInFilter(status);
-            updateTasks(changedIds, { status });
-            setBulkStatusIds(null);
-            setActionFeedback(
-              changedIds.length === 0
-                ? `All selected stories are already "${status}".`
-                : `Set "${status}" on ${changedIds.length} ${changedIds.length === 1 ? "story" : "stories"}.`,
-            );
-          }}
-        />
-      ) : null}
-      {bulkAssignees && bulkAssigneesTasks.length > 0 ? (
-        <BulkAssigneesModal
-          key={bulkAssignees.openedAt}
-          tasks={bulkAssigneesTasks}
-          resources={resources}
-          reason={bulkAssignees.reason}
-          canEditBuffer={canManageSprintLifecycle}
-          onClose={() => setBulkAssignees(null)}
-          onSave={(patches) => {
-            applyTaskPatches(patches);
-            setBulkAssignees(null);
-            setActionFeedback(
-              `Updated ${patches.length} ${patches.length === 1 ? "story" : "stories"}.`,
-            );
-          }}
-        />
-      ) : null}
-      {storyFieldsOpen && storyFieldsTask && typeof document !== "undefined"
-        ? createPortal(
-            <form
-              ref={storyFieldsMenuRef}
-              className="story-fields-menu-panel story-fields-menu-panel-portal"
-              aria-label="Story name and link"
-              style={{
-                position: "fixed",
-                top: storyFieldsMenuPos.top,
-                left: storyFieldsMenuPos.left,
-                width: storyFieldsMenuPos.width,
-                zIndex: 1000,
-              }}
-              onSubmit={(event) => {
-                event.preventDefault();
-                commitOpenStoryFields(true);
-              }}
-            >
-              <label className="story-fields-field">
-                <span>Name</span>
-                <input
-                  disabled={!isEditor}
-                  className="field-input w-full rounded-xl border-slate-500 px-2 py-1 text-[12px] font-semibold"
-                  title={storyFieldsDraft.storyName || "Story name"}
-                  placeholder="Story Name"
-                  value={storyFieldsDraft.storyName}
-                  onChange={(event) =>
-                    setStoryFieldsDraft((current) => ({ ...current, storyName: event.target.value }))
-                  }
-                  autoFocus
-                />
-              </label>
-              <label className="story-fields-field">
-                <span>Link</span>
-                <input
-                  ref={(input) => {
-                    linkInputsRef.current[storyFieldsTask.id] = input;
-                  }}
-                  disabled={!isEditor}
-                  className="field-input w-full rounded-xl border-dashed border-blue-400 px-2 py-1 text-[12px]"
-                  title={storyFieldsDraft.storyLink || STORY_LINK_HINT}
-                  placeholder="https://…"
-                  value={storyFieldsDraft.storyLink}
-                  onChange={(event) =>
-                    setStoryFieldsDraft((current) => ({ ...current, storyLink: event.target.value }))
-                  }
-                />
-                <span className="text-[10px] font-normal normal-case tracking-normal text-slate-500">
-                  {STORY_LINK_HINT}
-                </span>
-              </label>
-              {isEditor ? (
-                <div className="flex justify-end gap-1.5 pt-0.5">
-                  <button
-                    type="button"
-                    className="rounded-lg px-2 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-100"
-                    title="Close without changing the story name or link"
-                    onClick={() => setStoryFieldsOpen(null)}
-                  >
-                    Cancel
-                  </button>
-                  <button type="submit" className="btn-primary px-2.5 py-1 text-[11px]" title="Save the story name and link">
-                    Save
-                  </button>
-                </div>
-              ) : null}
-            </form>,
-            document.body,
-          )
-        : null}
-      <ResourceInsightModal resourceName={insightResourceName} onClose={() => setInsightResourceName(null)} />
+      <TaskTableDialogs ctx={taskTableDialogsContext} />
     </div>
   );
 }
