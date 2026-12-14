@@ -3,6 +3,7 @@
  * Public entry: the save lives here; the read path and helpers live in ./squadStorage/.
  */
 import { PublicError } from "@/lib/http/publicError";
+import { inOrder } from "@/lib/db/inOrder";
 import { SPRINT_SETTINGS_DEFAULTS } from "@/lib/scheduler/sharedSprintSettings";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
@@ -125,7 +126,7 @@ export async function writeSquadPlannerState(
     }
 
     if (options?.guardSprintLifecycle) {
-      const [storedConfig, storedHolidays, storedMeta, storedTasks, sharedRow, sharedHolidays] = await Promise.all([
+      const [storedConfig, storedHolidays, storedMeta, storedTasks, sharedRow, sharedHolidays] = await inOrder([
         tx.sprintConfig.findUnique({ where: { squadId: safe } }),
         tx.squadHoliday.findMany({ where: { squadId: safe }, select: { date: true } }),
         tx.plannerMeta.findUnique({
@@ -274,7 +275,7 @@ export async function writeSquadPlannerState(
     });
 
     // ----- Read what is stored (one query per table) -----
-    const [storedTasks, previousResources, mapRows, storedBaselines, storedRemarks, storedOrder] = await Promise.all([
+    const [storedTasks, previousResources, mapRows, storedBaselines, storedRemarks, storedOrder] = await inOrder([
       tx.task.findMany({
         where: { squadId: safe },
         include: {
@@ -328,7 +329,7 @@ export async function writeSquadPlannerState(
     // A person whose home or borrow is this squad keeps their capacity row even when this save does not list it:
     // Access / Borrow add rows on the server, and a board opened before that must not erase them.
     // People leave a squad through Access (soft remove) or a home move, which update the home/borrow first.
-    const [homeRows, borrowRows] = await Promise.all([
+    const [homeRows, borrowRows] = await inOrder([
       tx.personHome.findMany({ where: { squadId: safe }, select: { jiraAccountId: true } }),
       tx.personBorrow.findMany({ where: { borrowingSquadId: safe }, select: { homeAccountId: true } }),
     ]);
