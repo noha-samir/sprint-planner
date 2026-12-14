@@ -4,24 +4,16 @@
  * Main planner store (Zustand): board tasks, people, sprint settings and the computed schedule.
  * Saved to localStorage in the browser.
  */
-import { nextKnownBoardVersion, type BoardVersionChanges } from "@/lib/planner/boardVersionRule";
+import { nextKnownBoardVersion } from "@/lib/planner/boardVersionRule";
 import { create } from "zustand";
 import {
   SPRINT_SETTINGS_DEFAULTS,
   withSharedSprintSettings,
-  type SharedSprintSettings,
 } from "@/lib/scheduler/sharedSprintSettings";
 import { withFullSprintCapacity } from "@/lib/planner/sprintCapacity";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { createThrottledStorage } from "./throttledStorage";
 import { parseCalendarDate, todayDateKey, totalWorkingHoursForSprint } from "@/lib/scheduler/calendar";
-import { schedule } from "@/lib/scheduler/engine";
-import {
-  computeSprintUtilizationFromTasks,
-  computeUtilization,
-  type ResourceUtilization,
-  type SprintTaskUtilization,
-} from "@/lib/scheduler/utilization";
 import { appendTaskIdsToDashboardOrder, buildDashboardTaskOrder } from "@/lib/planner/dashboardTaskOrder";
 import {
   defaultPlannerMeta,
@@ -35,21 +27,13 @@ import {
   filterTaskPatchToActualChanges,
   markTaskIdsNeedRemark,
   removeTaskIdFromNeedRemark,
-  TASK_PATCH_KEYS_IGNORED_FOR_REMARK,
 } from "@/lib/planner/pendingMarkProgress";
-import { markProgressTaskIds, mergeMarkProgressSchedule, type MarkProgressScope } from "@/lib/planner/markProgressScope";
-import { markSubtasksDone, normalizeJiraSyncedFields } from "@/lib/tracker/shared";
-import {
-  deserializeScheduleResult,
-  mergeFrozenScheduleWithFresh,
-  serializeScheduleResult,
-} from "@/lib/planner/scheduleSnapshot";
+import { markProgressTaskIds } from "@/lib/planner/markProgressScope";
+import { markSubtasksDone } from "@/lib/tracker/shared";
 import { startSprintOnServer } from "@/lib/history/client";
 import type { BulkPasteRow } from "@/lib/planner/bulkTaskPaste";
-import { coerceAssigneeNamesToRoster, coerceAssigneesForRole } from "@/lib/planner/resourceIdentity";
 import { isTechnicalTaskIssueType } from "@/lib/planner/taskIssueFilters";
 import {
-  collapseTasksByStoryLink,
   filterDraftsSkippingExistingStoryLinks,
 } from "@/lib/planner/storyLinkIdentity";
 import {
@@ -57,661 +41,41 @@ import {
   buildCarryOverTasks,
   compactPrioritiesAfterRelease,
   enforceUniquePoPriorities,
-  type CarryOverRemainingByTaskId,
 } from "./taskRules";
-import { normalizeMobileAppFlag } from "@/lib/scheduler/mobilePlatform";
 import {
   type Config,
   type Resource,
-  type ScheduleResult,
   type Task,
   type TaskWorkflowStatus,
 } from "@/lib/scheduler/types";
 import {
   DEFAULT_JIRA_STORY_STATUSES,
-  DEFAULT_TASK_STATUS,
   isReleasedTaskStatus,
-  normalizeTaskStatus,
 } from "@/lib/scheduler/taskStatus";
 import {
   mergeIncomingTasksWithCurrent,
-  normalizeReplanStep,
   shouldSkipIncomingPlannerSnapshot,
 } from "./replanMerge";
+import type { PlannerState } from "./planner/types";
+import { createDefaultConfig, emptyTask } from "./planner/defaults";
+import {
+  coerceJiraBaselineToRoster,
+  normalizeConfig,
+  normalizeResourceCapacities,
+  normalizeTask,
+} from "./planner/normalize";
+import {
+  buildState,
+  ensureEstimatedBaseline,
+  finalizePlannerBuild,
+  patchRequiresReschedule,
+  seedCurScheduleFreeze,
+  type BuildPlannerOptions,
+} from "./planner/build";
+import { mergePersistedWithDerived, touchMutation } from "./planner/persistence";
 
 export { activeSprintTasks } from "./taskRules";
-
-export type ServerPlannerSnapshot = {
-  tasks: Task[];
-  resources: Resource[];
-  config: Config;
-  plannerMeta?: PlannerMeta;
-  timelineStartDate?: string | null;
-  serverUpdatedAt?: string | null;
-};
-
-interface PlannerState {
-  hasHydrated: boolean;
-  activeSquadId: string | null;
-  /** Squad the tasks and people on screen were loaded for. Null until a load lands. */
-  boardSquadId: string | null;
-  timelineStartDate: string | null;
-  /** ISO time of last local edit; used to avoid server hydrate overwriting unsynced pulls. */
-  lastLocalMutationAt: string | null;
-  /** Last known server updatedAt for optimistic concurrency on save. */
-  lastServerUpdatedAt: string | null;
-  /**
-   * Bumped on Start New Sprint so the dashboard can reset filters
-   * (carry-overs become current-sprint rows).
-   */
-  sprintBoardGeneration: number;
-  tasks: Task[];
-  resources: Resource[];
-  config: Config;
-  plannerMeta: PlannerMeta;
-  result: ScheduleResult;
-  remainingUtilization: ResourceUtilization[];
-  sprintUtilization: SprintTaskUtilization;
-  addTask: (draft?: {
-    issueType?: string;
-    jiraSprintId?: number | null;
-    jiraSprintName?: string | null;
-    jiraSprintState?: "active" | "none" | null;
-  }) => string;
-  addTasks: (drafts: BulkPasteRow[]) => string[];
-  updateTask: (id: string, patch: Partial<Task>) => void;
-  /** Apply the same patch to many tasks in one reschedule / save. */
-  updateTasks: (ids: string[], patch: Partial<Task>) => void;
-  /**
-   * Apply a different patch per task in one reschedule / save (e.g. all Jira pull/push results at once).
-   * Same rules as updateTask (priority uniqueness, release compaction, Need remark).
-   */
-  applyTaskPatches: (patches: Array<{ id: string; patch: Partial<Task> }>) => void;
-  removeTask: (id: string) => void;
-  addResource: (type: Resource["type"]) => void;
-  /** Append a Jira-validated roster person (exact display name). */
-  addMappedResource: (resource: Resource) => void;
-  /**
-   * Add capacity rows the server already saved (people of this squad the board did not list yet).
-   * Not a local edit: no unsaved flag and no remark flags.
-   */
-  mergeServerResources: (incoming: Resource[]) => void;
-  updateResource: (index: number, resource: Resource) => void;
-  removeResource: (index: number) => void;
-  /** Rename resources to Jira display names and clear nicknames (after assignee sync). */
-  applyJiraResourceRenames: (renames: Array<{ from: string; to: string }>) => void;
-  clearResourceNicknames: () => void;
-  /** Apply home-squad days off to the plan without marking the board unsaved. */
-  applyPeopleSchedule: (patch: {
-    personOffDays: Record<string, string[]>;
-    personLentHours: Record<string, number>;
-    borrowedPeople: string[];
-  }) => void;
-  updateConfig: (patch: Partial<Config>) => void;
-  startNewSprint: (options?: {
-    sprintStartDate?: string;
-    /** When set, custom sprint end; when null/omitted with normal=true, clear custom end. */
-    sprintEndDate?: string | null;
-    normalSprint?: boolean;
-    carryRemainingByTaskId?: CarryOverRemainingByTaskId;
-    /** Shared hours, workday start, normal length and holidays the new sprint takes. */
-    sharedSettings?: SharedSprintSettings;
-  }) => Promise<void>;
-  /** Replace the live board with an archived History snapshot (tasks / resources / config). */
-  restoreSprintFromHistory: (snapshot: {
-    tasks: Task[];
-    resources: Resource[];
-    config: Config;
-    /** Shared hours, workday start, normal length and holidays the restored sprint runs on. */
-    sharedSettings?: SharedSprintSettings;
-  }) => void;
-  hydrateFromServer: (data: ServerPlannerSnapshot, options?: { force?: boolean; squadId?: string }) => void;
-  /** Open one squad's saved board and select that squad in the same update. */
-  openSquadBoard: (squadId: string, data: ServerPlannerSnapshot | null) => void;
-  /**
-   * After a save conflict: take the saved planner and re-apply only our local versions of `keepLocalTaskIds`
-   * (e.g. stories a Jira pull/push just changed). Stays dirty so the next save writes the merge.
-   */
-  rebaseOntoServerSnapshot: (data: ServerPlannerSnapshot, keepLocalTaskIds: string[]) => void;
-  /** Drop unsaved local edits and load the saved planner as-is. */
-  replaceWithServerSnapshot: (data: ServerPlannerSnapshot) => void;
-  markProgressNow: (scope: MarkProgressScope) => void;
-  /**
-   * Record a successful save. Clears `lastLocalMutationAt` only when it still equals `savedMutationAt`
-   * (the stamp captured when the save started); omit it to clear unconditionally.
-   */
-  markPlannerSyncedToServer: (serverUpdatedAt?: string | null, savedMutationAt?: string | null) => void;
-  /**
-   * Keep the new board version after this tab changed people on the server (borrow, add person).
-   * Only moves forward when the tab had already seen the previous version, so other saves still 409.
-   */
-  adoptBoardVersions: (changes: BoardVersionChanges | null | undefined) => void;
-  setHasHydrated: (value: boolean) => void;
-  setActiveSquadId: (squadId: string | null) => void;
-  setBoardSquadId: (squadId: string | null) => void;
-  setTimelineStartDate: (timelineStartDate: string | null) => void;
-  hydrateEmptySquad: () => void;
-}
-
-const createDefaultConfig = (): Config => {
-  const today = todayDateKey();
-  return {
-    sprintStartDate: today,
-    planningSunday: today,
-    extraHolidays: [],
-    hoursPerDay: SPRINT_SETTINGS_DEFAULTS.hoursPerDay,
-    sprintWorkingDays: SPRINT_SETTINGS_DEFAULTS.sprintWorkingDays,
-    sprintEndDate: null,
-    theme: "ocean",
-    releaseStrategy: SPRINT_SETTINGS_DEFAULTS.defaultReleaseStrategy,
-    workdayStartHour: SPRINT_SETTINGS_DEFAULTS.workdayStartHour,
-    replanAsOf: null,
-  };
-};
-
-const emptyTask = (): Task => ({
-  id: crypto.randomUUID(),
-  storyName: "",
-  storyLink: "",
-  tags: [],
-  taskNotes: "",
-  poPriority: null,
-  feDevs: [],
-  feHours: 0,
-  beDevs: [],
-  beHours: 0,
-  androidDevs: [],
-  androidHours: 0,
-  iosDevs: [],
-  iosHours: 0,
-  needsIos: false,
-  mobileApp: "none",
-  moStartDate: null,
-  integrationHours: 0,
-  integrationFlags: {
-    needsDevOps: false,
-    needsCdc: false,
-    needsDbSync: false,
-    needsOtherSquad: false,
-    needsThirdParty: false,
-  },
-  qcs: [],
-  qcHours: 0,
-  productManagers: [],
-  bufferHours: 0,
-  replanFromStep: null,
-  carryToNextSprint: false,
-  carriedFromPreviousSprint: false,
-  remainingFeHours: null,
-  remainingBeHours: null,
-  remainingAndroidHours: null,
-  remainingIosHours: null,
-  remainingQcHours: null,
-  remainingIntegrationHours: null,
-  remainingBufferHours: null,
-  releaseGroup: null,
-  status: DEFAULT_TASK_STATUS,
-});
-
-type LegacyTaskFields = {
-  moDevs?: string[];
-  moHours?: number;
-  jira?: {
-    subtasks?: Array<{ role?: string }>;
-  };
-};
-
-const normalizeJiraSubtaskRole = (role: unknown): "fe" | "be" | "android" | "ios" => {
-  if (role === "be") return "be";
-  if (role === "ios") return "ios";
-  if (role === "android" || role === "mo") return "android";
-  return "fe";
-};
-
-/** Fields that do not change schedule math — skip full reschedule on patch. */
-const COSMETIC_TASK_PATCH_KEYS = new Set<keyof Task>(TASK_PATCH_KEYS_IGNORED_FOR_REMARK);
-const patchRequiresReschedule = (patch: Partial<Task>): boolean =>
-  Object.keys(patch).some((key) => !COSMETIC_TASK_PATCH_KEYS.has(key as keyof Task));
-
-const derive = (tasks: Task[], resources: Resource[], config: Config) => {
-  const result = schedule(activeSprintTasks(tasks), resources, config);
-  const remainingUtilization = computeUtilization(resources, result, config);
-  const sprintUtilization = computeSprintUtilizationFromTasks(tasks, resources, config);
-  return { result, remainingUtilization, sprintUtilization };
-};
-
-type BuildPlannerOptions = {
-  /** When true, recomputes Cur (UAT/Production) schedule. Defaults to false while UAT tracking is on. */
-  rescheduleCur?: boolean;
-  /**
-   * Keep every row even when story links collide (History restore).
-   * Default collapses same-link duplicates on normal builds.
-   */
-  preserveDuplicateStoryLinks?: boolean;
-  /** With rescheduleCur, only these stories take the new Cur dates. */
-  markProgressTaskIds?: ReadonlySet<string>;
-  /** Schedule on screen before a scoped Mark Progress. Unmarked stories keep these dates. */
-  previousSchedule?: ScheduleResult;
-};
-
-const captureCurScheduleMeta = (meta: PlannerMeta, result: ScheduleResult, takenAt: string): PlannerMeta => ({
-  ...meta,
-  curScheduleSnapshot: serializeScheduleResult(result),
-  curScheduleTakenAt: takenAt,
-});
-
-const hasReleaseDates = (result: ScheduleResult) => result.tasks.some((task) => task.releaseDate != null);
-
-/**
- * When estimated baseline exists, UAT tracking turns on — but Mark Progress freeze
- * only works with a Cur snapshot. Seed it from the current schedule so later edits
- * light Mark Progress instead of live-recalculating.
- */
-const seedCurScheduleFreeze = (meta: PlannerMeta, result: ScheduleResult): PlannerMeta => {
-  let next = mergePlannerMetaPatch(meta);
-  if (!next.uatTrackingEnabled && next.snapshot1TakenAt != null) {
-    next = { ...next, uatTrackingEnabled: true };
-  }
-  if (next.uatTrackingEnabled && !next.curScheduleSnapshot && hasReleaseDates(result)) {
-    const takenAt = next.replanAsOf ?? next.curScheduleTakenAt ?? new Date().toISOString();
-    next = captureCurScheduleMeta(next, result, takenAt);
-  }
-  return next;
-};
-
-const normalizeOptionalHours = (value: number | null | undefined): number | null =>
-  value != null && Number.isFinite(value) ? Math.max(0, value) : null;
-
-const normalizeTask = (task: Task): Task => {
-  const legacy = task as Task & LegacyTaskFields;
-  const androidDevs = Array.isArray(task.androidDevs)
-    ? task.androidDevs
-    : Array.isArray(legacy.moDevs)
-      ? legacy.moDevs
-      : [];
-  const androidHours = Number.isFinite(task.androidHours)
-    ? Math.max(0, task.androidHours)
-    : Number.isFinite(legacy.moHours)
-      ? Math.max(0, legacy.moHours as number)
-      : 0;
-  const needsIos = Boolean(task.needsIos);
-  const iosDevs = Array.isArray(task.iosDevs) ? task.iosDevs : [];
-  const iosHours = Number.isFinite(task.iosHours) ? Math.max(0, task.iosHours) : 0;
-
-  return {
-    ...task,
-    storyName: task.storyName ?? "",
-    storyLink: task.storyLink ?? "",
-    tags: Array.isArray(task.tags) ? task.tags : [],
-    taskNotes: task.taskNotes ?? "",
-    poPriority:
-      task.poPriority === null || task.poPriority === undefined
-        ? null
-        : Math.max(1, Math.trunc(task.poPriority) || 1),
-    feDevs: Array.isArray(task.feDevs) ? task.feDevs : [],
-    feHours: Number.isFinite(task.feHours) ? Math.max(0, task.feHours) : 0,
-    beDevs: Array.isArray(task.beDevs) ? task.beDevs : [],
-    beHours: Number.isFinite(task.beHours) ? Math.max(0, task.beHours) : 0,
-    androidDevs,
-    androidHours,
-    iosDevs: needsIos ? iosDevs : [],
-    iosHours: needsIos ? iosHours : 0,
-    needsIos,
-    mobileApp: normalizeMobileAppFlag(task.mobileApp),
-    moStartDate: (() => {
-      const raw = typeof task.moStartDate === "string" ? task.moStartDate.trim() : "";
-      return /^\d{4}-\d{2}-\d{2}$/.test(raw) ? raw : null;
-    })(),
-    integrationHours: Number.isFinite(task.integrationHours) ? Math.max(0, task.integrationHours) : 0,
-    integrationFlags: {
-      needsDevOps: task.integrationFlags?.needsDevOps ?? false,
-      needsCdc: task.integrationFlags?.needsCdc ?? false,
-      needsDbSync: task.integrationFlags?.needsDbSync ?? false,
-      needsOtherSquad: task.integrationFlags?.needsOtherSquad ?? false,
-      needsThirdParty: task.integrationFlags?.needsThirdParty ?? false,
-    },
-    qcs: Array.isArray(task.qcs) ? task.qcs : [],
-    qcHours: Number.isFinite(task.qcHours) ? Math.max(0, task.qcHours) : 0,
-    productManagers: Array.isArray(task.productManagers) ? task.productManagers : [],
-    bufferHours: Number.isFinite(task.bufferHours) ? Math.max(0, task.bufferHours ?? 0) : 0,
-    replanFromStep: normalizeReplanStep(task.replanFromStep),
-    status: normalizeTaskStatus(task.status),
-    carryToNextSprint: task.carryToNextSprint ?? false,
-    carriedFromPreviousSprint: task.carriedFromPreviousSprint ?? false,
-    remainingFeHours: normalizeOptionalHours(task.remainingFeHours),
-    remainingBeHours: normalizeOptionalHours(task.remainingBeHours),
-    remainingAndroidHours: normalizeOptionalHours(task.remainingAndroidHours),
-    remainingIosHours: normalizeOptionalHours(task.remainingIosHours),
-    remainingQcHours: normalizeOptionalHours(task.remainingQcHours),
-    remainingIntegrationHours: normalizeOptionalHours(task.remainingIntegrationHours),
-    remainingBufferHours: normalizeOptionalHours(task.remainingBufferHours),
-    releaseGroup:
-      typeof task.releaseGroup === "string" && task.releaseGroup.trim() ? task.releaseGroup.trim() : null,
-    jiraSprintId:
-      typeof task.jiraSprintId === "number" && Number.isFinite(task.jiraSprintId) ? task.jiraSprintId : null,
-    jiraSprintName:
-      typeof task.jiraSprintName === "string" && task.jiraSprintName.trim() ? task.jiraSprintName.trim() : null,
-    jiraSprintState:
-      task.jiraSprintState === "active" ||
-      task.jiraSprintState === "future" ||
-      task.jiraSprintState === "closed" ||
-      task.jiraSprintState === "none"
-        ? task.jiraSprintState
-        : null,
-    jira: task.jira
-      ? {
-          parentIssueKey: task.jira.parentIssueKey ?? "",
-          lastPushedAt: task.jira.lastPushedAt ?? null,
-          lastPulledAt: task.jira.lastPulledAt ?? null,
-          subtasks: Array.isArray(task.jira.subtasks)
-            ? task.jira.subtasks.map((subtask) => ({
-                key: subtask.key ?? "",
-                role: normalizeJiraSubtaskRole(subtask.role),
-                assigneeName: subtask.assigneeName ?? "",
-                hours: Number.isFinite(subtask.hours) ? subtask.hours : 0,
-                ...(typeof subtask.status === "string" && subtask.status.trim()
-                  ? { status: subtask.status.trim() }
-                  : {}),
-              }))
-            : [],
-          ...(task.jira.syncedFields ? { syncedFields: normalizeJiraSyncedFields(task.jira.syncedFields) } : {}),
-        }
-      : undefined,
-  };
-};
-
-/** Clamp each person's hours to 0…the sprint's real total (hours per day × working days). */
-const normalizeResourceCapacities = (resources: Resource[], config: Config): Resource[] => {
-  const maxHours = totalWorkingHoursForSprint(config);
-  return resources.map((resource) => {
-    const normalizedLegacyCapacity =
-      resource.capacityHours === undefined
-        ? undefined
-        : Math.max(0, Math.min(maxHours, resource.capacityHours));
-    const ownershipMode = resource.ownershipMode ?? "shared";
-    const ourSquadHours =
-      resource.ourSquadHours === undefined
-        ? normalizedLegacyCapacity
-        : Math.max(0, Math.min(maxHours, resource.ourSquadHours));
-    return {
-      ...resource,
-      nickname: undefined,
-      ownershipMode,
-      ourSquadHours,
-      capacityHours: normalizedLegacyCapacity,
-    };
-  });
-};
-
-const normalizeConfig = (config: Config): Config => ({
-  ...config,
-  workdayStartHour: config.workdayStartHour ?? SPRINT_SETTINGS_DEFAULTS.workdayStartHour,
-  replanAsOf: config.replanAsOf ?? null,
-});
-
-const pruneRemovedTaskIdsFromPlannerMeta = (meta: PlannerMeta, removedIds: string[]): PlannerMeta => {
-  if (removedIds.length === 0) {
-    return meta;
-  }
-  const drop = new Set(removedIds);
-  let next = meta;
-  for (const id of removedIds) {
-    next = removeTaskIdFromNeedRemark(next, id);
-  }
-  const dashboardTaskOrder = next.dashboardTaskOrder.filter((id) => !drop.has(id));
-  if (dashboardTaskOrder.length === next.dashboardTaskOrder.length) {
-    return next;
-  }
-  return { ...next, dashboardTaskOrder };
-};
-
-/**
- * Apply the planner's role rules to the Jira baseline (the values "Needs push" compares against), so a person the
- * planner never keeps in a role — e.g. an Other squad dev on a Jira [BE] subtask — is not an unpushed change.
- * @param jira - Normalized Jira meta of a task.
- * @param resources - Squad roster.
- * @param technical - Technical Task: FE/BE people are never kept.
- * @returns Jira meta with baseline names coerced like the role columns; unchanged when there is no baseline.
- */
-const coerceJiraBaselineToRoster = (
-  jira: Task["jira"],
-  resources: Resource[],
-  technical: boolean,
-): Task["jira"] => {
-  const synced = jira?.syncedFields;
-  if (!jira || !synced || resources.length === 0) return jira;
-  const coerced = normalizeJiraSyncedFields({
-    ...synced,
-    feDevs: technical ? [] : coerceAssigneesForRole(synced.feDevs, resources, ["FE"]),
-    beDevs: technical ? [] : coerceAssigneesForRole(synced.beDevs, resources, ["BE"]),
-    androidDevs: coerceAssigneesForRole(synced.androidDevs, resources, ["MO"]),
-    iosDevs: coerceAssigneesForRole(synced.iosDevs, resources, ["MO"]),
-    qcEngineer: coerceAssigneesForRole([synced.qcEngineer], resources, ["QC"])[0] ?? "",
-  });
-  return coerced ? { ...jira, syncedFields: coerced } : jira;
-};
-
-const buildState = (
-  tasks: Task[],
-  resources: Resource[],
-  config: Config,
-  options?: Pick<BuildPlannerOptions, "preserveDuplicateStoryLinks">,
-) => {
-  const normalizedResources = normalizeResourceCapacities(resources, config);
-  const normalizedTasks = tasks.map((task) => {
-    const normalized = normalizeTask(task);
-    const technical = isTechnicalTaskIssueType(normalized.issueType);
-    const jira = coerceJiraBaselineToRoster(normalized.jira, normalizedResources, technical);
-    if (technical) {
-      // Technical Task: Dev hours only — strip FE/BE people; fold leftover BE hours into Dev.
-      const feHours =
-        normalized.feHours > 0 ? normalized.feHours : Math.max(0, normalized.beHours);
-      return {
-        ...normalized,
-        jira,
-        feHours,
-        feDevs: [],
-        beDevs: [],
-        beHours: 0,
-        androidDevs: coerceAssigneesForRole(normalized.androidDevs, normalizedResources, ["MO"]),
-        iosDevs: coerceAssigneesForRole(normalized.iosDevs, normalizedResources, ["MO"]),
-        qcs: coerceAssigneesForRole(normalized.qcs, normalizedResources, ["QC"]),
-        productManagers: coerceAssigneeNamesToRoster(
-          normalized.productManagers ?? [],
-          normalizedResources,
-        ),
-      };
-    }
-    return {
-      ...normalized,
-      jira,
-      feDevs: coerceAssigneesForRole(normalized.feDevs, normalizedResources, ["FE"]),
-      beDevs: coerceAssigneesForRole(normalized.beDevs, normalizedResources, ["BE"]),
-      androidDevs: coerceAssigneesForRole(normalized.androidDevs, normalizedResources, ["MO"]),
-      iosDevs: coerceAssigneesForRole(normalized.iosDevs, normalizedResources, ["MO"]),
-      qcs: coerceAssigneesForRole(normalized.qcs, normalizedResources, ["QC"]),
-      productManagers: coerceAssigneeNamesToRoster(
-        normalized.productManagers ?? [],
-        normalizedResources,
-      ),
-    };
-  });
-  const { tasks: boardTasks, removedIds } = options?.preserveDuplicateStoryLinks
-    ? { tasks: normalizedTasks, removedIds: [] as string[] }
-    : collapseTasksByStoryLink(normalizedTasks);
-  const cfg = normalizeConfig(config);
-  return {
-    tasks: boardTasks,
-    removedDuplicateTaskIds: removedIds,
-    resources: normalizedResources,
-    config: cfg,
-    ...derive(boardTasks, normalizedResources, cfg),
-  };
-};
-
-const buildBaselineReleaseMap = (result: ScheduleResult): Record<string, string> => {
-  const map: Record<string, string> = {};
-  result.tasks.forEach((task) => {
-    if (task.releaseDate) {
-      map[task.id] = task.releaseDate.toISOString();
-    }
-  });
-  return map;
-};
-
-const ensureEstimatedBaseline = (
-  meta: PlannerMeta,
-  result: ScheduleResult,
-  nowIso: string,
-): PlannerMeta => {
-  if (meta.estimatedBaselineCapturedAt) {
-    return meta;
-  }
-  if (!hasReleaseDates(result)) {
-    return meta;
-  }
-  return {
-    ...meta,
-    snapshot1ReleaseByTaskId:
-      Object.keys(meta.snapshot1ReleaseByTaskId).length > 0 ? meta.snapshot1ReleaseByTaskId : buildBaselineReleaseMap(result),
-    snapshot1TakenAt: meta.snapshot1TakenAt ?? nowIso,
-    estimatedBaselineCapturedAt: nowIso,
-  };
-};
-
-const runPlannerMetaMigration = (
-  meta: PlannerMeta,
-  result: ScheduleResult,
-  config: Config,
-): { plannerMeta: PlannerMeta; config: Config } => {
-  if (meta.rulesVersion >= PLANNER_META_RULES_VERSION) {
-    return { plannerMeta: meta, config };
-  }
-  const migrationNow = new Date().toISOString();
-  let nextMeta: PlannerMeta = { ...meta, rulesVersion: PLANNER_META_RULES_VERSION };
-  let nextConfig = config;
-
-  if (meta.rulesVersion < 2 && nextMeta.uatTrackingEnabled && !nextMeta.curScheduleSnapshot && hasReleaseDates(result)) {
-    nextMeta = captureCurScheduleMeta(nextMeta, result, nextMeta.replanAsOf ?? migrationNow);
-  }
-
-  if (!nextMeta.estimatedBaselineCapturedAt) {
-    if (nextMeta.snapshot1TakenAt) {
-      nextMeta = { ...nextMeta, estimatedBaselineCapturedAt: nextMeta.snapshot1TakenAt };
-    } else {
-      nextMeta = ensureEstimatedBaseline(nextMeta, result, migrationNow);
-    }
-  }
-
-  if (!nextMeta.uatTrackingEnabled && nextMeta.snapshot1TakenAt != null) {
-    nextMeta = { ...nextMeta, uatTrackingEnabled: true };
-  }
-
-  if (nextMeta.uatTrackingEnabled && !config.replanAsOf) {
-    nextConfig = normalizeConfig({ ...config, replanAsOf: migrationNow });
-    nextMeta = { ...nextMeta, replanAsOf: migrationNow };
-  }
-
-  return { plannerMeta: nextMeta, config: nextConfig };
-};
-
-const applyFrozenCurSchedule = (
-  tasks: Task[],
-  resources: Resource[],
-  built: ReturnType<typeof derive> & { config: Config },
-  plannerMeta: PlannerMeta,
-): Pick<PlannerState, "result" | "remainingUtilization"> => {
-  if (!plannerMeta.uatTrackingEnabled || !plannerMeta.curScheduleSnapshot) {
-    return { result: built.result, remainingUtilization: built.remainingUtilization };
-  }
-  const frozen = deserializeScheduleResult(plannerMeta.curScheduleSnapshot);
-  const activeIds = new Set(activeSprintTasks(tasks).map((task) => task.id));
-  const result = mergeFrozenScheduleWithFresh(frozen, built.result, activeIds, built.config);
-  return {
-    result,
-    remainingUtilization: computeUtilization(resources, result, built.config),
-  };
-};
-
-const finalizePlannerBuild = (
-  built: ReturnType<typeof buildState>,
-  plannerMeta: PlannerMeta,
-  options?: BuildPlannerOptions,
-) => {
-  const { removedDuplicateTaskIds, ...builtState } = built;
-  const migrated = runPlannerMetaMigration(
-    pruneRemovedTaskIdsFromPlannerMeta(mergePlannerMetaPatch(plannerMeta), removedDuplicateTaskIds),
-    builtState.result,
-    builtState.config,
-  );
-  // Seed Cur freeze when tracking is on but snapshot was never captured (e.g. baseline-only meta).
-  let nextMeta = seedCurScheduleFreeze(migrated.plannerMeta, builtState.result);
-  const shouldRescheduleCur = options?.rescheduleCur ?? !nextMeta.uatTrackingEnabled;
-  let result = builtState.result;
-  let remainingUtilization = builtState.remainingUtilization;
-
-  if (shouldRescheduleCur) {
-    const takenAt = new Date().toISOString();
-    if (options?.markProgressTaskIds && options.previousSchedule) {
-      result = mergeMarkProgressSchedule(options.previousSchedule, result, options.markProgressTaskIds);
-      remainingUtilization = computeUtilization(builtState.resources, result, builtState.config);
-    }
-    if (nextMeta.uatTrackingEnabled) {
-      nextMeta = captureCurScheduleMeta(nextMeta, result, takenAt);
-    }
-  } else {
-    const frozen = applyFrozenCurSchedule(builtState.tasks, builtState.resources, builtState, nextMeta);
-    result = frozen.result;
-    remainingUtilization = frozen.remainingUtilization;
-  }
-
-  return {
-    ...builtState,
-    config: migrated.config,
-    result,
-    remainingUtilization,
-    plannerMeta: ensureEstimatedBaseline(nextMeta, result, new Date().toISOString()),
-  };
-};
-
-type PersistedSlice = Pick<
-  PlannerState,
-  | "tasks"
-  | "resources"
-  | "config"
-  | "plannerMeta"
-  | "timelineStartDate"
-  | "activeSquadId"
-  | "boardSquadId"
-  | "lastLocalMutationAt"
-  | "lastServerUpdatedAt"
->;
-
-const mergePersistedWithDerived = (persistedState: unknown, currentState: PlannerState): PlannerState => {
-  if (persistedState == null || typeof persistedState !== "object") {
-    return currentState;
-  }
-  const merged = { ...currentState, ...(persistedState as PersistedSlice) };
-  const { tasks, resources, config, plannerMeta } = merged;
-  if (!Array.isArray(tasks) || !Array.isArray(resources) || config == null) {
-    return merged;
-  }
-  const meta = mergePlannerMetaPatch(plannerMeta);
-  const cfg = normalizeConfig(config);
-  const normalizedResources = normalizeResourceCapacities(resources, cfg);
-  const normalizedTasks = tasks.map((task) => normalizeTask(task));
-  const built = buildState(normalizedTasks, normalizedResources, cfg);
-  const finalized = finalizePlannerBuild(built, meta);
-  return {
-    ...merged,
-    ...finalized,
-    ...(built.removedDuplicateTaskIds.length > 0 ? touchMutation() : {}),
-  };
-};
-
-const touchMutation = (): { lastLocalMutationAt: string } => ({
-  lastLocalMutationAt: new Date().toISOString(),
-});
+export type { ServerPlannerSnapshot } from "./planner/types";
 
 export const taskStatuses: TaskWorkflowStatus[] = [...DEFAULT_JIRA_STORY_STATUSES];
 /** Throttled localStorage for the persisted board (see throttledStorage.ts). */
