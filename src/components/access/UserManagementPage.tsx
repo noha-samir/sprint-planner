@@ -2,7 +2,6 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { fetchSharedSprintSettings } from "@/lib/planner/sharedSprintSettingsClient";
-import type { SharedSprintSettings } from "@/lib/scheduler/sharedSprintSettings";
 import { useSession } from "next-auth/react";
 import { usePathname, useRouter } from "next/navigation";
 import { AccessPersonModal, type AccessPersonDraft, type AccessPersonResult } from "@/components/access/AccessPersonModal";
@@ -13,11 +12,10 @@ import {
   type NewSquadInput,
   type SprintDefaults,
 } from "@/components/access/SquadSetupModals";
-import { PersonTitleTag } from "@/components/common/PersonTitleTag";
 import { compareUsersByTitle } from "@/lib/access/accessUserOrder";
 import { sessionCapabilities } from "@/lib/access/control";
 import { personTitleOrNull } from "@/lib/access/personTitle";
-import type { AccessRegistry, Squad, UserAccount } from "@/lib/access/registry";
+import type { AccessRegistry, Squad } from "@/lib/access/registry";
 import {
   REMOVED_USER_FILTER,
   SUPER_ADMIN_USER_FILTER,
@@ -25,60 +23,20 @@ import {
   type UserSquadFilter,
 } from "@/lib/access/userManagementScope";
 import { invalidateSquadPeopleCache } from "@/lib/planner/squadPeopleClient";
-import { getSquadIcon } from "@/lib/ui/squadIcon";
 import { usePlannerStore } from "@/store/usePlannerStore";
-
-type AccessUserRow = UserAccount & { jiraName?: string | null; homeSquadId?: string | null };
-type UserManagementPayload = Omit<AccessRegistry, "users"> & {
-  users: AccessUserRow[];
-  /** Registry version from GET; sent back on PUT so a concurrent change gives 409. */
-  registryVersion?: string;
-};
-type StatusMessage = { tone: "success" | "error" | "info"; text: string };
-
-const emptyRegistry: UserManagementPayload = { squads: [], users: [], squadAccounts: [] };
-
-const emptyDraft = (homeSquadId: string): AccessPersonDraft => ({
-  email: "",
-  jiraDisplayName: "",
-  title: "",
-  homeSquadId,
-  followSquadIds: [],
-  noHome: false,
-  superAdmin: false,
-  plannerAccess: true,
-});
-
-const nextSquadId = (squads: Squad[]): string => {
-  const used = new Set(
-    squads.flatMap((item) => {
-      const match = /^squad-(\d+)$/.exec(item.id.trim().toLowerCase());
-      return match ? [Number(match[1])] : [];
-    }),
-  );
-  let candidate = 1;
-  while (used.has(candidate)) candidate += 1;
-  return `squad-${candidate}`;
-};
-
-/** A new squad's first sprint: its start date plus the shared sprint settings. */
-const firstSprintConfig = (defaults: SprintDefaults, shared: SharedSprintSettings) => ({
-  sprintStartDate: defaults.sprintStartDate,
-  planningSunday: defaults.sprintStartDate,
-  extraHolidays: [...shared.holidays],
-  hoursPerDay: shared.hoursPerDay,
-  sprintWorkingDays: shared.sprintWorkingDays,
-  sprintEndDate: null,
-  theme: "ocean",
-  releaseStrategy: shared.defaultReleaseStrategy,
-  workdayStartHour: shared.workdayStartHour,
-  replanAsOf: null,
-});
-
-const readError = async (response: Response, fallback: string): Promise<string> => {
-  const body = (await response.json().catch(() => null)) as { error?: string } | null;
-  return body?.error ?? fallback;
-};
+import { SquadCard, UserCard } from "./userManagement/cards";
+import {
+  emptyDraft,
+  emptyRegistry,
+  firstSprintConfig,
+  nextSquadId,
+  personLabel,
+  readError,
+  type AccessUserRow,
+  type StatusMessage,
+  type UserManagementPayload,
+} from "./userManagement/helpers";
+import { SignInDomainForm, StatusBanner, UserFilterButtons } from "./userManagement/parts";
 
 /** Access Control: people, titles and squads. Shown alone or inside the Squad page when `embedded` is set. */
 export default function UserManagementPage({ embedded = false }: { embedded?: boolean }) {
@@ -219,7 +177,6 @@ export default function UserManagementPage({ embedded = false }: { embedded?: bo
     [registry.users],
   );
 
-  const personLabel = (user: AccessUserRow) => user.jiraDisplayName?.trim() || user.jiraName?.trim() || user.email;
 
   const rightPanelTitle =
     userSquadFilter === SUPER_ADMIN_USER_FILTER
@@ -492,34 +449,14 @@ export default function UserManagementPage({ embedded = false }: { embedded?: bo
 
       <div className="relative flex shrink-0 items-start">
         {canManageUsers ? (
-          <form
-            className="squad-panel flex w-1/2 min-w-[9rem] flex-col gap-1 px-3 py-2"
-            onSubmit={(event) => {
-              event.preventDefault();
-              void saveSignInDomain();
-            }}
-          >
-            <label className="min-w-0 space-y-0.5">
-              <span className="text-sm font-medium text-slate-800">Allowed sign-in domain</span>
-              <span className="flex items-center gap-2">
-                <input
-                  className="field-input min-w-0 flex-1 px-2 py-1 text-[13px]"
-                  placeholder="example.com"
-                  value={signInDomain}
-                  onChange={(event) => setSignInDomain(event.target.value)}
-                  disabled={busy}
-                />
-                <button type="submit" className="btn-primary shrink-0 px-3 py-1.5 text-xs" disabled={busy}>
-                  {busyKey === "sign-in-domain" ? "Saving…" : "Save domain"}
-                </button>
-              </span>
-            </label>
-            {signInDomainLocked ? (
-              <p className="text-[11px] text-slate-500">
-                The server environment sets the domain used at sign-in. This value is kept for when that is unset.
-              </p>
-            ) : null}
-          </form>
+          <SignInDomainForm
+            signInDomain={signInDomain}
+            setSignInDomain={setSignInDomain}
+            signInDomainLocked={signInDomainLocked}
+            busy={busy}
+            busyKey={busyKey}
+            saveSignInDomain={saveSignInDomain}
+          />
         ) : (
           <p className="text-sm text-slate-500">View only — only super admins can change users and squads.</p>
         )}
@@ -544,18 +481,7 @@ export default function UserManagementPage({ embedded = false }: { embedded?: bo
       </div>
 
       {statusMessage ? (
-        <div
-          className={`w-full rounded-xl border px-3 py-2 text-sm font-medium ${
-            statusMessage.tone === "success"
-              ? "border-emerald-300 bg-emerald-50 text-emerald-900"
-              : statusMessage.tone === "error"
-                ? "border-rose-300 bg-rose-50 text-rose-900"
-                : "border-slate-300 bg-slate-50 text-slate-800"
-          }`}
-          role="status"
-        >
-          {statusMessage.text}
-        </div>
+        <StatusBanner statusMessage={statusMessage} />
       ) : null}
 
       <div
@@ -585,131 +511,23 @@ export default function UserManagementPage({ embedded = false }: { embedded?: bo
                     No squads yet. Add one to get started.
                   </p>
                 ) : null}
-                {orderedSquads.map((squad) => {
-                  const expanded = expandedSquadId === squad.id;
-                  const squadUsers = expanded ? usersForSquad(squad.id) : [];
-                  return (
-                    <article
-                      key={squad.id}
-                      id={`user-mgmt-squad-${squad.id}`}
-                      className={`user-mgmt-squad-card cursor-pointer ${
-                        expanded
-                          ? "border-violet-400 ring-2 ring-violet-200"
-                          : squad.id === activeSquadId
-                            ? "border-blue-400 ring-2 ring-blue-300"
-                            : squad.hidden
-                              ? "border-slate-400 bg-slate-100"
-                              : "border-slate-200"
-                      }`}
-                      onClick={() => setExpandedSquadId((current) => (current === squad.id ? null : squad.id))}
-                    >
-                      <div className="flex min-w-0 items-center justify-between gap-2">
-                        <div className="flex min-w-0 items-center gap-1.5">
-                          <span
-                            className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-slate-50 text-[11px]"
-                            aria-hidden
-                          >
-                            {getSquadIcon(squad.id, visibleSquadIds.length ? visibleSquadIds : registry.squads.map((item) => item.id))}
-                          </span>
-                          <div className="min-w-0">
-                            <p className="truncate text-[13px] font-semibold leading-tight text-slate-900">
-                              {squad.name}
-                              {squad.id === activeSquadId ? (
-                                <span className="ml-1.5 rounded bg-blue-600 px-1 py-px text-[9px] font-bold uppercase tracking-wide text-white">
-                                  Open
-                                </span>
-                              ) : null}
-                              {squad.hidden ? (
-                                <span className="ml-1.5 rounded bg-slate-700 px-1 py-px text-[9px] font-bold uppercase tracking-wide text-white">
-                                  Hidden
-                                </span>
-                              ) : null}
-                            </p>
-                            <p
-                              className="truncate text-[10px] leading-tight text-slate-500"
-                              title={`EM ${squad.emEmail || "—"} · PM ${squad.pmEmails.join(", ") || "—"}`}
-                            >
-                              EM {squad.emEmail || "—"} · PM{" "}
-                              {squad.pmEmails.length > 0 ? squad.pmEmails.join(", ") : "—"}
-                            </p>
-                          </div>
-                        </div>
-                        {canManageUsers ? (
-                          <div className="flex shrink-0 items-center gap-1" onClick={(event) => event.stopPropagation()}>
-                            <button
-                              type="button"
-                              className="btn-secondary px-2 py-1 text-[11px]"
-                              disabled={busy}
-                              onClick={() => setEditSquad(squad)}
-                            >
-                              Edit
-                            </button>
-                            <button
-                              type="button"
-                              className="btn-secondary px-2 py-1 text-[11px]"
-                              disabled={busy}
-                              onClick={() => void toggleSquadHidden(squad)}
-                            >
-                              {squad.hidden ? "Restore" : "Hide"}
-                            </button>
-                          </div>
-                        ) : null}
-                      </div>
-                      {expanded ? (
-                        <div className="user-mgmt-squad-card-users" onClick={(event) => event.stopPropagation()}>
-                          {squadUsers.length === 0 ? (
-                            <p className="px-1 py-1 text-[11px] text-slate-500">No people on this squad.</p>
-                          ) : (
-                            squadUsers.map((user) => {
-                              const removed = Boolean(user.deletedAt);
-                              return (
-                                <div
-                                  key={user.email}
-                                  className={`user-mgmt-squad-user-row ${removed ? "border-rose-200 bg-rose-50/70" : ""}`}
-                                >
-                                  <div className="flex min-w-0 items-center justify-between gap-2">
-                                    <div className="min-w-0">
-                                      <p className="flex min-w-0 items-center gap-1 truncate text-[12px] font-semibold text-slate-900">
-                                        <PersonTitleTag title={user.title} />
-                                        <span className="min-w-0 truncate">{personLabel(user)}</span>
-                                        {user.role === "super_admin" ? (
-                                          <span className="shrink-0 rounded bg-violet-600 px-1 py-px text-[9px] font-bold uppercase text-white">
-                                            Super admin
-                                          </span>
-                                        ) : null}
-                                        {removed ? (
-                                          <span className="shrink-0 rounded bg-rose-600 px-1 py-px text-[9px] font-bold uppercase text-white">
-                                            Removed
-                                          </span>
-                                        ) : null}
-                                        {user.noHome && !removed ? (
-                                          <span className="shrink-0 rounded bg-slate-600 px-1 py-px text-[9px] font-bold uppercase text-white">
-                                            No home
-                                          </span>
-                                        ) : null}
-                                      </p>
-                                      <p className="truncate text-[10px] text-slate-500">{user.email}</p>
-                                    </div>
-                                    {canManageUsers ? (
-                                      <button
-                                        type="button"
-                                        className="btn-secondary shrink-0 px-2 py-1 text-[11px]"
-                                        disabled={busy}
-                                        onClick={() => openEditPerson(user)}
-                                      >
-                                        {removed ? "Restore" : "Edit"}
-                                      </button>
-                                    ) : null}
-                                  </div>
-                                </div>
-                              );
-                            })
-                          )}
-                        </div>
-                      ) : null}
-                    </article>
-                  );
-                })}
+                {orderedSquads.map((squad) => (
+                  <SquadCard
+                    key={squad.id}
+                    squad={squad}
+                    registry={registry}
+                    expandedSquadId={expandedSquadId}
+                    setExpandedSquadId={setExpandedSquadId}
+                    usersForSquad={usersForSquad}
+                    activeSquadId={activeSquadId}
+                    visibleSquadIds={visibleSquadIds}
+                    canManageUsers={canManageUsers}
+                    busy={busy}
+                    setEditSquad={setEditSquad}
+                    toggleSquadHidden={toggleSquadHidden}
+                    openEditPerson={openEditPerson}
+                  />
+                ))}
               </div>
             </section>
 
@@ -719,54 +537,13 @@ export default function UserManagementPage({ embedded = false }: { embedded?: bo
                   {rightPanelTitle} ({displayedUsers.length})
                 </h2>
                 <div className="flex flex-wrap items-center gap-2">
-                  <div className="flex items-center gap-1 rounded-lg border border-slate-200 bg-white p-0.5">
-                    <button
-                      type="button"
-                      className={`rounded-md px-2.5 py-1 text-[11px] font-semibold ${
-                        userSquadFilter === "all" ? "bg-slate-900 text-white" : "text-slate-700 hover:bg-slate-100"
-                      }`}
-                      onClick={() => setUserSquadFilter("all")}
-                    >
-                      All squads
-                    </button>
-                    {canManageUsers ? (
-                      <button
-                        type="button"
-                        className={`rounded-md px-2.5 py-1 text-[11px] font-semibold ${
-                          userSquadFilter === SUPER_ADMIN_USER_FILTER
-                            ? "bg-slate-900 text-white"
-                            : "text-slate-700 hover:bg-slate-100"
-                        }`}
-                        onClick={() => setUserSquadFilter(SUPER_ADMIN_USER_FILTER)}
-                      >
-                        Super admins
-                      </button>
-                    ) : null}
-                    {activeSquadId ? (
-                      <button
-                        type="button"
-                        className={`rounded-md px-2.5 py-1 text-[11px] font-semibold ${
-                          userSquadFilter === activeSquadId
-                            ? "bg-slate-900 text-white"
-                            : "text-slate-700 hover:bg-slate-100"
-                        }`}
-                        onClick={() => setUserSquadFilter(activeSquadId)}
-                      >
-                        Open squad
-                      </button>
-                    ) : null}
-                    <button
-                      type="button"
-                      className={`rounded-md px-2.5 py-1 text-[11px] font-semibold ${
-                        userSquadFilter === REMOVED_USER_FILTER
-                          ? "bg-rose-700 text-white"
-                          : "text-rose-800 hover:bg-rose-50"
-                      }`}
-                      onClick={() => setUserSquadFilter(REMOVED_USER_FILTER)}
-                    >
-                      Removed{removedCount > 0 ? ` (${removedCount})` : ""}
-                    </button>
-                  </div>
+                  <UserFilterButtons
+                    userSquadFilter={userSquadFilter}
+                    setUserSquadFilter={setUserSquadFilter}
+                    canManageUsers={canManageUsers}
+                    activeSquadId={activeSquadId}
+                    removedCount={removedCount}
+                  />
                   {canManageUsers ? (
                     <button type="button" className="btn-secondary px-3 py-1.5 text-xs" disabled={busy} onClick={openAddPerson}>
                       Add person
@@ -780,91 +557,20 @@ export default function UserManagementPage({ embedded = false }: { embedded?: bo
                     {registry.users.length === 0 ? "No people yet. Add someone to give them access." : "No people match this filter."}
                   </p>
                 ) : null}
-                {displayedUsers.map((user) => {
-                  const removed = Boolean(user.deletedAt);
-                  const follows = (followSquadsByEmail.get(user.email.trim().toLowerCase()) ?? []).map(
-                    (squadId) => squadNameById.get(squadId) ?? squadId,
-                  );
-                  return (
-                    <article
-                      key={user.email}
-                      id={`user-mgmt-user-${user.email}`}
-                      className={`user-mgmt-user-card ${removed ? "border-rose-200 bg-rose-50/50" : "border-slate-200"}`}
-                    >
-                      <div className="flex min-w-0 items-center justify-between gap-2">
-                        <div className="min-w-0">
-                          <p className="flex min-w-0 items-center gap-1.5 truncate text-[13px] font-semibold leading-tight text-slate-900">
-                            <PersonTitleTag title={user.title} />
-                            <span className="min-w-0 truncate">{personLabel(user)}</span>
-                          </p>
-                          <p className="truncate text-[11px] text-slate-500">{user.email}</p>
-                        </div>
-                        <div className="flex shrink-0 items-center gap-1">
-                          {user.role === "super_admin" ? (
-                            <span className="rounded bg-violet-600 px-1.5 py-px text-[10px] font-bold uppercase tracking-wide text-white">
-                              Super admin
-                            </span>
-                          ) : null}
-                          {removed ? (
-                            <span className="rounded bg-rose-600 px-1.5 py-px text-[10px] font-bold uppercase tracking-wide text-white">
-                              Removed
-                            </span>
-                          ) : null}
-                          {user.noHome && !removed ? (
-                            <span className="rounded bg-slate-600 px-1.5 py-px text-[10px] font-bold uppercase tracking-wide text-white">
-                              No home
-                            </span>
-                          ) : null}
-                        </div>
-                      </div>
-                      <p className="mt-1 flex min-w-0 flex-wrap items-center gap-1 text-[11px] text-slate-600">
-                        <span>
-                          {user.noHome
-                            ? "No home"
-                            : (user.homeSquadId ?? user.squadId)
-                              ? squadNameById.get(user.homeSquadId ?? user.squadId ?? "") ??
-                                (user.homeSquadId ?? user.squadId)
-                              : "No home squad"}
-                        </span>
-                        {follows.length > 0 ? (
-                          <>
-                            <span aria-hidden="true">·</span>
-                            <span>Follows {follows.join(", ")}</span>
-                          </>
-                        ) : null}
-                      </p>
-                      <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2">
-                        <label className="inline-flex items-center gap-2 text-[12px] font-medium text-slate-800">
-                          <input
-                            type="checkbox"
-                            className="h-3.5 w-3.5 rounded border-slate-300"
-                            checked={user.plannerAccess !== false}
-                            disabled={!canManageUsers || removed || busy}
-                            onChange={(event) => void savePlannerAccess(user, event.target.checked)}
-                          />
-                          Sprint Planner access
-                        </label>
-                        {canManageUsers ? (
-                          <div className="flex gap-2">
-                            <button type="button" className="btn-secondary px-3 py-1.5 text-xs" disabled={busy} onClick={() => openEditPerson(user)}>
-                              {removed ? "Restore" : "Edit"}
-                            </button>
-                            {removed ? null : (
-                              <button
-                                type="button"
-                                className="btn-danger px-3 py-1.5 text-xs"
-                                disabled={busy}
-                                onClick={() => void removePerson(user)}
-                              >
-                                {busyKey === `user-remove-${user.email.trim().toLowerCase()}` ? "Removing…" : "Remove"}
-                              </button>
-                            )}
-                          </div>
-                        ) : null}
-                      </div>
-                    </article>
-                  );
-                })}
+                {displayedUsers.map((user) => (
+                  <UserCard
+                    key={user.email}
+                    user={user}
+                    followSquadsByEmail={followSquadsByEmail}
+                    squadNameById={squadNameById}
+                    canManageUsers={canManageUsers}
+                    busy={busy}
+                    busyKey={busyKey}
+                    savePlannerAccess={savePlannerAccess}
+                    openEditPerson={openEditPerson}
+                    removePerson={removePerson}
+                  />
+                ))}
               </div>
             </section>
           </>
