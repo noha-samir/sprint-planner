@@ -629,7 +629,7 @@ An ESLint rule (`no-restricted-imports` in `eslint.config.mjs`) stops any code o
 
 | Check | Command | Status |
 | --- | --- | --- |
-| Unit and route tests | `npm test` | 163 files, 1,290 tests passing |
+| Unit and route tests | `npm test` | 164 files, 1,294 tests passing |
 | End-to-end (API + browser) | `npm run e2e` | 38 tests passing (31 API, 7 browser) |
 | Load and stress | `npm run e2e:load` | No failures at 50 readers + 2 writers; a burst of 10 saves from one version gives 1 save and 9 conflicts (409) |
 | Types | `npm run typecheck` | Clean |
@@ -684,6 +684,29 @@ Tests sit next to the code (`*.test.ts`). There are no route, proxy or end-to-en
 Priorities: **Critical** (security, data integrity, things that break), **High** (real bugs, performance, architecture), **Medium** (maintainability), **Low** (cleanup).
 Status: ✅ done · 🔜 next · ⏳ later. Nothing below changes behaviour without approval.
 
+### Status at a glance (14 Dec 2026)
+
+Done:
+
+- [x] Security: S-1 to S-14 (sessions, rate limits, CSP, token keys, cross-site writes, logging)
+- [x] Data integrity: D-1 to D-11 (soft delete only, one-transaction sprint start, locks, version checks, squad ids from names)
+- [x] Performance: P-1 to P-8 (write only what changed, indexes, 304 polling, lazy dialogs, throttled local save)
+- [x] Endpoints and errors: E-1 to E-8 (one error map, clean 401/403/400/413, no leaked internals)
+- [x] Architecture: A-1 to A-8 (Jira behind one tracker layer, shared settings, one person service, large files split)
+- [x] Docs and tests: T-1 to T-7 (route tests, end-to-end API + browser tests, load test, neutral test data, Help in step)
+- [x] Every change goes to `staging` first; `master` moves only with the owner's OK
+
+Still open:
+
+- [ ] S-15 **Owner action:** check `DEFAULT_SQUAD_ID` in Vercel (Production and Preview); change or remove it if it is an old `squad-N` id
+- [ ] P-9 Each server instance has 5 database connections; requests queue under heavy load on one instance
+- [ ] P-10 Load test from the production region (the local test crosses the internet to the database)
+- [ ] A-9 `pg` warns that one connection runs two queries at once (inside Prisma's driver adapter); matters when moving to `pg` 9
+- [ ] A-10 `TaskTable.tsx` is still 2,116 lines (state, filters and effects)
+- [ ] A-11 After a status rename, Jira-linked stories show "needs push" until the next pull
+- [ ] A-12 "To Do" and "Discoped" cannot be renamed (by design for now)
+- [ ] T-8 Push, Pull and subtasks end to end need a test Jira site (the live Jira is never used for tests)
+
 ### Already done (Dec 2026)
 
 - ✅ Sessions locked to the squad chosen at sign-in; unused routes, components and the identity service removed.
@@ -692,6 +715,10 @@ Status: ✅ done · 🔜 next · ⏳ later. Nothing below changes behaviour with
 - ✅ Shared sprint settings (super admin) with apply now / from next sprint.
 - ✅ New Sprint resets everyone to full capacity; capacity capped at the sprint's real total.
 - ✅ Local development and Preview on a separate staging database.
+- ✅ 401 when signed out and 403 for a squad outside the session on every route (14 Dec).
+- ✅ Shared calendar rules, mobile apps and story statuses edited by the super admin (14 Dec).
+- ✅ Squad ids from squad names, with a one-time migration for the `squad-N` ones (14 Dec).
+- ✅ End-to-end tests (API + browser) and a load test on the staging database with Jira blocked (14 Dec).
 
 ### Security
 
@@ -711,6 +738,7 @@ Status: ✅ done · 🔜 next · ⏳ later. Nothing below changes behaviour with
 | S-12 | Low | ✅ The Excel export body is checked with a Zod schema and the filename is built only from validated dates | `src/app/api/tracker/delivery/route.ts` |
 | S-13 | Low | ✅ Push and Pull use the squad's own Jira site | `syncTaskToJira` / `syncTaskFromJira` take the squad |
 | S-14 | Low | ✅ The logger redacts every field: emails masked, secret-named fields and token-like strings removed, text cut at 500 characters | `src/lib/logging/redact.ts` |
+| S-15 | Low | 🔜 **Owner action:** `DEFAULT_SQUAD_ID` in Vercel may still name an old `squad-N` id. The code now ignores a default that names no squad | Change or remove it in Vercel |
 
 ### Data integrity
 
@@ -726,6 +754,7 @@ Status: ✅ done · 🔜 next · ⏳ later. Nothing below changes behaviour with
 | D-8 | Medium | ✅ `GET /api/access` returns `registryVersion`; the Access save sends it back and gets 409 if someone else changed Access in between. Both reads skip the 30 s cache. Saves without a version still work | `src/lib/access/registryVersion.ts` |
 | D-9 | Medium | ✅ (database steps) Choosing a home squad and moving a person's home now run in one transaction each (home, borrows, roster rows, assignee map, Access user). Flows that call Jira between database steps (add person, grant access) are not wrapped, because a transaction must not stay open during a Jira call; they already undo their own partial writes on failure | `personRoster.ts`, `setPersonHomeSquad.ts` |
 | D-10 | Low | ✅ `TaskEstimatedBaseline`, `TaskNeedRemark` and `DashboardTaskOrder` now have a foreign key to their story (`ON DELETE CASCADE`). Checked first: no orphan rows on staging or production, so no data was changed | Migration `20261213240000_task_row_foreign_keys` |
+| D-11 | Medium | ✅ Squad ids come from squad names: new squads get one when created (`src/lib/access/squadId.ts`); migration `20261214130000_squad_ids_from_names` renamed the `squad-N` ones (all foreign keys cascade). Checked first with a rolled-back dry run on staging: every table moved with its squad. Everyone is signed out once | Done |
 
 ### Performance
 
@@ -739,6 +768,8 @@ Status: ✅ done · 🔜 next · ⏳ later. Nothing below changes behaviour with
 | P-6 | Medium | ✅ The 12 dashboard dialogs load with `next/dynamic` on first open. `TaskTable` is split into `taskTable/` modules (helpers, parts, Jira requests and sync, story dialogs, toolbar menus, the row, its estimate cells, the header, the toolbar, the dialogs, Jira push/pull and the bulk actions): 4,620 → 2,116 lines; no module over 750 | The rest of `TaskTable` is state, filters and effects | Smaller first load |
 | P-7 | Medium | ✅ The board is written to localStorage at most every 500 ms (pending writes flushed when the tab is hidden or closed). The stored content is unchanged, so a reload still restores the board | `src/store/throttledStorage.ts` | Smoother typing |
 | P-8 | Low | ✅ Dropped five indexes that were prefixes of a unique index (`Task.squadId`, `TaskTag.taskId`, `TaskAssignee(taskId, role)`, `SquadHoliday.squadId`, `TaskEstimatedBaseline.squadId`) | Migration `20261213230000_drop_redundant_indexes` | Cheaper writes |
+| P-9 | Low | ⏳ 5 database connections per server instance (Vercel scales out with more instances) | Raise `connection_limit` only if production shows queuing |
+| P-10 | Low | ⏳ Load numbers from a PC include about 90 ms per query to the database | Run the load test from the production region if needed |
 
 ### Endpoints and errors
 
@@ -750,6 +781,8 @@ Status: ✅ done · 🔜 next · ⏳ later. Nothing below changes behaviour with
 | E-4 | Medium | ✅ Server catches that fall back to a default now log the failure (`logHandledError`): Jira provisioning, squad PM and EM lookups, Jira user email lookup, app config reads, person sync, token decryption. The fallbacks themselves are unchanged | Done |
 | E-5 | Medium | ✅ New layout without verbs in paths: `/api/board`, `/api/people/vacations`, `/api/people/borrows`, `/api/access`, `/api/settings/*`, `/api/tracker/*` (section 11). Old paths removed after the move. The squad stays in the `x-squad-id` header (checked against the session) instead of the path | Done |
 | E-6 | Low | ✅ One squad-id reader (`getSquadIdFromRequest`) and one super-admin check (`isSuperAdminAccess`) in `src/lib/access/server.ts`; the route copies are gone (`isUnrestrictedUserManagement` stays for client code) | Done |
+| E-7 | Medium | ✅ Starting a sprint (or archiving to History) without a sprint start date answered 500; it is now a 400 (found by the end-to-end tests) | `historyWriteSchema` in `src/lib/validation/apiBodies.ts` |
+| E-8 | Low | ✅ A refused board read (403) is no longer logged as a server error | `src/app/api/board/route.ts` |
 
 
 ### Architecture and code quality
@@ -763,6 +796,9 @@ Status: ✅ done · 🔜 next · ⏳ later. Nothing below changes behaviour with
 | A-5 | Medium | ✅ Development hours per day are a shared setting (`SprintSettings.devHoursPerDay`, default 6, Squad → Sprint). Preparation hours are the rest of the day, so the split always adds up to the hours per day | Done |
 | A-6 | Low | ✅ Every exported function has a short doc comment and every file has a header (155 functions, 54 headers added; comments only) | Keep it up in new code |
 | A-7 | Low | ✅ All 33 fixed: the frozen "needs push" order is now state, so nothing reads a ref while rendering | Done |
+| A-8 | Medium | ✅ The Delivery report groups statuses through the saved status list: an added or renamed status counts as the built-in status it behaves like | `normalizeStatus` in `src/lib/integrations/jira/delivery/statuses.ts` |
+| A-9 | Low | ⏳ `pg` deprecation warning (two queries on one connection) comes from Prisma's driver adapter, not our code | Recheck when upgrading Prisma or `pg` |
+| A-10 | Low | ⏳ `TaskTable.tsx` 2,116 lines | Move filters and effects into hooks, with the end-to-end tests as the safety net |
 
 ### Docs and tests
 
@@ -773,6 +809,9 @@ Status: ✅ done · 🔜 next · ⏳ later. Nothing below changes behaviour with
 | T-3 | Medium | ✅ In-app Help (`HelpDocs.tsx`) matches the user guide: full role table, every page and Squad tab, shared development hours, no History limit, Delivery's worked rule and worklogs described as they work | Done |
 | T-4 | Low | ✅ Migrations are kept as they are (owner decision: no squash). New schema changes are added as new migrations | Done |
 | T-5 | Low | ✅ Old `docs/chatgpt-handoff-prompt.md` deleted | Done |
+| T-6 | High | ✅ End-to-end tests: 38 Playwright tests (31 API, 7 browser) on the staging database, `e2e-` data only, Jira blocked, settings restored (section 15) | `npm run e2e` |
+| T-7 | Medium | ✅ Load and stress test: no failures at 50 readers + 2 writers; 10 saves from one version give 1 save and 9 conflicts | `npm run e2e:load` |
+| T-8 | Low | ⏳ Jira push, pull and subtasks end to end | Needs a test Jira site |
 
 ### Suggested order
 
@@ -781,5 +820,7 @@ Status: ✅ done · 🔜 next · ⏳ later. Nothing below changes behaviour with
 3. ✅ **Batch 3 (High):** S-3, P-1, P-3, D-4, T-1 (board storage), D-7, P-5 (part 1)
 4. ✅ **Batch 4 (Medium):** A-2 settings, E-5 endpoint layout, P-4 to P-7, S-5 to S-9, A-3
 5. ✅ **Batch 5:** A-1 tracker interface, A-4 splits, docs and comments, Low items
+6. ✅ **Batch 6 (14 Dec):** API 401/403, A-2 settings and squad ids (D-11), A-8, TaskTable and store splits, T-6 and T-7, E-7 and E-8
+7. ⏳ **Later:** S-15 (owner), P-9, P-10, A-9 to A-12, T-8
 
 Each batch: explain → change → tests, typecheck, build → staging → merge to `master`.
