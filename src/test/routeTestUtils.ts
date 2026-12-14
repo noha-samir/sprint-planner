@@ -175,6 +175,46 @@ export const expectNoLeak = async (res: Response, message?: string): Promise<voi
 /** An Error carrying internal details, for "errors never leak" tests. */
 export const internalError = (): Error => new Error(SECRET_ERROR_TEXT);
 
+/** Tracker credentials the mocked `requireJiraApiCredentials` hands to the fake tracker. */
+export const TEST_TRACKER_CREDENTIALS = {
+  siteUrl: "https://north-example.atlassian.net",
+  email: "editor@example.com",
+  apiToken: "test-token",
+};
+
+/**
+ * A stand-in for the app's Tracker (`getTracker()`): every method is a `vi.fn()` with no
+ * implementation, so a test states exactly what the tracker answers. Build it inside the
+ * `vi.mock("@/lib/tracker", ...)` factory:
+ *
+ *   vi.mock("@/lib/tracker", async (importOriginal) => {
+ *     const tracker = (await import("@/test/routeTestUtils")).createFakeTracker();
+ *     return { ...(await importOriginal<typeof import("@/lib/tracker")>()), getTracker: () => tracker };
+ *   });
+ *
+ * Keeping the real module underneath keeps the real requireReadAccess / requireWriteAccess checks.
+ */
+export const createFakeTracker = () => ({
+  name: "Jira",
+  verifyConnection: vi.fn(),
+  verifySignIn: vi.fn(),
+  stories: {
+    pull: vi.fn(),
+    push: vi.fn(),
+    findRemoteChanges: vi.fn(),
+    discoverEmStories: vi.fn(),
+    discoverStandaloneTasks: vi.fn(),
+    preview: vi.fn(),
+  },
+  comments: { list: vi.fn(), add: vi.fn(), update: vi.fn(), remove: vi.fn() },
+  sprints: { listOpen: vi.fn(), moveBatchSize: 2, moveIssues: vi.fn(), moveIssue: vi.fn(), moveToBacklog: vi.fn() },
+  users: { suggestMentions: vi.fn(), search: vi.fn(), byAccountId: vi.fn() },
+  delivery: { loadReport: vi.fn(), loadDetails: vi.fn(), buildWorkbook: vi.fn() },
+});
+
+/** The shape {@link createFakeTracker} returns. */
+export type FakeTracker = ReturnType<typeof createFakeTracker>;
+
 /**
  * Make any `fetch` fail the test loudly, and keep the server logger quiet.
  * Call in `beforeEach`; `vi.unstubAllGlobals()` / `vi.restoreAllMocks()` undo it.
