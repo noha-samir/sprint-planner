@@ -50,6 +50,3 @@ async function handlePUT(request: Request) {
 
 export const GET = withRoute("api.people.get", "Something went wrong. Please try again.", handleGET);
 export const PUT = withRoute("api.people.put", "Something went wrong. Please try again.", handlePUT);
-
-/** Old vacation methods on /api/people, kept so open tabs keep working: see /api/people/vacations. */
-export { POST, PATCH, DELETE } from "@/app/api/people/vacations/route";

@@ -477,39 +477,39 @@ On Save the app asks: **Now** (update every squad's current sprint) or **From ea
 
 All routes are under `src/app/api/`. All except `/api/auth/*` need a session. The squad comes from the `x-squad-id` header (or `?squadId`) and must be allowed for the session.
 
-| Route | Methods | Access | Purpose | Old path (still works) |
-| --- | --- | --- | --- | --- |
-| `/api/auth/[...nextauth]` | GET, POST | Public | NextAuth | |
-| `/api/auth/pre-sign-in` | POST | Public, rate-limited | Check the tracker API key, list squads | |
-| `/api/auth/clear-jira-token` | POST | Session | Delete the stored tracker token | |
-| `/api/board` | GET · PUT | Read · write (+ sprint guard) | Load / save the board (POST also saves) | `/api/planner-state` |
-| `/api/board/sprints` | POST | EM, super admin | Start a new sprint: archive + new board in one transaction | |
-| `/api/history` | GET · POST | Read · EM, super admin | List or read archives · archive a sprint (used by Restore) | |
-| `/api/squads` | GET | Session | Squads you can see | |
-| `/api/squads/pms` | GET | Read | Product manager names | `/api/squad-pms` |
-| `/api/squads/pms/story-flags` | POST | Read | PM flags for issue keys (POST because the keys are in the body) | `/api/squad-pms/refresh` |
-| `/api/people` | GET · PUT | Read · super admin | Roster · pick the home of a duplicate account | |
-| `/api/people/vacations` | POST, PATCH, DELETE | Write (editors: own days off) | Add, move, remove days off | `/api/people` (POST, PATCH, DELETE) |
-| `/api/people/borrows` | GET, POST | EM, super admin | People you can borrow · borrow one | `/api/people/borrow` |
-| `/api/access` | GET · PATCH, PUT | All roles · super admin | Access registry; PATCH turns sign-in on/off (squads are hidden, never deleted) | `/api/user-management` |
-| `/api/access/people` | POST, DELETE | Super admin | Create/update a person · remove (soft delete) | `/api/user-management/person` |
-| `/api/settings/app` | GET · PUT | Session · super admin | Allowed email domain | `/api/app-config` |
-| `/api/settings/sprint` | GET · PUT | Session · super admin | Shared sprint settings (`apply: now / next_sprint`) | `/api/sprint-settings` |
-| `/api/tracker/config` | GET, PUT | Super admin | Squad tracker settings | `/api/integrations/jira/config` |
-| `/api/tracker/status` | GET | Session | Is the tracker connected | `/api/integrations/jira/status` |
-| `/api/tracker/delivery` | GET, POST | EM, super admin | Delivery report · Excel export | `/api/integrations/jira/delivery` |
-| `/api/tracker/issues/preview` | GET | Read | Issue hover preview | `/api/integrations/jira/issues/preview` |
-| `/api/tracker/issues/{key}/comments` | GET · POST | Read · write | Comments | `/api/integrations/jira/issues/{key}/comments` |
-| `/api/tracker/issues/{key}/comments/{id}` | PUT, DELETE | Write | Edit/delete a comment | `/api/integrations/jira/issues/{key}/comments/{id}` |
-| `/api/tracker/users/mentions` | GET | Write | @mention suggestions | `/api/integrations/jira/mention-users` |
-| `/api/tracker/sprint/stories` | POST | Write | Move issues into the open sprint | `/api/integrations/jira/sprints/add` |
-| `/api/tracker/backlog/stories` | POST | Write | Move issues to the backlog | `/api/integrations/jira/sprints/clear` |
-| `/api/tracker/stories/changes` | POST | Write | Which stories changed in the tracker (POST because the baselines are in the body) | `/api/integrations/jira/tasks/check-remote-changes` |
-| `/api/tracker/stories/discovery` | POST | Write | Find EM/PM stories in the tracker | `/api/integrations/jira/tasks/discover-em` |
-| `/api/tracker/stories/{taskId}/pull` | POST | Write | Pull one story | `/api/integrations/jira/tasks/{taskId}/pull` |
-| `/api/tracker/stories/{taskId}/push` | POST | Write | Push one story | `/api/integrations/jira/tasks/{taskId}/push` |
+| Route | Methods | Access | Purpose |
+| --- | --- | --- | --- |
+| `/api/auth/[...nextauth]` | GET, POST | Public | NextAuth |
+| `/api/auth/pre-sign-in` | POST | Public, rate-limited | Check the tracker API key, list squads |
+| `/api/auth/clear-jira-token` | POST | Session | Delete the stored tracker token |
+| `/api/board` | GET · PUT | Read · write (+ sprint guard) | Load / save the board (POST also saves) |
+| `/api/board/sprints` | POST | EM, super admin | Start a new sprint: archive + new board in one transaction |
+| `/api/history` | GET · POST | Read · EM, super admin | List or read archives · archive a sprint (used by Restore) |
+| `/api/squads` | GET | Session | Squads you can see |
+| `/api/squads/pms` | GET | Read | Product manager names |
+| `/api/squads/pms/story-flags` | POST | Read | PM flags for issue keys (POST because the keys are in the body) |
+| `/api/people` | GET · PUT | Read · super admin | Roster · pick the home of a duplicate account |
+| `/api/people/vacations` | POST, PATCH, DELETE | Write (editors: own days off) | Add, move, remove days off |
+| `/api/people/borrows` | GET, POST | EM, super admin | People you can borrow · borrow one |
+| `/api/access` | GET · PATCH, PUT | All roles · super admin | Access registry; PATCH turns sign-in on/off (squads are hidden, never deleted) |
+| `/api/access/people` | POST, DELETE | Super admin | Create/update a person · remove (soft delete) |
+| `/api/settings/app` | GET · PUT | Session · super admin | Allowed email domain |
+| `/api/settings/sprint` | GET · PUT | Session · super admin | Shared sprint settings (`apply: now / next_sprint`) |
+| `/api/tracker/config` | GET, PUT | Super admin | Squad tracker settings |
+| `/api/tracker/status` | GET | Session | Is the tracker connected |
+| `/api/tracker/delivery` | GET, POST | EM, super admin | Delivery report · Excel export |
+| `/api/tracker/issues/preview` | GET | Read | Issue hover preview |
+| `/api/tracker/issues/{key}/comments` | GET · POST | Read · write | Comments |
+| `/api/tracker/issues/{key}/comments/{id}` | PUT, DELETE | Write | Edit/delete a comment |
+| `/api/tracker/users/mentions` | GET | Write | @mention suggestions |
+| `/api/tracker/sprint/stories` | POST | Write | Move issues into the open sprint |
+| `/api/tracker/backlog/stories` | POST | Write | Move issues to the backlog |
+| `/api/tracker/stories/changes` | POST | Write | Which stories changed in the tracker (POST because the baselines are in the body) |
+| `/api/tracker/stories/discovery` | POST | Write | Find EM/PM stories in the tracker |
+| `/api/tracker/stories/{taskId}/pull` | POST | Write | Pull one story |
+| `/api/tracker/stories/{taskId}/push` | POST | Write | Push one story |
 
-The old paths are thin files that re-export the new handlers, so tabs opened before a deploy keep working. Remove them once no old tab can be open (a few days after release). Pull and push keep their names because the app uses them as terms ("Push to Jira").
+Pull and push keep their names because the app uses them as terms ("Push to Jira"). The old paths (`/api/planner-state`, `/api/integrations/jira/*`, `/api/user-management`, …) were removed in Dec 2026; nothing outside the app called them.
 
 Request bodies are validated with Zod ([src/lib/validation/apiBodies.ts](src/lib/validation/apiBodies.ts)) and size-limited: 256 KB by default, 4 MB for board, history and delivery.
 
@@ -722,7 +722,7 @@ Status: ✅ done · 🔜 next · ⏳ later. Nothing below changes behaviour with
 | E-2 | **High** | ✅ Pull no longer returns raw internal error text | `pullFailureResponse` uses `toErrorResponse` |
 | E-3 | Medium | ✅ One error map (`toErrorResponse`) and a fixed `code` on every error response (section 12). Route catch blocks no longer pick their own status: generic failures are 500, only database outages are 503. Domain errors thrown with a status are now `PublicError`, so their message is shown instead of a generic one. `publicErrorResponse` removed | Done |
 | E-4 | Medium | ✅ Server catches that fall back to a default now log the failure (`logHandledError`): Jira provisioning, squad PM and EM lookups, Jira user email lookup, app config reads, person sync, token decryption. The fallbacks themselves are unchanged | Done |
-| E-5 | Medium | ✅ New layout without verbs in paths: `/api/board`, `/api/people/vacations`, `/api/people/borrows`, `/api/access`, `/api/settings/*`, `/api/tracker/*` (section 11). Old paths kept as aliases. The squad stays in the `x-squad-id` header (checked against the session) instead of the path | Done |
+| E-5 | Medium | ✅ New layout without verbs in paths: `/api/board`, `/api/people/vacations`, `/api/people/borrows`, `/api/access`, `/api/settings/*`, `/api/tracker/*` (section 11). Old paths removed after the move. The squad stays in the `x-squad-id` header (checked against the session) instead of the path | Done |
 | E-6 | Low | ✅ One squad-id reader (`getSquadIdFromRequest`) and one super-admin check (`isSuperAdminAccess`) in `src/lib/access/server.ts`; the route copies are gone (`isUnrestrictedUserManagement` stays for client code) | Done |
 
 
