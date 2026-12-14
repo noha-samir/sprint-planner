@@ -1,5 +1,6 @@
 "use client";
 
+import { squadIdFromName } from "@/lib/access/squadId";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { fetchSharedSprintSettings } from "@/lib/planner/sharedSprintSettingsClient";
 import { useSession } from "next-auth/react";
@@ -29,7 +30,6 @@ import {
   emptyDraft,
   emptyRegistry,
   firstSprintConfig,
-  nextSquadId,
   personLabel,
   readError,
   type AccessUserRow,
@@ -332,7 +332,7 @@ export default function UserManagementPage({ embedded = false }: { embedded?: bo
   const createSquad = async (input: NewSquadInput): Promise<string | null> => {
     const draft: { squad: Squad | null } = { squad: null };
     const result = await putRegistry((fresh) => {
-      const squad: Squad = { id: nextSquadId(fresh.squads), name: input.name, emEmail: input.emEmail, pmEmails: input.pmEmails };
+      const squad: Squad = { id: squadIdFromName(input.name, fresh.squads.map((item) => item.id)), name: input.name, emEmail: input.emEmail, pmEmails: input.pmEmails };
       draft.squad = squad;
       return { squads: [...fresh.squads, squad] };
     });

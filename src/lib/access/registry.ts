@@ -46,9 +46,13 @@ export interface AccessRegistry {
 /** Squad used when a row has none: DEFAULT_SQUAD_ID if set, else the first visible squad (see firstSquadId). */
 const DEFAULT_SQUAD_ID = appEnv.defaultSquadId;
 
-/** The configured default squad, else the first visible squad, else the first squad. */
+/** The configured default squad when it exists, else the first visible squad, else the first squad. */
 const firstSquadId = (squads: Array<{ id: string; hidden?: boolean }>): string =>
-  DEFAULT_SQUAD_ID || squads.find((item) => !item.hidden)?.id || squads[0]?.id || "squad";
+  // DEFAULT_SQUAD_ID counts only while it names an existing squad (an old id must not be written back).
+  (DEFAULT_SQUAD_ID && squads.some((item) => item.id === DEFAULT_SQUAD_ID) ? DEFAULT_SQUAD_ID : "") ||
+  squads.find((item) => !item.hidden)?.id ||
+  squads[0]?.id ||
+  "squad";
 const SUPER_ADMIN_EMAIL = authEnv.superAdminEmail;
 
 const defaultRegistry = (): AccessRegistry => ({

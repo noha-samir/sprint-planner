@@ -103,7 +103,7 @@ Values are never committed. `.env*` is git-ignored, except `.env.example`.
 | `NEXT_PUBLIC_AUTH_ALLOWED_EMAIL_DOMAIN` | Recommended | The same domain, shown on the sign-in page |
 | `AUTH_SUPER_ADMIN_EMAIL` | First boot | Break-glass super admin email(s), comma-separated |
 | `ALLOW_REGISTRY_BOOTSTRAP` | First boot | `1` lets the app create the first registry on an empty database |
-| `DEFAULT_SQUAD_ID` | Optional | Squad used for a row that has none. Not set: the first visible squad. There is no built-in squad id in the code |
+| `DEFAULT_SQUAD_ID` | Optional | Squad used for a row that has none, while it names an existing squad. Not set (or an id that no longer exists): the first visible squad. There is no built-in squad id in the code |
 | `JIRA_TOKEN_ENCRYPTION_KEY` | Recommended | Separate key for encrypting stored Jira tokens. Falls back to `AUTH_SECRET`. Safe to set at any time: tokens saved under the old key are still read and re-encrypted on next use |
 | `JIRA_TOKEN_ENCRYPTION_KEY_PREVIOUS` | Only while rotating | The key being replaced. Set it to the old value when changing `JIRA_TOKEN_ENCRYPTION_KEY`; remove it after 14 days (every token is then re-encrypted or expired) |
 | `AUTH_URL` | Optional | Public app URL in production |
@@ -131,7 +131,7 @@ Prisma schema: [prisma/schema.prisma](prisma/schema.prisma). Migrations: [prisma
 | `AppConfig` | `id = 1` | App-wide settings (allowed email domain) |
 | `SprintSettings` | `id = 1` | Shared sprint settings: hours per day, development hours per day, workday start, sprint length, default release order |
 | `PublicHoliday` | `date` | Company-wide public holidays (one calendar for all squads) |
-| `Squad` | `id` | A squad: name, EM email, PM emails, hidden flag |
+| `Squad` | `id` | A squad: name, EM email, PM emails, hidden flag. The id comes from the name when the squad is created (`Payment App` → `payment-app`, `-2` when taken; `src/lib/access/squadId.ts`) and never changes. Migration `20261214130000_squad_ids_from_names` gave the older `squad-N` squads ids from their names |
 | `User` | `id` | A person's profile: email, role, home squad, Jira account id and name, title, access on/off, soft delete |
 | `SquadAccount` | `id` | A person's role on a squad (one row per person per squad) |
 | `SessionVersion` | `email` | Bumped to sign a person out everywhere |
@@ -757,7 +757,7 @@ Status: ✅ done · 🔜 next · ⏳ later. Nothing below changes behaviour with
 | ID | Priority | Issue | Fix |
 | --- | --- | --- | --- |
 | A-1 | Medium | Jira is not swappable (see section 14) | ✅ Wrapped: `Tracker` interface (sign-in included), `@/lib/tracker` and `@/lib/tracker/shared` are the only way in, enforced by ESLint; one Jira client. Sign-in stays Jira API key while Jira is used. The steps for another tool are the TODO list in section 14 |
-| A-2 | Medium | ✅ (parts 1–4) No squad id is built into the code. A super admin edits, under Squad → Sprint: weekend days (the release warning and the planning day follow from them) and the production cutoff and next-day release times (same apply mode as the hours); the mobile apps (rename, add, hide; stored ids never change); the story statuses (names match Jira, each behaves like a built-in status; a rename also renames stories). Still open: squad ids from names | Settings edited by the super admin |
+| A-2 | Medium | ✅ (parts 1–5) No squad id is built into the code. A super admin edits, under Squad → Sprint: weekend days (the release warning and the planning day follow from them) and the production cutoff and next-day release times (same apply mode as the hours); the mobile apps (rename, add, hide; stored ids never change); the story statuses (names match Jira, each behaves like a built-in status; a rename also renames stories). Squad ids come from squad names (new squads, and a one-time migration for the `squad-N` ones) | Settings edited by the super admin |
 | A-3 | Medium | ✅ One person service: routes use `@/lib/people` (join, borrow, move home, choose home, Access person, days off). The PersonHome row is written only by `src/lib/people/personHomeStore.ts`, enforced by ESLint. One Jira client (`jiraFetch` / `jiraAgileFetch`). Each flow keeps its own rules | Done |
 | A-4 | Medium | ✅ `deliveryReport.ts`, `bulkTaskPaste.ts`, `squadStorage.ts`, `engine.ts`, `pullFromJira.ts`, `deliveryReportFetch.ts`, `usePlannerStore.ts` (→ `store/planner/`, task and people actions as slices: 860 → 430 lines), `TaskTable.tsx` (→ `taskTable/`), and the My People, Delivery and User Management pages are split into modules (pure moves) | Done |
 | A-5 | Medium | ✅ Development hours per day are a shared setting (`SprintSettings.devHoursPerDay`, default 6, Squad → Sprint). Preparation hours are the rest of the day, so the split always adds up to the hours per day | Done |

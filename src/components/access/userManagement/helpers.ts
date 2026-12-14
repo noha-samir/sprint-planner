@@ -1,7 +1,7 @@
-/** Access Control page types and helpers: registry payload shapes, empty drafts, squad ids, first-sprint config and labels. */
+/** Access Control page types and helpers: registry payload shapes, empty drafts, first-sprint config and labels. */
 import type { AccessPersonDraft } from "@/components/access/AccessPersonModal";
 import type { SprintDefaults } from "@/components/access/SquadSetupModals";
-import type { AccessRegistry, Squad, UserAccount } from "@/lib/access/registry";
+import type { AccessRegistry, UserAccount } from "@/lib/access/registry";
 import type { SharedSprintSettings } from "@/lib/scheduler/sharedSprintSettings";
 
 /** A person row as the Access API returns it, with their Jira name and home squad. */
@@ -29,19 +29,6 @@ export const emptyDraft = (homeSquadId: string): AccessPersonDraft => ({
   superAdmin: false,
   plannerAccess: true,
 });
-
-/** The lowest free squad-N id. */
-export const nextSquadId = (squads: Squad[]): string => {
-  const used = new Set(
-    squads.flatMap((item) => {
-      const match = /^squad-(\d+)$/.exec(item.id.trim().toLowerCase());
-      return match ? [Number(match[1])] : [];
-    }),
-  );
-  let candidate = 1;
-  while (used.has(candidate)) candidate += 1;
-  return `squad-${candidate}`;
-};
 
 /** A new squad's first sprint: its start date plus the shared sprint settings. */
 export const firstSprintConfig = (defaults: SprintDefaults, shared: SharedSprintSettings) => ({
