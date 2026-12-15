@@ -1,5 +1,6 @@
 import "server-only";
 
+import { loadOpenSprintSubtaskHours } from "@/lib/integrations/jira/capacityHours";
 import { verifyJiraConnection } from "@/lib/integrations/jira/client";
 import {
   addIssueComment,
@@ -64,5 +65,8 @@ export const jiraTracker: Tracker = {
     loadDetails: loadDeliveryDetails,
     buildWorkbook: async (report) =>
       (await import("@/lib/integrations/jira/deliveryReportExcel")).buildDeliveryWorkbook(report),
+  },
+  capacity: {
+    openSprintHours: loadOpenSprintSubtaskHours,
   },
 };

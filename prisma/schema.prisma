@@ -136,6 +136,20 @@ model CapacitySettings {
   updatedAt          DateTime @updatedAt
 }
 
+/// Capacity page: the squad's open-sprint Jira hours, as last read (cache; refreshed on demand).
+model CapacityJiraHours {
+  squadId         String   @id
+  squad           Squad    @relation(fields: [squadId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  /// Estimate hours per Jira account id: { accountId: hours }.
+  hoursByAccount  Json
+  /// Hours on sub-tasks with no assignee.
+  unassignedHours Float    @default(0)
+  subtaskCount    Int      @default(0)
+  /// True when the squad had more sub-tasks than one read takes.
+  truncated       Boolean  @default(false)
+  fetchedAt       DateTime
+}
+
 /// Public holidays for every squad (yyyy-MM-dd). A sprint only counts the ones inside its window.
 model PublicHoliday {
   date      String   @id
@@ -154,17 +168,18 @@ model Squad {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  users           User[]
-  squadAccounts   SquadAccount[]
-  sprintConfig    SprintConfig?
-  plannerMeta     PlannerMeta?
-  holidays        SquadHoliday[]
-  tasks           Task[]
-  resources       Resource[]
-  jiraConfig      SquadJiraConfig?
-  sprintHistories SprintHistory[]
-  personHomes     PersonHome[]
-  personBorrows   PersonBorrow[]
+  users             User[]
+  squadAccounts     SquadAccount[]
+  sprintConfig      SprintConfig?
+  plannerMeta       PlannerMeta?
+  holidays          SquadHoliday[]
+  tasks             Task[]
+  resources         Resource[]
+  jiraConfig        SquadJiraConfig?
+  sprintHistories   SprintHistory[]
+  personHomes       PersonHome[]
+  personBorrows     PersonBorrow[]
+  capacityJiraHours CapacityJiraHours?
 
   @@index([hidden])
 }

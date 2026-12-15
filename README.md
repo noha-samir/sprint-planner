@@ -131,6 +131,7 @@ Prisma schema: [prisma/schema.prisma](prisma/schema.prisma). Migrations: [prisma
 | `AppConfig` | `id = 1` | App-wide settings (allowed email domain) |
 | `SprintSettings` | `id = 1` | Shared sprint settings: hours per day, development hours per day, workday start, sprint length, default release order |
 | `CapacitySettings` | `id = 1` | Shared reserved activities for the Capacity page (super admin): name, group, applies-to track, which days, notes, hours per level (per sprint, per working day or per team member). The migration seeds a generic default list; shape in `src/lib/capacity/activities.ts` |
+| `CapacityJiraHours` | `squadId` | Last read of the squad's open-sprint Jira hours per Jira account (plus unassigned hours, sub-task count, time of the read). A cache: deleting it only means Jira is read again |
 | `PublicHoliday` | `date` | Company-wide public holidays (one calendar for all squads) |
 | `Squad` | `id` | A squad: name, EM email, PM emails, hidden flag. The id comes from the name when the squad is created (`Payment App` → `payment-app`, `-2` when taken; `src/lib/access/squadId.ts`) and never changes. Migration `20261214130000_squad_ids_from_names` gave the older `squad-N` squads ids from their names |
 | `User` | `id` | A person's profile: email, role, home squad, Jira account id and name, title, capacity level (Junior, Senior, Staff, Engineering manager; empty = needs a level), access on/off, soft delete |
@@ -501,6 +502,7 @@ All routes are under `src/app/api/`. All except `/api/auth/*` need a session. Th
 | `/api/settings/app` | GET · PUT | Public · super admin | Allowed email domain (GET is public for the sign-in page) |
 | `/api/settings/board` | GET · PUT | Session · super admin | Shared board settings: mobile apps (ids never change; hide, never remove) and story statuses (a rename also renames stories; a used status cannot be removed) |
 | `/api/settings/capacity` | GET · PUT | Session · super admin | Shared reserved activities for the Capacity page (names unique; hours per level per sprint, per working day or per team member; which days) |
+| `/api/capacity/jira-hours` | GET · POST | Squad member (read access) | GET: the saved open-sprint Jira hours of the squad. POST: read Jira again with the caller's own Jira key and save (reuses a read from the last minute) |
 | `/api/settings/sprint` | GET · PUT | Session · super admin | Shared sprint settings (`apply: now / next_sprint`) |
 | `/api/tracker/config` | GET, PUT | Super admin | Squad tracker settings |
 | `/api/tracker/status` | GET | Session | Is the tracker connected |
@@ -603,6 +605,7 @@ All Jira calls live in [src/lib/integrations/jira/](src/lib/integrations/jira/) 
 | Push | Create/update sub-tasks, estimates, transitions |
 | Sprints | Jira Agile: open sprint, move issues |
 | Comments, @mentions | Issue comments, user search |
+| Capacity page hours | One search per squad (`Tracker.capacity.openSprintHours`, read only): sub-tasks in the open sprint with the squad's Squad field, under a Story or Technical Story, not Discoped. Hours = Development Estimate field, else Original Estimate, added up per assignee. Saved in `CapacityJiraHours`; a refresh within a minute reuses the last read |
 
 **The Tracker seam.** Jira is wrapped so it can be replaced:
 
@@ -714,7 +717,7 @@ In progress: **Capacity page** (replaces the reserved-hours sheet).
 - [x] 1. Database: level per person, shared reserved activities with the default list; calculation module `src/lib/capacity/` (reserved hours per level and track, per-day placement, remaining and over capacity, red flag) tested against the sheet numbers. Owner choices in the defaults: every 1-1 is 45 min, Refinement is Backend only, Sprint grooming (Demo), Sprint retrospective and the squad retrospective are on the last working day
 - [x] 2. Shared activities editor (super admin): Squad → Sprint → Reserved activities (all squads); `GET/PUT /api/settings/capacity`
 - [x] 3. Level in Access (super admin; EM for their own squad): picker on each person card in Access Control, `PUT /api/access/level`
-- [ ] 4. Jira open-sprint sub-task hours per squad (one call, cached, refresh button)
+- [x] 4. Jira open-sprint sub-task hours per squad (one search, saved per squad, `POST` to refresh; the button comes with the page in step 5)
 - [ ] 5. Capacity page next to Dashboard (flag, vacation button, lent hours)
 - [ ] 6. Utilization boxes everywhere on the new numbers; development hours per day setting removed
 - [ ] 7. Scheduler plans story work on what each day has left after reserved activities

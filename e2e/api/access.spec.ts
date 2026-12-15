@@ -95,3 +95,16 @@ test("capacity level: the super admin sets it, others without a home-squad right
   const cleared = await sendAs(request, "put", "admin", "/api/access/level", { email: editor, level: null });
   expect(cleared.status()).toBe(200);
 });
+
+test("capacity Jira hours: members read the saved hours; a refresh without a Jira sign-in fails cleanly", async ({ request }) => {
+  for (const role of ["admin", "em", "editor", "reviewer"] as const) {
+    const response = await getAs(request, role, "/api/capacity/jira-hours");
+    expect(response.status(), role).toBe(200);
+    expect((await response.json()).hours, role).toBeNull();
+  }
+  // The test people have no Jira sign-in, and the test server blocks every outgoing request.
+  const refresh = await sendAs(request, "post", "em", "/api/capacity/jira-hours", {});
+  expect(refresh.status()).toBeGreaterThanOrEqual(400);
+  expect(refresh.status()).toBeLessThan(600);
+  expect(JSON.stringify(await refresh.json())).not.toMatch(/ECONN|password|stack/i);
+});

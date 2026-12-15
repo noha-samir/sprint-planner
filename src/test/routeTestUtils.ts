@@ -210,6 +210,7 @@ export const createFakeTracker = () => ({
   sprints: { listOpen: vi.fn(), moveBatchSize: 2, moveIssues: vi.fn(), moveIssue: vi.fn(), moveToBacklog: vi.fn() },
   users: { suggestMentions: vi.fn(), search: vi.fn(), byAccountId: vi.fn() },
   delivery: { loadReport: vi.fn(), loadDetails: vi.fn(), buildWorkbook: vi.fn() },
+  capacity: { openSprintHours: vi.fn() },
 });
 
 /** The shape {@link createFakeTracker} returns. */
