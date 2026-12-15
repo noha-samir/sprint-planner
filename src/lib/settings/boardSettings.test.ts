@@ -18,15 +18,15 @@ import {
 import { defaultStoryStatusCatalog } from "@/lib/scheduler/taskStatus";
 
 const apps = [
-  { id: "star", name: "Star", hidden: false },
-  { id: "hubs", name: "Hubs", hidden: true },
+  { id: "orbit", name: "Orbit", hidden: false },
+  { id: "harbor", name: "Harbor", hidden: true },
   { id: "courier", name: "Courier", hidden: false },
 ];
 
 describe("stored app ids", () => {
   it("keeps any id shape, including hidden or unknown apps, and maps the rest to none", () => {
-    expect(normalizeMobileAppFlag("star")).toBe("star");
-    expect(normalizeMobileAppFlag("Star app")).toBe("star");
+    expect(normalizeMobileAppFlag("orbit")).toBe("orbit");
+    expect(normalizeMobileAppFlag("Orbit app")).toBe("orbit");
     expect(normalizeMobileAppFlag("courier")).toBe("courier");
     expect(normalizeMobileAppFlag("")).toBe("none");
     expect(normalizeMobileAppFlag("none")).toBe("none");
@@ -35,8 +35,8 @@ describe("stored app ids", () => {
   });
 
   it("makes a unique id from a new name", () => {
-    expect(mobileAppIdFromName("Courier App", ["star"])).toBe("courier");
-    expect(mobileAppIdFromName("Star", ["star"])).toBe("star-2");
+    expect(mobileAppIdFromName("Courier App", ["orbit"])).toBe("courier");
+    expect(mobileAppIdFromName("Orbit", ["orbit"])).toBe("orbit-2");
     expect(mobileAppIdFromName("None", [])).toBe("none-2");
     expect(mobileAppIdFromName("!!!", [])).toBe("app");
   });
@@ -44,7 +44,7 @@ describe("stored app ids", () => {
 
 describe("names and labels", () => {
   it("shows the saved name, the id for an unknown app, and nothing for none", () => {
-    expect(mobileAppName("hubs", apps)).toBe("Hubs");
+    expect(mobileAppName("harbor", apps)).toBe("Harbor");
     expect(mobileAppLabel("courier", apps)).toBe("Courier app");
     expect(mobileAppLabel("gone", apps)).toBe("gone app");
     expect(mobileAppLabel("none", apps)).toBeNull();
@@ -52,32 +52,33 @@ describe("names and labels", () => {
   });
 
   it("finds an app by id or name, with or without app, singular or plural", () => {
-    expect(findMobileAppByText("hub", apps)?.id).toBe("hubs");
+    expect(findMobileAppByText("Harbors", apps)?.id).toBe("harbor");
     expect(findMobileAppByText("Courier app", apps)?.id).toBe("courier");
-    expect(findMobileAppByText("STAR", apps)?.id).toBe("star");
+    expect(findMobileAppByText("ORBIT", apps)?.id).toBe("orbit");
     expect(findMobileAppByText("other", apps)).toBeNull();
   });
 
   it("offers visible apps plus the story's own hidden app", () => {
-    expect(pickableMobileApps(apps).map((app) => app.id)).toEqual(["star", "courier"]);
-    expect(pickableMobileApps(apps, "hubs").map((app) => app.id)).toEqual(["star", "hubs", "courier"]);
+    expect(pickableMobileApps(apps).map((app) => app.id)).toEqual(["orbit", "courier"]);
+    expect(pickableMobileApps(apps, "harbor").map((app) => app.id)).toEqual(["orbit", "harbor", "courier"]);
   });
 });
 
 describe("saving a list", () => {
   it("falls back to the defaults for a stored value that is not a list", () => {
     expect(normalizeMobileApps(null)).toEqual(DEFAULT_MOBILE_APPS);
+    expect(DEFAULT_MOBILE_APPS).toEqual([]);
     expect(normalizeMobileApps([{ id: " x ", name: " X ", hidden: "yes" }, 3])).toEqual([{ id: "x", name: "X", hidden: false }]);
   });
 
   it("accepts the defaults and a hidden app", () => {
-    expect(mobileAppsErrors(apps, ["star", "hubs"])).toEqual([]);
+    expect(mobileAppsErrors(apps, ["orbit", "harbor"])).toEqual([]);
   });
 
   it.each([
-    ["a removed saved app", [{ id: "star", name: "Star", hidden: false }], ["star", "hubs"]],
+    ["a removed saved app", [{ id: "orbit", name: "Orbit", hidden: false }], ["orbit", "harbor"]],
     ["a repeated id", [apps[0], { ...apps[0], name: "Other" }], []],
-    ["a repeated name", [apps[0], { id: "x", name: "star", hidden: false }], []],
+    ["a repeated name", [apps[0], { id: "x", name: "orbit", hidden: false }], []],
     ["an empty name", [{ id: "x", name: "", hidden: false }], []],
     ["the reserved id none", [{ id: "none", name: "None", hidden: false }], []],
   ])("refuses %s", (_label, list, saved) => {

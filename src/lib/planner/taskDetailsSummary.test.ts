@@ -125,9 +125,9 @@ describe("buildTaskDetailsSummaryRows", () => {
     ).toEqual([["Mob 6 · NA", null]]);
   });
 
-  it("shows Mobile from Star/Hubs app flag", () => {
+  it("shows Mobile from Orbit/Harbor app flag", () => {
     expect(
-      buildTaskDetailsSummaryRows(baseTask({ mobileApp: "star" })).map((row) => [
+      buildTaskDetailsSummaryRows(baseTask({ mobileApp: "orbit" })).map((row) => [
         row.left?.label ?? null,
         row.right?.label ?? null,
       ]),

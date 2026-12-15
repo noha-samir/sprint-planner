@@ -76,13 +76,13 @@ describe("buildStoryTimelineEntries", () => {
         scheduledTask({
           qcBlocks: [
             {
-              resourceName: "Alice",
+              resourceName: "Ellery",
               start: new Date("2026-06-03T08:00:00.000Z"),
               end: new Date("2026-06-03T16:00:00.000Z"),
               hours: 8,
             },
             {
-              resourceName: "Alice",
+              resourceName: "Ellery",
               start: new Date("2026-06-04T08:00:00.000Z"),
               end: new Date("2026-06-04T14:00:00.000Z"),
               hours: 6,
@@ -94,7 +94,7 @@ describe("buildStoryTimelineEntries", () => {
 
     expect(merged).toHaveLength(1);
     expect(merged[0].phase).toBe("QC");
-    expect(merged[0].resourceName).toBe("Alice");
+    expect(merged[0].resourceName).toBe("Ellery");
     expect(merged[0].hours).toBe(14);
     expect(merged[0].start?.toISOString()).toBe("2026-06-03T08:00:00.000Z");
     expect(merged[0].end?.toISOString()).toBe("2026-06-04T14:00:00.000Z");
@@ -106,7 +106,7 @@ describe("buildStoryTimelineEntries", () => {
         scheduledTask({
           qcBlocks: [
             {
-              resourceName: "Alice",
+              resourceName: "Ellery",
               start: new Date("2026-06-03T08:00:00.000Z"),
               end: new Date("2026-06-03T16:00:00.000Z"),
               hours: 8,

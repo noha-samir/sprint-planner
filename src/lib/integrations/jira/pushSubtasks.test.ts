@@ -262,7 +262,7 @@ describe("syncTaskToJira", () => {
       results: [
         {
           taskId: "t1",
-          storyName: "Counter Hub pickup",
+          storyName: "Counter Desk pickup",
           ok: false,
           skipped: true,
           skipReason: "No valid Jira story link",
@@ -274,7 +274,7 @@ describe("syncTaskToJira", () => {
     expect(summary).not.toContain("skipped");
     expect(summary).not.toContain("0 failed");
     expect(summary).toContain("1 story not synced — add a Jira link");
-    expect(summary).toContain("— Counter Hub pickup");
+    expect(summary).toContain("— Counter Desk pickup");
   });
 
   it("formatBulkSyncSummary separates failed from not synced", () => {

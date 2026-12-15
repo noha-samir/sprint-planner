@@ -5,8 +5,8 @@ UPDATE "SquadJiraConfig"
 SET "excludedDeliveryIssueTypes" = ARRAY[
   'IR',
   'Infra Request',
-  'Bosta Test',
-  'Bosta Test Set',
+  'Sample Test',
+  'Sample Test Set',
   'Test Automation',
   'Test Automation Task',
   'Design',

@@ -25,8 +25,8 @@ vi.mock("@/lib/settings/boardSettingsStore", () => ({
 
 const stored = {
   mobileApps: [
-    { id: "star", name: "Star", hidden: false },
-    { id: "hubs", name: "Hubs", hidden: true },
+    { id: "orbit", name: "Orbit", hidden: false },
+    { id: "harbor", name: "Harbor", hidden: true },
   ],
   storyStatuses: defaultStoryStatusCatalog(),
 };
@@ -86,7 +86,7 @@ describe("PUT /api/settings/board", () => {
   it.each([
     ["no part", {}],
     ["a status without behavesLike", { storyStatuses: [{ name: "QA", hiddenByDefault: false, excludedFromSchedule: false }] }],
-    ["an app without hidden", { mobileApps: [{ id: "star", name: "Star" }] }],
+    ["an app without hidden", { mobileApps: [{ id: "orbit", name: "Orbit" }] }],
     ["more than 20 apps", { mobileApps: Array.from({ length: 21 }, (_, i) => ({ id: `a${i}`, name: `A${i}`, hidden: false })) }],
   ])("answers 400 for %s", async (_label, body) => {
     setSession(sessionFor("super_admin"));
@@ -96,8 +96,8 @@ describe("PUT /api/settings/board", () => {
 
   it("passes on the store's validation message", async () => {
     setSession(sessionFor("super_admin"));
-    vi.mocked(writeBoardSettings).mockRejectedValue(new PublicError("Apps cannot be removed, only hidden (hubs).", 400));
+    vi.mocked(writeBoardSettings).mockRejectedValue(new PublicError("Apps cannot be removed, only hidden (harbor).", 400));
     const body = await expectApiError(await put({ mobileApps: [stored.mobileApps[0]] }), 400);
-    expect(body.error).toBe("Apps cannot be removed, only hidden (hubs).");
+    expect(body.error).toBe("Apps cannot be removed, only hidden (harbor).");
   });
 });

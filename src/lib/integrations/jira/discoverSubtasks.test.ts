@@ -31,7 +31,7 @@ describe("mergeDiscoveredIntoJiraMeta", () => {
         feDevs: ["Jordan"],
         beDevs: ["Morgan"],
         androidDevs: ["Avery"],
-        iosDevs: ["Mina"],
+        iosDevs: ["Linden"],
         needsIos: true,
         feHours: 6,
         beHours: 8,

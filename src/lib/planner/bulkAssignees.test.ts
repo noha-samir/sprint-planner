@@ -13,7 +13,7 @@ import {
 const resources: Resource[] = [
   { name: "Morgan", type: "BE", ownershipMode: "shared", ourSquadHours: 40, capacityHours: 40 },
   { name: "Jordan", type: "BE", ownershipMode: "shared", ourSquadHours: 40, capacityHours: 40 },
-  { name: "Alice", type: "FE", ownershipMode: "shared", ourSquadHours: 40, capacityHours: 40 },
+  { name: "Ellery", type: "FE", ownershipMode: "shared", ourSquadHours: 40, capacityHours: 40 },
   { name: "Avery", type: "MO", ownershipMode: "shared", ourSquadHours: 40, capacityHours: 40 },
   { name: "QC-One", type: "QC", ownershipMode: "shared", ourSquadHours: 40, capacityHours: 40 },
   { name: "QC-Two", type: "QC", ownershipMode: "shared", ourSquadHours: 40, capacityHours: 40 },
@@ -279,7 +279,7 @@ describe("grid editing", () => {
 describe("hasMissingAssignees", () => {
   it("flags stories without a developer or QC", () => {
     expect(hasMissingAssignees(task("a"))).toBe(true);
-    expect(hasMissingAssignees(task("a", { feDevs: ["Alice"] }))).toBe(true);
+    expect(hasMissingAssignees(task("a", { feDevs: ["Ellery"] }))).toBe(true);
     expect(hasMissingAssignees(task("a", { beDevs: ["Morgan"], qcs: ["QC-One"] }))).toBe(false);
   });
 

@@ -93,7 +93,7 @@ describe("buildSubtaskPlan", () => {
 
   it("creates an IOS subtask when needsIos and ios assignee are present", () => {
     const config = defaultSquadJiraConfig();
-    config.assigneeMap = { Avery: "mo-1", Mina: "ios-1" };
+    config.assigneeMap = { Avery: "mo-1", Linden: "ios-1" };
     const plan = buildSubtaskPlan(
       {
         ...baseTask(),
@@ -102,7 +102,7 @@ describe("buildSubtaskPlan", () => {
         androidDevs: ["Avery"],
         androidHours: 5,
         needsIos: true,
-        iosDevs: ["Mina"],
+        iosDevs: ["Linden"],
         iosHours: 4,
       },
       config,
@@ -114,9 +114,9 @@ describe("buildSubtaskPlan", () => {
     ]);
   });
 
-  it("appends Star/Hubs app marker after Android/IOS role in subtask summary", () => {
+  it("appends Orbit/Harbor app marker after Android/IOS role in subtask summary", () => {
     const config = defaultSquadJiraConfig();
-    config.assigneeMap = { Avery: "mo-1", Mina: "ios-1" };
+    config.assigneeMap = { Avery: "mo-1", Linden: "ios-1" };
     const plan = buildSubtaskPlan(
       {
         ...baseTask(),
@@ -125,15 +125,17 @@ describe("buildSubtaskPlan", () => {
         androidDevs: ["Avery"],
         androidHours: 5,
         needsIos: true,
-        iosDevs: ["Mina"],
+        iosDevs: ["Linden"],
         iosHours: 4,
-        mobileApp: "star",
+        mobileApp: "orbit",
       },
       config,
+      undefined,
+      [{ id: "orbit", name: "Orbit", hidden: false }],
     );
     expect(plan.map((row) => row.summary)).toEqual([
-      "[Android] [Star app] Pricing Engine",
-      "[IOS] [Star app] Pricing Engine",
+      "[Android] [Orbit app] Pricing Engine",
+      "[IOS] [Orbit app] Pricing Engine",
     ]);
   });
 
@@ -141,15 +143,15 @@ describe("buildSubtaskPlan", () => {
     const config = defaultSquadJiraConfig();
     config.assigneeMap = { Avery: "mo-1" };
     const apps = [
-      { id: "star", name: "Stars", hidden: false },
+      { id: "orbit", name: "Orbits", hidden: false },
       { id: "courier", name: "Courier", hidden: true },
     ];
     const task = { ...baseTask(), feDevs: [], beDevs: [], androidDevs: ["Avery"], androidHours: 5 };
     expect(buildSubtaskPlan({ ...task, mobileApp: "courier" }, config, undefined, apps)[0].summary).toBe(
       "[Android] [Courier app] Pricing Engine",
     );
-    expect(buildSubtaskPlan({ ...task, mobileApp: "star" }, config, undefined, apps)[0].summary).toBe(
-      "[Android] [Stars app] Pricing Engine",
+    expect(buildSubtaskPlan({ ...task, mobileApp: "orbit" }, config, undefined, apps)[0].summary).toBe(
+      "[Android] [Orbits app] Pricing Engine",
     );
   });
 

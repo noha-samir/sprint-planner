@@ -100,7 +100,7 @@ describe("buildStoryPhaseFlowEntries", () => {
       integrationEnd: null,
       qcBlocks: [
         {
-          resourceName: "Alice",
+          resourceName: "Ellery",
           start: new Date("2026-06-03T08:00:00.000Z"),
           end: new Date("2026-06-03T16:00:00.000Z"),
           hours: 8,
@@ -133,7 +133,7 @@ describe("buildStoryPhaseFlowEntries", () => {
         bufferHours: 1,
         beDevs: ["Morgan"],
         feDevs: ["Jordan"],
-        qcs: ["Alice"],
+        qcs: ["Ellery"],
       },
       "QC",
     );
@@ -170,7 +170,7 @@ describe("buildStoryPhaseFlowEntries", () => {
       integrationEnd: null,
       qcBlocks: [
         {
-          resourceName: "Alice",
+          resourceName: "Ellery",
           start: new Date("2026-06-03T08:00:00.000Z"),
           end: new Date("2026-06-03T16:00:00.000Z"),
           hours: 8,
@@ -203,7 +203,7 @@ describe("buildStoryPhaseFlowEntries", () => {
         bufferHours: 2,
         beDevs: ["Morgan"],
         feDevs: ["Jordan"],
-        qcs: ["Alice"],
+        qcs: ["Ellery"],
       },
       "QC",
     );
@@ -215,7 +215,7 @@ describe("buildStoryPhaseFlowEntries", () => {
   it("collapses preempted BE slices into one box using plan hours", () => {
     const scheduled: ScheduledTask = {
       id: "pudo",
-      storyName: "Counter Hub pickup",
+      storyName: "Counter Desk pickup",
       storyLink: "",
       poPriority: 4,
       status: "Ready for Review",
@@ -256,7 +256,7 @@ describe("buildStoryPhaseFlowEntries", () => {
       integrationEnd: null,
       qcBlocks: [
         {
-          resourceName: "Alice",
+          resourceName: "Ellery",
           start: new Date("2026-06-05T08:00:00.000Z"),
           end: new Date("2026-06-05T14:00:00.000Z"),
           hours: 6,
@@ -289,7 +289,7 @@ describe("buildStoryPhaseFlowEntries", () => {
         bufferHours: 0,
         beDevs: ["Morgan"],
         feDevs: ["Jordan"],
-        qcs: ["Alice"],
+        qcs: ["Ellery"],
       },
       "BE",
     );
@@ -329,7 +329,7 @@ describe("buildStoryPhaseFlowEntries", () => {
       integrationEnd: null,
       qcBlocks: [
         {
-          resourceName: "Alice",
+          resourceName: "Ellery",
           start: new Date("2026-06-06T08:00:00.000Z"),
           end: new Date("2026-06-06T14:00:00.000Z"),
           hours: 6,
@@ -362,7 +362,7 @@ describe("buildStoryPhaseFlowEntries", () => {
         bufferHours: 0,
         beDevs: ["Morgan"],
         feDevs: ["Jordan"],
-        qcs: ["Alice"],
+        qcs: ["Ellery"],
       },
       "FE",
     );

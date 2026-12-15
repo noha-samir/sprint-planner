@@ -245,7 +245,7 @@ describe("patchShouldMarkTaskNeedRemark", () => {
         iosDevs: [],
         iosHours: 0,
         needsIos: false,
-        feDevs: ["Alice"],
+        feDevs: ["Ellery"],
         beDevs: ["Morgan"],
         jira: {
           parentIssueKey: "ABC-1",

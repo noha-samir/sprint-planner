@@ -26,7 +26,7 @@ describe("applyAssigneeMappings dedupe", () => {
     const base = defaultSquadJiraConfig();
     readSquadJiraConfig.mockResolvedValue({
       ...base,
-      assigneeMap: { Alice: "acct-alice" },
+      assigneeMap: { Ellery: "acct-alice" },
     });
     clearSquadResourceNicknames.mockResolvedValue(undefined);
   });

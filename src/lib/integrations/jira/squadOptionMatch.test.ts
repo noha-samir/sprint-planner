@@ -8,7 +8,7 @@ describe("optionIdMatchingName", () => {
   });
 
   it("returns null when the name is not one of the options", () => {
-    expect(optionIdMatchingName({ id: "10067", value: "Alpha" }, "Hubs")).toBeNull();
+    expect(optionIdMatchingName({ id: "10067", value: "Alpha" }, "Harbor")).toBeNull();
     expect(optionIdMatchingName(null, "Alpha")).toBeNull();
     expect(optionIdMatchingName({ id: "1", value: "Alpha" }, "  ")).toBeNull();
   });

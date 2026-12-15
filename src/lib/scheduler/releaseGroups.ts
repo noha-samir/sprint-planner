@@ -70,7 +70,7 @@ export const clampReleaseDatesToWorkEnd = (task: ScheduledTask, config: Config):
  * Stories in the same release group enter UAT together: shared UAT/production dates
  * are the latest *scheduled* readiness among members (QC/buffer end after real
  * resource contention), never an optimistic hours-only estimate that can land
- * before Alice finishes on the timeline.
+ * before Ellery finishes on the timeline.
  */
 export const alignReleaseGroups = (
   _sourceTasks: Task[],

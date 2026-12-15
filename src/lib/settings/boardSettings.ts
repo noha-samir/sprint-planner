@@ -31,11 +31,8 @@ export type BoardSettings = {
 /** A status row as the settings form sends it: `previousName` is the saved name it was renamed from. */
 export type StoryStatusEdit = StoryStatusDefinition & { previousName?: string | null };
 
-/** The apps the board started with, used until a super admin saves a list. */
-export const DEFAULT_MOBILE_APPS: MobileApp[] = [
-  { id: "star", name: "Star", hidden: false },
-  { id: "hubs", name: "Hubs", hidden: false },
-];
+/** No apps are built in: a super admin adds them in board settings (see `mobileAppsFromFlags` for unsaved boards). */
+export const DEFAULT_MOBILE_APPS: MobileApp[] = [];
 
 /** Defaults when nothing is saved yet. */
 export const BOARD_SETTINGS_DEFAULTS: BoardSettings = {
@@ -90,13 +87,13 @@ export const findMobileAppByText = (text: string, apps: readonly MobileApp[]): M
   return apps.find((app) => comparable(app.id) === wanted || comparable(app.name) === wanted) ?? null;
 };
 
-/** Short name of the story's app (e.g. "Star"), or null when it has none. Unknown ids show as the id. */
+/** Short name of the story's app (e.g. "Field"), or null when it has none. Unknown ids show as the id. */
 export const mobileAppName = (flag: string | undefined, apps: readonly MobileApp[]): string | null => {
   if (!flag || flag === NO_MOBILE_APP) return null;
   return apps.find((app) => app.id === flag)?.name ?? flag;
 };
 
-/** Label of the story's app (e.g. "Star app"), or null when it has none. */
+/** Label of the story's app (e.g. "Field app"), or null when it has none. */
 export const mobileAppLabel = (flag: string | undefined, apps: readonly MobileApp[]): string | null => {
   const name = mobileAppName(flag, apps);
   if (!name) return null;
@@ -106,6 +103,18 @@ export const mobileAppLabel = (flag: string | undefined, apps: readonly MobileAp
 /** Apps offered in a picker: the visible ones, plus the story's current app when it is hidden. */
 export const pickableMobileApps = (apps: readonly MobileApp[], current?: string): MobileApp[] =>
   apps.filter((app) => !app.hidden || app.id === current);
+
+/**
+ * The app list for a board that never saved one: one visible app per app flag stories already use,
+ * named from its id ("field-app" → "Field app"), so existing stories keep their app.
+ */
+export const mobileAppsFromFlags = (flags: readonly string[]): MobileApp[] => {
+  const ids = [...new Set(flags.map((flag) => flag.trim()).filter((flag) => flag && flag !== NO_MOBILE_APP))].sort();
+  return ids.map((id) => {
+    const words = id.replace(/[-_]+/g, " ").trim();
+    return { id, name: words.charAt(0).toUpperCase() + words.slice(1), hidden: false };
+  });
+};
 
 /** Cleaned list: trimmed names, booleans for hidden. Does not validate. */
 export const normalizeMobileApps = (value: unknown): MobileApp[] => {

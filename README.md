@@ -291,7 +291,7 @@ Old routes `/config`, `/resources` and `/jira-settings` redirect to the matching
 
 - Add a story, or paste many at once (bulk add).
 - Hours per discipline (BE, FE, Android, iOS, Integration, QC, Buffer); assignees per discipline; hours are split between assignees.
-- Mobile options: app flag, "iOS needed", mobile start date. Integration needs: DevOps, CDC, DB sync, other squad, third party.
+- Mobile options: app flag (apps come from board settings; none are built in. Until a list is saved, the list is the app flags stories already use), "iOS needed", mobile start date. Integration needs: DevOps, CDC, DB sync, other squad, third party.
 - Status, priority (PO order), release group, tags, to-dos, comments with @mentions (stored in Jira).
 - Filters: status, issue type, kind, owner (EM / Team / PM), Jira sprint, search; sort.
 - Bulk actions: status, assignees, add to / remove from the Jira sprint, copy.
@@ -693,7 +693,7 @@ Done:
 - [x] Performance: P-1 to P-8 (write only what changed, indexes, 304 polling, lazy dialogs, throttled local save)
 - [x] Endpoints and errors: E-1 to E-8 (one error map, clean 401/403/400/413, no leaked internals)
 - [x] Architecture: A-1 to A-8 (Jira behind one tracker layer, shared settings, one person service, large files split)
-- [x] Docs and tests: T-1 to T-7 (route tests, end-to-end API + browser tests, load test, neutral test data, Help in step)
+- [x] Docs and tests: T-1 to T-9 (route tests, end-to-end API + browser tests, load test, neutral test data, Help in step, no company data in code or migrations)
 - [x] Every change goes to `staging` first; `master` moves only with the owner's OK
 
 Still open:
@@ -718,6 +718,7 @@ Still open:
 - ✅ Shared calendar rules, mobile apps and story statuses edited by the super admin (14 Dec).
 - ✅ Squad ids from squad names, with a one-time migration for the `squad-N` ones (14 Dec).
 - ✅ End-to-end tests (API + browser) and a load test on the staging database with Jira blocked (14 Dec).
+- ✅ Company data removed from code and migrations; no mobile apps built in (15 Dec).
 
 ### Security
 
@@ -810,6 +811,7 @@ Still open:
 | T-6 | High | ✅ End-to-end tests: 38 Playwright tests (31 API, 7 browser) on the staging database, `e2e-` data only, Jira blocked, settings restored (section 15) | `npm run e2e` |
 | T-7 | Medium | ✅ Load and stress test: no failures at 50 readers + 2 writers; 10 saves from one version give 1 save and 9 conflicts | `npm run e2e:load` |
 | T-8 | Low | ⏳ Jira push, pull and subtasks end to end | Needs a test Jira site |
+| T-9 | Medium | ✅ No company data in code or migrations (15 Dec): company issue-type names in migration `20261206180000` replaced with sample names (text only; databases untouched, `prisma migrate status` stays clean); built-in mobile apps removed; remaining real first names in tests replaced | Done |
 
 ### Suggested order
 

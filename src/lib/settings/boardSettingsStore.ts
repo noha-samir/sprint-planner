@@ -8,6 +8,7 @@ import { setStoryStatusCatalog } from "@/lib/scheduler/taskStatus";
 import {
   BOARD_SETTINGS_DEFAULTS,
   mobileAppsErrors,
+  mobileAppsFromFlags,
   normalizeMobileApps,
   normalizeStoryStatuses,
   removedStoryStatuses,
@@ -20,11 +21,17 @@ import {
 
 const SETTINGS_ID = 1;
 
+/** Apps for a board that never saved a list: the app flags its stories already use. */
+const appsFromStories = async (): Promise<MobileApp[]> => {
+  const rows = await prisma.task.findMany({ select: { mobileApp: true }, distinct: ["mobileApp"] });
+  return mobileAppsFromFlags(rows.map((row) => row.mobileApp));
+};
+
 /** The shared board settings (defaults for anything not saved yet). */
 export const readBoardSettings = async (): Promise<BoardSettings> => {
   const row = await prisma.boardSettings.findUnique({ where: { id: SETTINGS_ID } });
   return {
-    mobileApps: row?.mobileApps == null ? BOARD_SETTINGS_DEFAULTS.mobileApps : normalizeMobileApps(row.mobileApps),
+    mobileApps: row?.mobileApps == null ? await appsFromStories() : normalizeMobileApps(row.mobileApps),
     storyStatuses:
       row?.storyStatuses == null ? BOARD_SETTINGS_DEFAULTS.storyStatuses : normalizeStoryStatuses(row.storyStatuses),
   };

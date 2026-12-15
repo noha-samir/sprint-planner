@@ -331,7 +331,7 @@ describe("syncTaskFromJira", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     const result = await syncTaskFromJira(
-      baseTask({ androidDevs: ["Hayes"], iosDevs: ["Mina"] }),
+      baseTask({ androidDevs: ["Hayes"], iosDevs: ["Linden"] }),
       defaultSquadJiraConfig(),
     );
     expect(result.warnings).toContain("No Android subtask");

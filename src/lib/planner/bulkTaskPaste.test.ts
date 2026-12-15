@@ -14,11 +14,17 @@ import type { Resource } from "@/lib/scheduler/types";
 const resources: Resource[] = [
   { name: "Morgan", type: "BE", ownershipMode: "shared", ourSquadHours: 40, capacityHours: 40 },
   { name: "Jordan", type: "BE", ownershipMode: "shared", ourSquadHours: 40, capacityHours: 40 },
-  { name: "Alice", type: "FE", ownershipMode: "shared", ourSquadHours: 40, capacityHours: 40 },
+  { name: "Ellery", type: "FE", ownershipMode: "shared", ourSquadHours: 40, capacityHours: 40 },
   { name: "Bob", type: "FE", ownershipMode: "shared", ourSquadHours: 40, capacityHours: 40 },
   { name: "Avery", type: "MO", ownershipMode: "shared", ourSquadHours: 40, capacityHours: 40 },
   { name: "QC-One", type: "QC", ownershipMode: "shared", ourSquadHours: 40, capacityHours: 40 },
   { name: "PM-One", type: "PM", ownershipMode: "shared", ourSquadHours: 40, capacityHours: 40 },
+];
+
+/** Apps a board has saved (the code has none built in). */
+const testApps = [
+  { id: "orbit", name: "Orbit", hidden: false },
+  { id: "harbor", name: "Harbor", hidden: false },
 ];
 
 describe("parseBulkTaskPaste", () => {
@@ -47,35 +53,35 @@ describe("parseBulkTaskPaste", () => {
 
   it("parses five-column Excel rows with assignees", () => {
     const text = [
-      "Order Creation\thttps://jira/1\tMorgan, Jordan\tAlice\tQC-One",
-      "Payments\thttps://jira/2\tJordan\tBob; Alice\tQC-One",
+      "Order Creation\thttps://jira/1\tMorgan, Jordan\tEllery\tQC-One",
+      "Payments\thttps://jira/2\tJordan\tBob; Ellery\tQC-One",
     ].join("\n");
 
-    const result = parseBulkTaskPaste(text, resources);
+    const result = parseBulkTaskPaste(text, resources, testApps);
     expect(result.rows).toHaveLength(2);
     expect(result.rows[0]).toMatchObject({
       storyName: "Order Creation",
       storyLink: "https://jira/1",
       beDevs: ["Morgan", "Jordan"],
-      feDevs: ["Alice"],
+      feDevs: ["Ellery"],
       qcs: ["QC-One"],
     });
     expect(result.rows[1]).toMatchObject({
       storyName: "Payments",
-      feDevs: ["Bob", "Alice"],
+      feDevs: ["Bob", "Ellery"],
     });
   });
 
   it("skips header row when first cell looks like a header", () => {
-    const text = "Story Name\tStory Link\tBE Devs\tFE Devs\tQC\nOrder\tlink\tMorgan\tAlice\tQC-One";
-    const result = parseBulkTaskPaste(text, resources);
+    const text = "Story Name\tStory Link\tBE Devs\tFE Devs\tQC\nOrder\tlink\tMorgan\tEllery\tQC-One";
+    const result = parseBulkTaskPaste(text, resources, testApps);
     expect(result.rows).toHaveLength(1);
     expect(result.rows[0].storyName).toBe("Order");
   });
 
   it("warns on unknown assignees but keeps the row valid", () => {
-    const text = "Story\tlink\tUnknownBE\tAlice\tQC-One";
-    const result = parseBulkTaskPaste(text, resources);
+    const text = "Story\tlink\tUnknownBE\tEllery\tQC-One";
+    const result = parseBulkTaskPaste(text, resources, testApps);
     expect(result.rows).toHaveLength(1);
     expect(result.rows[0].beDevs).toEqual([]);
     expect(result.rows[0].warnings).toContain('Unknown BE assignee: "UnknownBE"');
@@ -83,7 +89,7 @@ describe("parseBulkTaskPaste", () => {
 
   it("skips empty rows and counts them", () => {
     const text = "Story A\n\t\nStory B";
-    const result = parseBulkTaskPaste(text, resources);
+    const result = parseBulkTaskPaste(text, resources, testApps);
     expect(result.rows).toHaveLength(2);
     expect(result.skippedEmpty).toBe(1);
   });
@@ -94,16 +100,16 @@ describe("parseBulkTaskPaste", () => {
 
   it("parses eight-column Excel rows with name then estimation hours per role", () => {
     const text = [
-      "Order Creation\thttps://jira/1\tMorgan, Jordan\t8\tAlice\t4\tQC-One\t2",
-      "Payments\thttps://jira/2\tJordan\t10\tBob; Alice\t6\tQC-One\t3",
+      "Order Creation\thttps://jira/1\tMorgan, Jordan\t8\tEllery\t4\tQC-One\t2",
+      "Payments\thttps://jira/2\tJordan\t10\tBob; Ellery\t6\tQC-One\t3",
     ].join("\n");
 
-    const result = parseBulkTaskPaste(text, resources);
+    const result = parseBulkTaskPaste(text, resources, testApps);
     expect(result.rows).toHaveLength(2);
     expect(result.rows[0]).toMatchObject({
       storyName: "Order Creation",
       beDevs: ["Morgan", "Jordan"],
-      feDevs: ["Alice"],
+      feDevs: ["Ellery"],
       androidDevs: [],
       androidHours: 0,
       iosDevs: [],
@@ -128,11 +134,11 @@ describe("parseBulkTaskPaste", () => {
   });
 
   it("parses ten-column rows with MO assignees and hours mapped to Android", () => {
-    const text = "Order\thttps://jira/1\tMorgan\t8\tAlice\t4\tAvery\t6\tQC-One\t2";
-    const result = parseBulkTaskPaste(text, resources);
+    const text = "Order\thttps://jira/1\tMorgan\t8\tEllery\t4\tAvery\t6\tQC-One\t2";
+    const result = parseBulkTaskPaste(text, resources, testApps);
     expect(result.rows[0]).toMatchObject({
       beDevs: ["Morgan"],
-      feDevs: ["Alice"],
+      feDevs: ["Ellery"],
       androidDevs: ["Avery"],
       beHours: 8,
       feHours: 4,
@@ -145,8 +151,8 @@ describe("parseBulkTaskPaste", () => {
   });
 
   it("parses eleven-column rows and ignores legacy MO start (defaults to squad start)", () => {
-    const text = "Order\thttps://jira/1\tMorgan\t8\tAlice\t4\tAvery\t6\t2026-08-12\tQC-One\t2";
-    const result = parseBulkTaskPaste(text, resources);
+    const text = "Order\thttps://jira/1\tMorgan\t8\tEllery\t4\tAvery\t6\t2026-08-12\tQC-One\t2";
+    const result = parseBulkTaskPaste(text, resources, testApps);
     expect(result.rows[0]).toMatchObject({
       androidDevs: ["Avery"],
       androidHours: 6,
@@ -157,21 +163,21 @@ describe("parseBulkTaskPaste", () => {
   });
 
   it("reads an app added in the board settings by its name", () => {
-    const text = "Order\thttps://jira/1\tMorgan\t8\tAlice\t4\tAvery\t6\tCourier app\tAvery\t5\tQC-One\t2";
+    const text = "Order\thttps://jira/1\tMorgan\t8\tEllery\t4\tAvery\t6\tCourier app\tAvery\t5\tQC-One\t2";
     const apps = [
-      { id: "star", name: "Star", hidden: false },
+      { id: "orbit", name: "Orbit", hidden: false },
       { id: "courier", name: "Courier", hidden: false },
     ];
     expect(parseBulkTaskPaste(text, resources, apps).rows[0]).toMatchObject({ mobileApp: "courier", androidHours: 6 });
   });
 
   it("infers Needs iOS from IOS assignee or hours without a flag column", () => {
-    const text = "Order\thttps://jira/1\tMorgan\t8\tAlice\t4\tAvery\t6\tstar\tAvery\t5\tQC-One\t2";
-    const result = parseBulkTaskPaste(text, resources);
+    const text = "Order\thttps://jira/1\tMorgan\t8\tEllery\t4\tAvery\t6\torbit\tAvery\t5\tQC-One\t2";
+    const result = parseBulkTaskPaste(text, resources, testApps);
     expect(result.rows[0]).toMatchObject({
       androidDevs: ["Avery"],
       androidHours: 6,
-      mobileApp: "star",
+      mobileApp: "orbit",
       iosDevs: ["Avery"],
       iosHours: 5,
       needsIos: true,
@@ -187,7 +193,7 @@ describe("parseBulkTaskPaste", () => {
         storyName: "Story",
         storyLink: "link",
         beDevsRaw: "UnknownBE",
-        feDevsRaw: "Alice",
+        feDevsRaw: "Ellery",
         androidDevsRaw: "Avery",
         iosDevsRaw: "",
         qcsRaw: "QC-One",
@@ -203,7 +209,7 @@ describe("parseBulkTaskPaste", () => {
     );
     expect(resolved.isValid).toBe(true);
     expect(resolved.beDevs).toEqual([]);
-    expect(resolved.feDevs).toEqual(["Alice"]);
+    expect(resolved.feDevs).toEqual(["Ellery"]);
     expect(resolved.androidDevs).toEqual(["Avery"]);
     expect(resolved.beHours).toBe(8);
     expect(resolved.feHours).toBe(4);
@@ -299,12 +305,12 @@ describe("parseBulkTaskPaste", () => {
     const plain = [
       "Pricing Engine – KM-Based for Box Trips",
       "Box Trips – Landing Page",
-      "Counter Hub – Customer Orders Filter on Orders Page",
+      "Counter Desk – Customer Orders Filter on Orders Page",
     ].join("\n");
     const html = [
       '<a data-stringify-link="https://jira/PRICING" href="https://slack-redir.net/link?url=https%3A%2F%2Fjira%2FPRICING">Pricing Engine – KM-Based for Box Trips</a><br>',
       '<a data-stringify-link="https://jira/LANDING" href="https://slack-redir.net/link?url=https%3A%2F%2Fjira%2FLANDING">Box Trips – Landing Page</a><br>',
-      '<a data-stringify-link="https://jira/FILTER" href="https://slack-redir.net/link?url=https%3A%2F%2Fjira%2FFILTER">Counter Hub – Customer Orders Filter on Orders Page</a>',
+      '<a data-stringify-link="https://jira/FILTER" href="https://slack-redir.net/link?url=https%3A%2F%2Fjira%2FFILTER">Counter Desk – Customer Orders Filter on Orders Page</a>',
     ].join("");
 
     const table = parseClipboardTable(html, plain);
@@ -318,7 +324,7 @@ describe("parseBulkTaskPaste", () => {
       storyLink: "https://jira/PRICING",
     });
     expect(next[2]).toMatchObject({
-      storyName: "Counter Hub – Customer Orders Filter on Orders Page",
+      storyName: "Counter Desk – Customer Orders Filter on Orders Page",
       storyLink: "https://jira/FILTER",
     });
   });
@@ -343,7 +349,7 @@ describe("parseBulkTaskPaste", () => {
   });
 
   it("parses markdown links from plain text into story and link columns", () => {
-    const plain = "[Counter Hub](https://jira/FOO-3)";
+    const plain = "[Counter Desk](https://jira/FOO-3)";
 
     const table = parseClipboardTable("", plain);
     const next = applyClipboardPasteToDrafts(createEmptyBulkDraftRows(1), table, {
@@ -352,7 +358,7 @@ describe("parseBulkTaskPaste", () => {
     });
 
     expect(next[0]).toMatchObject({
-      storyName: "Counter Hub",
+      storyName: "Counter Desk",
       storyLink: "https://jira/FOO-3",
     });
   });
@@ -398,8 +404,8 @@ describe("parseBulkTaskPaste", () => {
   });
 
   it("parses Google Sheets hyperlink metadata into the link column", () => {
-    const html = `<table><tr><td data-sheets-value="{&quot;1&quot;:2,&quot;2&quot;:&quot;https://jira/FOO-3&quot;,&quot;3&quot;:1}">Counter Hub</td></tr></table>`;
-    const plain = "Counter Hub";
+    const html = `<table><tr><td data-sheets-value="{&quot;1&quot;:2,&quot;2&quot;:&quot;https://jira/FOO-3&quot;,&quot;3&quot;:1}">Counter Desk</td></tr></table>`;
+    const plain = "Counter Desk";
 
     const table = parseClipboardTable(html, plain);
     const next = applyClipboardPasteToDrafts(createEmptyBulkDraftRows(1), table, {
@@ -408,7 +414,7 @@ describe("parseBulkTaskPaste", () => {
     });
 
     expect(next[0]).toMatchObject({
-      storyName: "Counter Hub",
+      storyName: "Counter Desk",
       storyLink: "https://jira/FOO-3",
     });
   });
@@ -528,7 +534,7 @@ describe("parseBulkTaskPaste", () => {
     current[1].storyName = "B";
     current[1].beDevsRaw = "Jordan";
     current[2].storyName = "C";
-    current[2].beDevsRaw = "Alice";
+    current[2].beDevsRaw = "Ellery";
 
     const next = clearBulkGridSelection(current, {
       startRow: 0,

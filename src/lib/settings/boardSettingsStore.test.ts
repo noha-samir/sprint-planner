@@ -1,7 +1,7 @@
 /** Saving board settings: app ids are never removed, a renamed status is renamed on stories, a used status stays. */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { defaultStoryStatusCatalog, isTestingTaskStatus, setStoryStatusCatalog } from "@/lib/scheduler/taskStatus";
-import { DEFAULT_MOBILE_APPS } from "./boardSettings";
+import { mobileAppsFromFlags } from "./boardSettings";
 import { writeBoardSettings } from "./boardSettingsStore";
 
 const db = vi.hoisted(() => {
@@ -14,6 +14,7 @@ const db = vi.hoisted(() => {
     tx,
     prisma: {
       boardSettings: { findUnique: vi.fn() },
+      task: { findMany: vi.fn() },
       $transaction: vi.fn(async (fn: (client: typeof tx) => Promise<unknown>) => fn(tx)),
     },
   };
@@ -27,6 +28,7 @@ const withEdits = (edit: (name: string) => string) =>
 beforeEach(() => {
   vi.clearAllMocks();
   db.prisma.boardSettings.findUnique.mockResolvedValue(null);
+  db.prisma.task.findMany.mockResolvedValue([{ mobileApp: "orbit" }, { mobileApp: "none" }, { mobileApp: "field-app" }]);
   db.tx.task.count.mockResolvedValue(0);
   db.tx.task.findMany.mockResolvedValue([{ squadId: "north" }, { squadId: "south" }]);
   db.tx.task.updateMany.mockResolvedValue({ count: 3 });
@@ -34,14 +36,25 @@ beforeEach(() => {
 
 afterEach(() => setStoryStatusCatalog(null));
 
+const storyApps = mobileAppsFromFlags(["orbit", "field-app"]);
+
+describe("mobileAppsFromFlags", () => {
+  it("builds one visible app per flag stories use, named from the id", () => {
+    expect(mobileAppsFromFlags(["orbit", "none", "field-app", "orbit", " "])).toEqual([
+      { id: "field-app", name: "Field app", hidden: false },
+      { id: "orbit", name: "Orbit", hidden: false },
+    ]);
+  });
+});
+
 describe("writeBoardSettings", () => {
   it("refuses to drop a saved app", async () => {
-    await expect(writeBoardSettings({ mobileApps: [DEFAULT_MOBILE_APPS[0]] })).rejects.toMatchObject({ status: 400 });
+    await expect(writeBoardSettings({ mobileApps: [storyApps[0]] })).rejects.toMatchObject({ status: 400 });
     expect(db.tx.boardSettings.upsert).not.toHaveBeenCalled();
   });
 
   it("saves apps without touching the statuses", async () => {
-    const mobileApps = [...DEFAULT_MOBILE_APPS, { id: "courier", name: "Courier", hidden: false }];
+    const mobileApps = [...storyApps, { id: "courier", name: "Courier", hidden: false }];
     const result = await writeBoardSettings({ mobileApps });
     expect(result.settings.mobileApps).toEqual(mobileApps);
     expect(result.settings.storyStatuses).toEqual(defaultStoryStatusCatalog());

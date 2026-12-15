@@ -27,7 +27,7 @@ export interface Task {
   iosHours: number;
   /** When false, iOS hours/assignees are ignored for schedule and Jira. */
   needsIos: boolean;
-  /** Star / Hubs app marker for mobile Jira subtask titles. */
+  /** Mobile app marker (board settings app id) for mobile Jira subtask titles. */
   mobileApp?: MobileAppFlag;
   /** Optional calendar date (yyyy-MM-dd) when Mobile may start; null = sprint epoch like FE/BE. */
   moStartDate?: string | null;

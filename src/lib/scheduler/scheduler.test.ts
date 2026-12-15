@@ -624,7 +624,7 @@ describe("scheduler behavior", () => {
     const resources: Resource[] = [
       { name: "BE-Alex", type: "BE" },
       { name: "BE-Jordan", type: "BE" },
-      { name: "FE-Mina", type: "FE" },
+      { name: "FE-Linden", type: "FE" },
       { name: "FE-Yara", type: "FE" },
       { name: "QC-Hoda", type: "QC" },
     ];
@@ -641,7 +641,7 @@ describe("scheduler behavior", () => {
         iosDevs: [],
         iosHours: 0,
         needsIos: false,
-        feDevs: ["FE-Mina"],
+        feDevs: ["FE-Linden"],
         feHours: 8,
         integrationHours: 4,
         integrationFlags: { needsDevOps: true, needsCdc: false, needsDbSync: false, needsOtherSquad: false, needsThirdParty: false },
@@ -683,7 +683,7 @@ describe("scheduler behavior", () => {
         iosDevs: [],
         iosHours: 0,
         needsIos: false,
-        feDevs: ["FE-Mina", "FE-Yara"],
+        feDevs: ["FE-Linden", "FE-Yara"],
         feHours: 10,
         integrationHours: 8,
         integrationFlags: { needsDevOps: false, needsCdc: false, needsDbSync: true, needsOtherSquad: true, needsThirdParty: false },
@@ -989,7 +989,7 @@ describe("scheduler behavior", () => {
     const resources: Resource[] = [
       { name: "BE-1", type: "BE" },
       { name: "FE-1", type: "FE" },
-      { name: "Attar", type: "MO" },
+      { name: "Skyler", type: "MO" },
       { name: "Hayes", type: "MO" },
       { name: "QC-1", type: "QC" },
     ];
@@ -1010,7 +1010,7 @@ describe("scheduler behavior", () => {
         feHours: 0,
         beDevs: ["BE-1"],
         beHours: 0,
-        androidDevs: ["Attar"],
+        androidDevs: ["Skyler"],
         androidHours: 8,
         iosDevs: ["Hayes"],
         iosHours: 16,
@@ -1035,7 +1035,7 @@ describe("scheduler behavior", () => {
 
   it("skips iOS work when needsIos is false even if iosHours are set", () => {
     const resources: Resource[] = [
-      { name: "Attar", type: "MO" },
+      { name: "Skyler", type: "MO" },
       { name: "Hayes", type: "MO" },
       { name: "QC-1", type: "QC" },
     ];
@@ -1056,7 +1056,7 @@ describe("scheduler behavior", () => {
         feHours: 0,
         beDevs: [],
         beHours: 0,
-        androidDevs: ["Attar"],
+        androidDevs: ["Skyler"],
         androidHours: 8,
         iosDevs: ["Hayes"],
         iosHours: 40,

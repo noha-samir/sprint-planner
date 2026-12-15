@@ -80,7 +80,7 @@ describe("alignReleaseGroups", () => {
         qcs: [],
         qcHours: 0,
         status: "Testing",
-        releaseGroup: "Counter Hub",
+        releaseGroup: "Counter Desk",
       },
       {
         id: "b",
@@ -100,13 +100,13 @@ describe("alignReleaseGroups", () => {
         qcs: [],
         qcHours: 0,
         status: "Testing",
-        releaseGroup: "Counter Hub",
+        releaseGroup: "Counter Desk",
       },
     ];
 
     const aligned = alignReleaseGroups(
       sourceTasks,
-      [scheduled("a", earlyUat, earlyProd, "Counter Hub"), scheduled("b", lateUat, lateProd, "Counter Hub")],
+      [scheduled("a", earlyUat, earlyProd, "Counter Desk"), scheduled("b", lateUat, lateProd, "Counter Desk")],
       config,
       new Date("2026-05-14T17:00:00.000Z"),
     );
@@ -166,7 +166,7 @@ describe("alignReleaseGroups", () => {
         iosHours: 0,
         needsIos: false,
         integrationHours: 0,
-        qcs: ["Alice"],
+        qcs: ["Ellery"],
         qcHours: 3,
         status: "Testing",
         releaseGroup: "CounterHub",
@@ -186,7 +186,7 @@ describe("alignReleaseGroups", () => {
         iosHours: 0,
         needsIos: false,
         integrationHours: 0,
-        qcs: ["Alice"],
+        qcs: ["Ellery"],
         qcHours: 16,
         status: "Testing",
         releaseGroup: "CounterHub",
@@ -209,7 +209,7 @@ describe("alignReleaseGroups", () => {
       new Date("2026-08-20T17:00:00.000Z"),
     );
 
-    // Shared UAT is resolveUatReleaseDate(Alice's scheduled end), never the early optimistic date.
+    // Shared UAT is resolveUatReleaseDate(Ellery's scheduled end), never the early optimistic date.
     expect(aligned[0].uatReleaseDate!.getTime()).toBeGreaterThanOrEqual(aliceFinishes.getTime());
     expect(aligned[1].uatReleaseDate!.getTime()).toBe(aligned[0].uatReleaseDate!.getTime());
     expect(aligned[0].uatReleaseDate!.getTime()).toBeGreaterThan(earlyOptimistic.getTime());
