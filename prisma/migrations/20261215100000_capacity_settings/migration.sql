@@ -458,7 +458,7 @@ VALUES (1, '[
     "name": "Retrospective for each squad",
     "group": "team",
     "appliesTo": "all",
-    "when": "spread",
+    "when": "lastDay",
     "notes": "30 min per sprint",
     "hours": {
       "junior": {
@@ -483,7 +483,7 @@ VALUES (1, '[
     "id": "refinement",
     "name": "Refinement (sprint alignment)",
     "group": "team",
-    "appliesTo": "all",
+    "appliesTo": "be",
     "when": "spread",
     "notes": "1 hour per sprint",
     "hours": {

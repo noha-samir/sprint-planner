@@ -49,7 +49,8 @@ describe("seeded activities", () => {
 
   it("reserve the sheet's hours per level for a 10-day sprint (all-track activities)", () => {
     const perLevel = reservedHoursPerLevel(seededActivities(), sprint, 10);
-    expect(perLevel).toEqual({ junior: 26, senior: 30, staff: 31, engineeringManager: 32.75 });
+    // Refinement is Backend only, so it is not in the all-track numbers.
+    expect(perLevel).toEqual({ junior: 26, senior: 29, staff: 30, engineeringManager: 31.75 });
   });
 
   it("add track-only activities for that track", () => {
@@ -57,27 +58,28 @@ describe("seeded activities", () => {
     expect(reservedHours({ level: "junior", track: "be" }, activities, sprint, 4)).toBe(27);
     expect(reservedHours({ level: "senior", track: "be" }, activities, sprint, 4)).toBe(31);
     expect(reservedHours({ level: "staff", track: "be" }, activities, sprint, 4)).toBe(31);
+    expect(reservedHours({ level: "senior", track: "qa" }, activities, sprint, 4)).toBe(29);
     expect(reservedHours({ level: "junior", track: "fe" }, activities, sprint, 4)).toBe(26);
   });
 
   it("count the EM 1-1 per team member and standups per working day", () => {
     const activities = seededActivities();
-    expect(reservedHours({ level: "engineeringManager", track: null }, activities, sprint, 4)).toBe(28.25);
+    expect(reservedHours({ level: "engineeringManager", track: null }, activities, sprint, 4)).toBe(27.25);
     const longer = { ...sprint, workingDays: [...sprint.workingDays, "2026-12-27", "2026-12-28"] };
     // Two more days: two more standups for everyone, two more EM standups for the EM.
     expect(reservedHours({ level: "junior", track: null }, activities, longer, 4)).toBe(26.5);
-    expect(reservedHours({ level: "engineeringManager", track: null }, activities, longer, 4)).toBe(29.25);
+    expect(reservedHours({ level: "engineeringManager", track: null }, activities, longer, 4)).toBe(28.25);
   });
 });
 
 describe("reservedHoursPerDay", () => {
-  it("puts planning on the planning day, grooming and retro on the last day, and spreads the rest", () => {
+  it("puts planning on the planning day, grooming and both retros on the last day, and spreads the rest", () => {
     const activities = seededActivities();
     const perDay = reservedHoursPerDay({ level: "junior", track: null }, activities, sprint, 4);
     expect(perDay["2026-12-13"]).toBe(8);
-    // Last day: standup 0.25 + grooming 1 + retro 1 + its share of the spread hours (13.75 / 9).
-    expect(perDay["2026-12-24"]).toBe(3.78);
-    expect(perDay["2026-12-16"]).toBe(1.78);
+    // Last day: standup 0.25 + grooming 1 + retro 1 + squad retro 0.5 + its share of the spread hours (13.25 / 9).
+    expect(perDay["2026-12-24"]).toBe(4.22);
+    expect(perDay["2026-12-16"]).toBe(1.72);
     const total = Object.values(perDay).reduce((sum, hours) => sum + hours, 0);
     expect(total).toBeCloseTo(26, 1);
   });

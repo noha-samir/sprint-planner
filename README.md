@@ -709,7 +709,7 @@ Still open:
 
 In progress: **Capacity page** (replaces the reserved-hours sheet).
 
-- [x] 1. Database: level per person, shared reserved activities with the default list; calculation module `src/lib/capacity/` (reserved hours per level and track, per-day placement, remaining and over capacity, red flag) tested against the sheet numbers
+- [x] 1. Database: level per person, shared reserved activities with the default list; calculation module `src/lib/capacity/` (reserved hours per level and track, per-day placement, remaining and over capacity, red flag) tested against the sheet numbers. Owner choices in the defaults: every 1-1 is 45 min, Refinement is Backend only, Sprint grooming (Demo), Sprint retrospective and the squad retrospective are on the last working day
 - [ ] 2. Shared activities editor (super admin)
 - [ ] 3. Level in Access (super admin; EM for their own squad)
 - [ ] 4. Jira open-sprint sub-task hours per squad (one call, cached, refresh button)
