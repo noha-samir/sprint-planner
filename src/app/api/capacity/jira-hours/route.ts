@@ -1,47 +1,37 @@
 /**
- * GET/POST /api/capacity/jira-hours: the open squad's open-sprint Jira hours per person (Capacity page).
- * GET returns the saved read. POST reads Jira again with the caller's own Jira sign-in (read only) and saves it;
- * a read from the last minute is returned as it is, so repeated clicks do not call Jira again.
+ * GET/POST /api/capacity/jira-hours: the open squad's open-sprint Jira hours per person (Capacity page), plus
+ * the hours its home people have on the squads that borrow them.
+ * GET returns the saved reads. POST reads Jira again with the caller's own Jira sign-in (read only) and saves;
+ * a squad read in the last minute is not read again, so repeated clicks do not call Jira.
  */
 import { NextResponse } from "next/server";
 import { requireJiraApiCredentials } from "@/lib/authz/sessionJiraCredentials";
-import { getTracker, readSquadJiraConfig, requireReadAccess } from "@/lib/tracker";
-import { readSquadJiraHours, saveSquadJiraHours } from "@/lib/capacity/jiraHoursStore";
+import { requireReadAccess } from "@/lib/tracker";
+import { loadCapacityJiraHours, refreshCapacityJiraHours } from "@/lib/capacity/jiraHoursService";
 import { toErrorResponse, withRoute } from "@/lib/http/apiError";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
-/** A newer read than this is reused instead of calling Jira again. */
-const JIRA_HOURS_REUSE_MS = 60_000;
-
-/** The saved read for the open squad (`hours: null` when Jira was never read). */
+/** The saved reads for the open squad (`hours: null` when Jira was never read). */
 async function handleGET(request: Request) {
   const authResult = await requireReadAccess(request);
   if ("error" in authResult) return authResult.error;
   try {
-    const [hours] = await readSquadJiraHours([authResult.squadId]);
-    return NextResponse.json({ hours: hours ?? null });
+    return NextResponse.json(await loadCapacityJiraHours(authResult.squadId));
   } catch (error) {
     return toErrorResponse(error, "Could not load the Jira hours.", "api.capacity.jira-hours.get");
   }
 }
 
-/** Read the open squad's Jira hours again and save them. */
+/** Read the open squad's (and its lent people's squads') Jira hours again and save them. */
 async function handlePOST(request: Request) {
   const authResult = await requireReadAccess(request);
   if ("error" in authResult) return authResult.error;
   const { squadId, access } = authResult;
   try {
-    const [saved] = await readSquadJiraHours([squadId]);
-    if (saved && Date.now() - Date.parse(saved.fetchedAt) < JIRA_HOURS_REUSE_MS) {
-      return NextResponse.json({ hours: saved, reused: true });
-    }
     const credentials = await requireJiraApiCredentials(squadId, access.email);
-    const config = await readSquadJiraConfig(squadId);
-    const read = await getTracker().capacity.openSprintHours(credentials, config);
-    const hours = await saveSquadJiraHours({ squadId, ...read });
-    return NextResponse.json({ hours, reused: false });
+    return NextResponse.json(await refreshCapacityJiraHours(squadId, credentials));
   } catch (error) {
     return toErrorResponse(error, "Could not read the open sprint from Jira.", "api.capacity.jira-hours.post");
   }

@@ -1,0 +1,160 @@
+/**
+ * The Capacity page's numbers for one squad: each home person's reserved, vacation and Jira hours against the
+ * sprint (with lent hours on other squads), borrowed people's hours here, and squad totals.
+ */
+import type { PersonTitle } from "@/lib/access/personTitle";
+import { expandDateRange } from "@/lib/planner/personCapacity";
+import { dateKey, effectiveHoursPerDay, getSprintSlotCalendarDays, isPlanningDay } from "@/lib/scheduler/calendar";
+import type { Config } from "@/lib/scheduler/types";
+import type { CapacityLevel, ReservedActivity } from "./activities";
+import {
+  personCapacity,
+  reservedHours,
+  titleLeftOutOfCapacity,
+  trackFromTitle,
+  type CapacitySprint,
+  type PersonCapacity,
+} from "./capacity";
+
+/**
+ * The sprint as the Capacity page counts it: every weekday in the sprint window except public holidays.
+ * The planning day is a working day here; sprint planning fills it.
+ */
+export const capacitySprintFromConfig = (config: Config): CapacitySprint => {
+  const workingDays = getSprintSlotCalendarDays(config).filter((day) => !config.extraHolidays.includes(dateKey(day)));
+  const planning = workingDays.find((day) => isPlanningDay(day, config));
+  return {
+    workingDays: workingDays.map((day) => dateKey(day)),
+    planningDay: planning ? dateKey(planning) : "",
+    hoursPerDay: effectiveHoursPerDay(config),
+  };
+};
+
+/** A person as the squad roster gives them. */
+export type CapacityRosterPerson = {
+  accountId: string;
+  name: string;
+  borrowed: boolean;
+  headerOnly?: boolean;
+  removed?: boolean;
+  homeSquadName: string;
+  accessTitle: PersonTitle | null;
+  level?: CapacityLevel | null;
+  vacations: Array<{ id: string; startDate: string; endDate: string }>;
+};
+
+/** Hours a squad's home person has on a squad that borrows them. */
+export type LentHours = { squadId: string; squadName: string; hoursByAccount: Record<string, number> };
+
+export type HomeCapacityRow = {
+  accountId: string;
+  name: string;
+  title: PersonTitle | null;
+  level: CapacityLevel | null;
+  track: ReturnType<typeof trackFromTitle>;
+  vacationDays: number;
+  /** Jira hours on this squad. */
+  jiraHere: number;
+  /** Jira hours on other squads, per squad. */
+  lent: Array<{ squadName: string; hours: number }>;
+  /** Null when the person needs a level (not counted). */
+  capacity: PersonCapacity | null;
+};
+
+export type BorrowedCapacityRow = { accountId: string; name: string; homeSquadName: string; jiraHere: number };
+
+export type SquadCapacityTotals = {
+  members: number;
+  available: number;
+  reserved: number;
+  vacation: number;
+  jira: number;
+  remaining: number;
+  overCapacity: number;
+  flagged: number;
+  needsLevel: number;
+};
+
+export type SquadCapacity = {
+  sprint: CapacitySprint;
+  rows: HomeCapacityRow[];
+  borrowed: BorrowedCapacityRow[];
+  totals: SquadCapacityTotals;
+  /** Leveled home members other than engineering managers (used for "per team member" hours). */
+  teamMembers: number;
+};
+
+const round2 = (value: number) => Math.round(value * 100) / 100;
+
+/** Days off that fall on the sprint's working days (each day once). */
+const vacationDaysInSprint = (sprint: CapacitySprint, vacations: CapacityRosterPerson["vacations"]): number => {
+  const days = new Set(sprint.workingDays);
+  const off = new Set(vacations.flatMap((range) => expandDateRange(range.startDate, range.endDate)));
+  return [...off].filter((day) => days.has(day)).length;
+};
+
+/**
+ * Build the squad's capacity rows and totals.
+ * @param people - The squad roster (home and borrowed people).
+ * @param jiraHere - This squad's Jira hours per account (empty before the first read).
+ * @param lent - Home people's Jira hours on the squads that borrow them.
+ */
+export const buildSquadCapacity = (
+  sprint: CapacitySprint,
+  people: readonly CapacityRosterPerson[],
+  activities: readonly ReservedActivity[],
+  jiraHere: Readonly<Record<string, number>>,
+  lent: readonly LentHours[],
+): SquadCapacity => {
+  const home = people.filter(
+    (person) => !person.borrowed && !person.headerOnly && !person.removed && !titleLeftOutOfCapacity(person.accessTitle),
+  );
+  const teamMembers = home.filter((person) => person.level && person.level !== "engineeringManager").length;
+
+  const rows: HomeCapacityRow[] = home
+    .map((person) => {
+      const level = person.level ?? null;
+      const track = trackFromTitle(person.accessTitle);
+      const vacationDays = vacationDaysInSprint(sprint, person.vacations);
+      const here = round2(jiraHere[person.accountId] ?? 0);
+      const lentRows = lent
+        .map((squad) => ({ squadName: squad.squadName, hours: round2(squad.hoursByAccount[person.accountId] ?? 0) }))
+        .filter((row) => row.hours > 0);
+      const lentTotal = lentRows.reduce((sum, row) => sum + row.hours, 0);
+      const capacity = level
+        ? personCapacity(sprint, reservedHours({ level, track }, activities, sprint, teamMembers), vacationDays, here + lentTotal)
+        : null;
+      return { accountId: person.accountId, name: person.name, title: person.accessTitle, level, track, vacationDays, jiraHere: here, lent: lentRows, capacity };
+    })
+    .sort((a, b) => a.name.localeCompare(b.name));
+
+  const borrowed = people
+    .filter((person) => person.borrowed && !person.removed)
+    .map((person) => ({
+      accountId: person.accountId,
+      name: person.name,
+      homeSquadName: person.homeSquadName,
+      jiraHere: round2(jiraHere[person.accountId] ?? 0),
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+
+  const counted = rows.flatMap((row) => (row.capacity ? [row.capacity] : []));
+  const sum = (pick: (row: PersonCapacity) => number) => round2(counted.reduce((total, row) => total + pick(row), 0));
+  return {
+    sprint,
+    rows,
+    borrowed,
+    teamMembers,
+    totals: {
+      members: counted.length,
+      available: sum((row) => row.available),
+      reserved: sum((row) => row.reserved),
+      vacation: sum((row) => row.vacation),
+      jira: sum((row) => row.jira),
+      remaining: sum((row) => row.remaining),
+      overCapacity: sum((row) => row.overCapacity),
+      flagged: counted.filter((row) => row.flagged).length,
+      needsLevel: rows.length - counted.length,
+    },
+  };
+};

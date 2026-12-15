@@ -42,6 +42,7 @@ const ROLE_ROWS: Array<{ action: string; reviewer: string; editor: string; em: s
 /** Pages in the left banner and what each one is for. */
 const PAGES: Array<{ name: string; desc: string }> = [
   { name: "Dashboard", desc: "Stories, hours, assignees, status, dates, Jira push and pull, Start New Sprint." },
+  { name: "Capacity", desc: "Each home person's sprint hours: reserved activities by level, days off and Jira sub-task estimates of the open sprint (also on squads that borrow them). Remaining never goes below 0; the rest is over capacity, and 🚩 marks people with nothing left. Refresh from Jira reads the open sprint again; Days off opens the same dialog as My People. People need a level in Access Control to be counted." },
   { name: "Timeline", desc: "Each story's phases on a calendar: FE/BE/Mobile → Integration → QC → Buffer → UAT → Production." },
   { name: "History", desc: "Every archived sprint, recalculated. An EM or super admin can Restore one; the live board is archived first." },
   { name: "Delivery", desc: "What the squad worked on and released in Jira for a date range, with Export to Excel. EM and super admin." },

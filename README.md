@@ -277,6 +277,7 @@ flowchart LR
 | --- | --- | --- | --- |
 | Sign in | `/sign-in` | Email + Jira API key, then pick a squad | Everyone |
 | Dashboard | `/` | The story board (see below), sprint window summary, **Start New Sprint** | All view · edit: EM, editor, super admin · new sprint: EM, super admin |
+| Capacity | `/capacity` | Each home person's sprint hours: reserved (shared activities by level and track), days off (dated vacations), Jira sub-task estimates here and lent to borrowing squads; remaining, over capacity, 🚩 when nothing is left; squad totals; borrowed people's hours here; **Refresh from Jira**; **Days off** opens the vacation dialog. The planning day counts as a working day (sprint planning fills it). People without a level are listed but not counted; product managers and senior EMs are left out | All squad roles view · days off: as on My People |
 | Timeline | `/timeline` | Gantt view of each story's phases: FE/BE/Mobile → Integration → QC → Buffer → UAT → Production | All |
 | History | `/history` | Archived sprints, recalculated; **Restore** one to the live board (the live board is archived first) | All view · restore: EM, super admin |
 | Delivery | `/delivery` | Jira-based delivery report for a date range, filters, **Export to Excel** | EM, super admin |
@@ -502,7 +503,7 @@ All routes are under `src/app/api/`. All except `/api/auth/*` need a session. Th
 | `/api/settings/app` | GET · PUT | Public · super admin | Allowed email domain (GET is public for the sign-in page) |
 | `/api/settings/board` | GET · PUT | Session · super admin | Shared board settings: mobile apps (ids never change; hide, never remove) and story statuses (a rename also renames stories; a used status cannot be removed) |
 | `/api/settings/capacity` | GET · PUT | Session · super admin | Shared reserved activities for the Capacity page (names unique; hours per level per sprint, per working day or per team member; which days) |
-| `/api/capacity/jira-hours` | GET · POST | Squad member (read access) | GET: the saved open-sprint Jira hours of the squad. POST: read Jira again with the caller's own Jira key and save (reuses a read from the last minute) |
+| `/api/capacity/jira-hours` | GET · POST | Squad member (read access) | GET: the saved open-sprint Jira hours of the squad, plus its home people's hours on squads that borrow them. POST: read Jira again for the squad and those borrowing squads with the caller's own Jira key and save (a squad read in the last minute is reused) |
 | `/api/settings/sprint` | GET · PUT | Session · super admin | Shared sprint settings (`apply: now / next_sprint`) |
 | `/api/tracker/config` | GET, PUT | Super admin | Squad tracker settings |
 | `/api/tracker/status` | GET | Session | Is the tracker connected |
@@ -718,7 +719,7 @@ In progress: **Capacity page** (replaces the reserved-hours sheet).
 - [x] 2. Shared activities editor (super admin): Squad → Sprint → Reserved activities (all squads); `GET/PUT /api/settings/capacity`
 - [x] 3. Level in Access (super admin; EM for their own squad): picker on each person card in Access Control, `PUT /api/access/level`
 - [x] 4. Jira open-sprint sub-task hours per squad (one search, saved per squad, `POST` to refresh; the button comes with the page in step 5)
-- [ ] 5. Capacity page next to Dashboard (flag, vacation button, lent hours)
+- [x] 5. Capacity page next to Dashboard (flag, vacation button, lent hours): `src/components/capacity/CapacityView.tsx`, numbers in `src/lib/capacity/squadCapacity.ts`; a refresh also reads the squads that borrow this squad's people
 - [ ] 6. Utilization boxes everywhere on the new numbers; development hours per day setting removed
 - [ ] 7. Scheduler plans story work on what each day has left after reserved activities
 - [ ] 8. End-to-end tests, Help and user guide

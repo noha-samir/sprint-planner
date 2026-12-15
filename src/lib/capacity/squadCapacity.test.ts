@@ -1,0 +1,126 @@
+/** The Capacity page's per-person rows and squad totals. */
+import { describe, expect, it } from "vitest";
+import type { ReservedActivity } from "./activities";
+import type { CapacitySprint } from "./capacity";
+import { buildSquadCapacity, capacitySprintFromConfig, type CapacityRosterPerson } from "./squadCapacity";
+import type { Config } from "@/lib/scheduler/types";
+
+const sprint: CapacitySprint = {
+  workingDays: ["2026-12-13", "2026-12-14", "2026-12-15", "2026-12-16", "2026-12-17", "2026-12-20", "2026-12-21", "2026-12-22", "2026-12-23", "2026-12-24"],
+  planningDay: "2026-12-13",
+  hoursPerDay: 8,
+};
+
+const all = (hours: number) => ({ hours, per: "sprint" as const });
+const activities: ReservedActivity[] = [
+  {
+    id: "planning",
+    name: "Planning",
+    group: "ceremony",
+    appliesTo: "all",
+    when: "planningDay",
+    notes: "",
+    hours: { junior: all(8), senior: all(8), staff: all(8), engineeringManager: all(8) },
+  },
+  {
+    id: "one-to-one",
+    name: "1-1",
+    group: "team",
+    appliesTo: "all",
+    when: "spread",
+    notes: "",
+    hours: { junior: all(1), senior: all(1), staff: all(1), engineeringManager: { hours: 1, per: "teamMember" } },
+  },
+  {
+    id: "monitor",
+    name: "Monitor",
+    group: "team",
+    appliesTo: "be",
+    when: "spread",
+    notes: "",
+    hours: { junior: all(2), senior: null, staff: null, engineeringManager: null },
+  },
+];
+
+const person = (overrides: Partial<CapacityRosterPerson> & { accountId: string }): CapacityRosterPerson => ({
+  name: overrides.accountId,
+  borrowed: false,
+  homeSquadName: "North",
+  accessTitle: "Backend",
+  level: "junior",
+  vacations: [],
+  ...overrides,
+});
+
+describe("buildSquadCapacity", () => {
+  const people = [
+    person({ accountId: "be", name: "Avery", vacations: [{ id: "v", startDate: "2026-12-16", endDate: "2026-12-19" }] }),
+    person({ accountId: "fe", name: "Blake", accessTitle: "Frontend", level: "senior" }),
+    person({ accountId: "em", name: "Casey", accessTitle: "Engineering Manager", level: "engineeringManager" }),
+    person({ accountId: "new", name: "Drew", level: null }),
+    person({ accountId: "pm", name: "Emery", accessTitle: "Product Manager", level: null }),
+    person({ accountId: "gone", name: "Finley", removed: true }),
+    person({ accountId: "guest", name: "Gray", borrowed: true, homeSquadName: "South" }),
+  ];
+  const result = buildSquadCapacity(sprint, people, activities, { be: 50, fe: 20, guest: 7 }, [
+    { squadId: "south", squadName: "South", hoursByAccount: { fe: 15, stranger: 3 } },
+  ]);
+
+  it("counts leveled home people, leaves out managers' teams, PMs and removed people", () => {
+    expect(result.rows.map((row) => row.name)).toEqual(["Avery", "Blake", "Casey", "Drew"]);
+    expect(result.teamMembers).toBe(2);
+  });
+
+  it("works out each person's hours, with vacation in the sprint and lent hours", () => {
+    const [avery, blake, casey, drew] = result.rows;
+    // Avery: 8 + 1 + 2 (BE) reserved, 2 vacation days (16th and 17th; the 18th and 19th are not working days here).
+    expect(avery).toMatchObject({ vacationDays: 2, jiraHere: 50, lent: [] });
+    expect(avery.capacity).toMatchObject({ reserved: 11, vacation: 16, jira: 50, remaining: 3, overCapacity: 0, flagged: false });
+    // Blake: 9 reserved; 20 here + 15 lent to South.
+    expect(blake.lent).toEqual([{ squadName: "South", hours: 15 }]);
+    expect(blake.capacity).toMatchObject({ reserved: 9, jira: 35, remaining: 36 });
+    // Casey (EM): 8 + 1 × 2 team members.
+    expect(casey.capacity).toMatchObject({ reserved: 10, remaining: 70 });
+    expect(drew.capacity).toBeNull();
+  });
+
+  it("lists borrowed people with their hours here, and adds up the squad", () => {
+    expect(result.borrowed).toEqual([{ accountId: "guest", name: "Gray", homeSquadName: "South", jiraHere: 7 }]);
+    expect(result.totals).toEqual({
+      members: 3,
+      available: 240,
+      reserved: 30,
+      vacation: 16,
+      jira: 85,
+      remaining: 109,
+      overCapacity: 0,
+      flagged: 0,
+      needsLevel: 1,
+    });
+  });
+
+  it("raises the flag at zero remaining and moves the rest to over capacity", () => {
+    const flagged = buildSquadCapacity(sprint, [person({ accountId: "be" })], activities, { be: 75 }, []);
+    expect(flagged.rows[0].capacity).toMatchObject({ remaining: 0, overCapacity: 6, flagged: true });
+    expect(flagged.totals).toMatchObject({ flagged: 1, overCapacity: 6 });
+  });
+});
+
+describe("capacitySprintFromConfig", () => {
+  it("keeps the planning day as a working day and skips holidays", () => {
+    const config = {
+      sprintStartDate: "2026-12-13",
+      sprintEndDate: "",
+      sprintWorkingDays: 10,
+      planningSunday: "2026-12-13",
+      weekendDays: [5, 6],
+      extraHolidays: ["2026-12-15"],
+      hoursPerDay: 8,
+    } as unknown as Config;
+    const result = capacitySprintFromConfig(config);
+    expect(result.planningDay).toBe("2026-12-13");
+    expect(result.workingDays).toHaveLength(9);
+    expect(result.workingDays).not.toContain("2026-12-15");
+    expect(result.hoursPerDay).toBe(8);
+  });
+});

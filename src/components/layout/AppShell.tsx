@@ -26,6 +26,7 @@ import {
 
 const tabs = [
   { href: "/", label: "Dashboard", icon: "📊" },
+  { href: "/capacity", label: "Capacity", icon: "⏱️" },
   { href: "/timeline", label: "Timeline", icon: "🕒" },
   { href: "/history", label: "History", icon: "🗂️" },
   { href: "/delivery", label: "Delivery", icon: "📦" },

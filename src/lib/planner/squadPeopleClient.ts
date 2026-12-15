@@ -1,4 +1,5 @@
 import { personTitleOrNull, type PersonTitle } from "@/lib/access/personTitle";
+import type { CapacityLevel } from "@/lib/capacity/activities";
 
 export type SquadPersonRecord = {
   accountId: string;
@@ -22,6 +23,8 @@ export type SquadPersonRecord = {
   jiraSyncError: string | null;
   /** True when both title and squad are saved. */
   tracked: boolean;
+  /** Capacity level from Access; null = needs a level. */
+  level?: CapacityLevel | null;
   lentHours: number;
   vacations: Array<{ id: string; startDate: string; endDate: string }>;
 };

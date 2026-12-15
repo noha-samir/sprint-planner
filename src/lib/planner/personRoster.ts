@@ -269,6 +269,7 @@ export const loadSquadPeople = async (squadId: string, options?: { includeDuplic
             role: true,
             squadId: true,
             title: true,
+            level: true,
             jiraSyncedAt: true,
             jiraSyncError: true,
             deletedAt: true,
@@ -310,6 +311,7 @@ export const loadSquadPeople = async (squadId: string, options?: { includeDuplic
         role: user.role,
         squadId: user.squadId,
         title: personTitleOrNull(user.title),
+        level: user.level ?? null,
         jiraSyncedAt: user.jiraSyncedAt,
         jiraSyncError: user.jiraSyncError,
       }];
@@ -332,6 +334,7 @@ export const loadSquadPeople = async (squadId: string, options?: { includeDuplic
       jiraSynced: Boolean(syncUser?.jiraSyncedAt),
       jiraSyncError: syncUser?.jiraSyncedAt ? null : syncUser?.jiraSyncError ?? null,
       tracked: personIsTracked(placement.accessTitle, accessSquadId),
+      level: placedUser?.level ?? null,
       removed,
       headerOnly: false,
     };
@@ -388,6 +391,7 @@ export const loadSquadPeople = async (squadId: string, options?: { includeDuplic
       onSquadAccess: true,
       accessSquadName: squadLabel,
       accessTitle: "Senior Engineering Manager",
+      level: null,
       accessSquadId: null,
       accessRole: user.role,
       hasAccessProfile: true,

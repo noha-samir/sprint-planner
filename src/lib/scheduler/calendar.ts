@@ -110,6 +110,9 @@ const isPlanningCycleSunday = (date: Date, config: Config): boolean => {
   return dayDiff >= 0 && dayDiff % 14 === 0;
 };
 
+/** True on the sprint's planning day (biweekly, anchored on the planning date). */
+export const isPlanningDay = (date: Date, config: Config): boolean => isPlanningCycleSunday(date, config);
+
 /** True for weekend days, planning days (biweekly) and configured extra holidays. */
 export const isNonWorkingDay = (date: Date, config: Config): boolean => {
   if (isWeekendDay(date, config)) {

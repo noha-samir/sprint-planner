@@ -85,10 +85,23 @@ test("the super admin sees the shared settings under Squad → Sprint", async ({
   await expect(page.getByRole("button", { name: "Save reserved activities" })).toBeDisabled();
 });
 
+test("an EM opens Capacity from the menu and sees the sprint and the squad totals", async ({ page, context }) => {
+  const errors = collectPageErrors(page);
+  await signIn(context, "em");
+  await page.goto("/");
+  await page.getByRole("link", { name: /Capacity/ }).first().click();
+  await expect(page).toHaveURL(/\/capacity/);
+  await expect(page.getByRole("heading", { name: "Capacity" })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText(/working days × \d+ h/)).toBeVisible();
+  await expect(page.getByRole("button", { name: /Refresh from Jira|Reading Jira/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Home people" })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
 test("every page opens without a page error", async ({ page, context }) => {
   const errors = collectPageErrors(page);
   await signIn(context, "admin");
-  for (const path of ["/", "/squad", "/history", "/timeline", "/delivery", "/docs", "/user-management"]) {
+  for (const path of ["/", "/capacity", "/squad", "/history", "/timeline", "/delivery", "/docs", "/user-management"]) {
     const response = await page.goto(path);
     expect(response?.status(), path).toBeLessThan(400);
     await page.waitForLoadState("networkidle");
