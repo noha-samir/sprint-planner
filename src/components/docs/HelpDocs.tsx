@@ -46,7 +46,7 @@ const PAGES: Array<{ name: string; desc: string }> = [
   { name: "Timeline", desc: "Each story's phases on a calendar: FE/BE/Mobile → Integration → QC → Buffer → UAT → Production." },
   { name: "History", desc: "Every archived sprint, recalculated. An EM or super admin can Restore one; the live board is archived first." },
   { name: "Delivery", desc: "What the squad worked on and released in Jira for a date range, with Export to Excel. EM and super admin." },
-  { name: "Squad → My People", desc: "Everyone on the squad by title, with capacity and load. An EM can Borrow someone from another squad." },
+  { name: "Squad → My People", desc: "Everyone on the squad by title, with each person's capacity (reserved, days off, Jira, hours left, 🚩). An EM can Borrow someone from another squad." },
   { name: "Squad → Vacations", desc: "Vacation calendar. Editors edit their own days off; an EM or super admin edits anyone on the squad." },
   {
     name: "Squad → Sprint",
@@ -208,11 +208,16 @@ export function HelpDocs() {
         <h2 className="text-lg font-bold text-slate-900">People utilization</h2>
         <ul className="list-disc space-y-2 pl-5 text-sm text-slate-700">
           <li>
-            Each working day is the shared hours per day: <strong>development hours</strong> (story work, counted in
-            Taken) plus <strong>preparations</strong> for the rest of the day (meetings, planning, stand-ups; reserved,
-            not in Taken). A super admin sets both under Squad → Sprint (8 and 6 by default).
+            My People cards and the person dialog show the same numbers as the Capacity page: sprint hours (working days ×
+            hours per day), minus <strong>reserved</strong> activities for the person&apos;s level, <strong>days off</strong>{" "}
+            and <strong>Jira</strong> sub-task estimates. What is left never goes below 0; anything beyond is over capacity,
+            and 🚩 means nothing is left. People without a level are not counted. <strong>Refresh from Jira</strong> reads
+            the open sprint again.
           </li>
-          <li>The planning day that opens a sprint is all meetings, so it is not a working day.</li>
+          <li>
+            On the board, the planning day that opens a sprint is all meetings, so it is not a working day. On the Capacity
+            page it counts, and sprint planning fills it.
+          </li>
           <li>
             The weekend (Friday and Saturday by default) and the production release times (after 16:00 a release moves to
             10:00 the next working day) are shared settings under Squad → Sprint. The planning day is the first working

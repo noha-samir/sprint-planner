@@ -1,17 +1,7 @@
 import { describe, expect, it } from "vitest";
-import type { Config, Resource } from "@/lib/scheduler/types";
-import { capacityHoursAfterVacation, expandDateRange } from "./personCapacity";
-import { personCapacitySummary, personCardResource, resolvePersonCard } from "./personCard";
+import type { Resource } from "@/lib/scheduler/types";
+import { personCardResource, resolvePersonCard } from "./personCard";
 import type { SquadPersonRecord } from "./squadPeopleClient";
-
-const config: Config = {
-  sprintStartDate: "2026-05-04",
-  planningSunday: "2026-05-03",
-  extraHolidays: [],
-  hoursPerDay: 6,
-  sprintWorkingDays: 10,
-  theme: "ocean",
-};
 
 const person = (overrides: Partial<SquadPersonRecord> & Pick<SquadPersonRecord, "accountId" | "name">): SquadPersonRecord => ({
   borrowed: false,
@@ -83,28 +73,5 @@ describe("personCardResource", () => {
 
   it("returns null when there is neither", () => {
     expect(personCardResource(null, null)).toBeNull();
-  });
-});
-
-describe("personCapacitySummary", () => {
-  it("subtracts days off and lent hours the same way as My People", () => {
-    const vacations = [{ id: "v1", startDate: "2026-05-04", endDate: "2026-05-05" }];
-    const homeCapacity = capacityHoursAfterVacation(
-      config,
-      vacations.flatMap((v) => expandDateRange(v.startDate, v.endDate)),
-    );
-    const summary = personCapacitySummary({ config, vacations, lentHours: 6, takenHours: 10 });
-    expect(summary.homeCapacity).toBe(homeCapacity);
-    expect(summary.loadHours).toBe(16);
-    expect(summary.hoursLeft).toBe(Math.max(0, homeCapacity - 16));
-    expect(summary.overloadHours).toBe(0);
-    expect(summary.utilizationPct).toBe(Math.round((10 / summary.devCapacityHours) * 100));
-  });
-
-  it("reports overload when taken plus lent passes capacity", () => {
-    const summary = personCapacitySummary({ config, vacations: [], lentHours: 0, takenHours: 1000 });
-    expect(summary.hoursLeft).toBe(0);
-    expect(summary.overloadHours).toBe(1000 - summary.homeCapacity);
-    expect(summary.utilizationPct).toBe(999);
   });
 });

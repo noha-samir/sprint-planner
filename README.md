@@ -281,7 +281,7 @@ flowchart LR
 | Timeline | `/timeline` | Gantt view of each story's phases: FE/BE/Mobile → Integration → QC → Buffer → UAT → Production | All |
 | History | `/history` | Archived sprints, recalculated; **Restore** one to the live board (the live board is archived first) | All view · restore: EM, super admin |
 | Delivery | `/delivery` | Jira-based delivery report for a date range, filters, **Export to Excel** | EM, super admin |
-| Squad → My People | `/squad?tab=people` | People by title, their capacity and load; **Borrow** a person from another squad | All view · borrow: EM, super admin |
+| Squad → My People | `/squad?tab=people` | People by title, each with the Capacity page's numbers (reserved, days off, Jira, hours left, 🚩) and **Refresh from Jira**; **Borrow** a person from another squad | All view · borrow: EM, super admin |
 | Squad → Vacations | `/squad?tab=vacation` | Vacation calendar per person | EM and super admin edit anyone; editors edit their own |
 | Squad → Sprint | `/squad?tab=sprint` | This squad's sprint dates and release order; **shared** sprint settings (hours per day, development hours per day, start time, length, public holidays), mobile apps, story statuses and reserved activities | Squad sprint: EM · shared settings: super admin (others view) |
 | Squad → Jira fields | `/squad?tab=jira` | Jira site, project, field ids, issue types left out of Delivery | Super admin |
@@ -671,7 +671,7 @@ Tests sit next to the code (`*.test.ts`). There are no route, proxy or end-to-en
 | I want to change... | Look in |
 | --- | --- |
 | How dates are calculated | `src/lib/scheduler/engine.ts`, `calendar.ts`, `statusReplan.ts` |
-| Capacity and utilization | `src/lib/scheduler/capacityBreakdown.ts`, `utilization.ts`, `src/lib/planner/sprintCapacity.ts` |
+| Capacity and utilization | `src/lib/capacity/` (numbers, Jira hours, settings), `src/components/capacity/` (page, shared box, `useSquadCapacity`), `src/lib/scheduler/utilization.ts`, `src/lib/planner/sprintCapacity.ts` |
 | Shared sprint settings (hours, holidays, weekend, release times) | `src/lib/scheduler/sharedSprintSettings.ts`, `src/lib/planner/sprintSettingsStore.ts`, `src/app/api/settings/sprint/` |
 | Shared board settings (mobile apps, story statuses) | `src/lib/settings/boardSettings.ts`, `src/lib/settings/boardSettingsStore.ts`, `src/app/api/settings/board/` |
 | What gets saved and how | `src/lib/authz/squadStorage.ts`, `src/components/sync/PlannerServerSync.tsx`, `src/store/usePlannerStore.ts` |
@@ -720,7 +720,7 @@ In progress: **Capacity page** (replaces the reserved-hours sheet).
 - [x] 3. Level in Access (super admin; EM for their own squad): picker on each person card in Access Control, `PUT /api/access/level`
 - [x] 4. Jira open-sprint sub-task hours per squad (one search, saved per squad, `POST` to refresh; the button comes with the page in step 5)
 - [x] 5. Capacity page next to Dashboard (flag, vacation button, lent hours): `src/components/capacity/CapacityView.tsx`, numbers in `src/lib/capacity/squadCapacity.ts`; a refresh also reads the squads that borrow this squad's people
-- [ ] 6. Utilization boxes everywhere on the new numbers; development hours per day setting removed
+- [x] 6. Utilization boxes everywhere on the new numbers (My People cards, EM card, person dialog: `PersonCapacityBox` in `src/components/capacity/capacityParts.tsx`, data from `useSquadCapacity`); development hours per day setting removed (column kept, unused)
 - [ ] 7. Scheduler plans story work on what each day has left after reserved activities
 - [ ] 8. End-to-end tests, Help and user guide
 
@@ -810,7 +810,7 @@ In progress: **Capacity page** (replaces the reserved-hours sheet).
 | A-2 | Medium | ✅ (parts 1–5) No squad id is built into the code. A super admin edits, under Squad → Sprint: weekend days (the release warning and the planning day follow from them) and the production cutoff and next-day release times (same apply mode as the hours); the mobile apps (rename, add, hide; stored ids never change); the story statuses (names match Jira, each behaves like a built-in status; a rename also renames stories). Squad ids come from squad names (new squads, and a one-time migration for the `squad-N` ones) | Settings edited by the super admin |
 | A-3 | Medium | ✅ One person service: routes use `@/lib/people` (join, borrow, move home, choose home, Access person, days off). The PersonHome row is written only by `src/lib/people/personHomeStore.ts`, enforced by ESLint. One Jira client (`jiraFetch` / `jiraAgileFetch`). Each flow keeps its own rules | Done |
 | A-4 | Medium | ✅ `deliveryReport.ts`, `bulkTaskPaste.ts`, `squadStorage.ts`, `engine.ts`, `pullFromJira.ts`, `deliveryReportFetch.ts`, `usePlannerStore.ts` (→ `store/planner/`, task and people actions as slices: 860 → 430 lines), `TaskTable.tsx` (→ `taskTable/`), and the My People, Delivery and User Management pages are split into modules (pure moves) | Done |
-| A-5 | Medium | ✅ Development hours per day are a shared setting (`SprintSettings.devHoursPerDay`, default 6, Squad → Sprint). Preparation hours are the rest of the day, so the split always adds up to the hours per day | Done |
+| A-5 | Medium | ✅ Replaced by the Capacity page: reserved activities per level take the place of the development-hours split. The setting is gone from the app; the unused `SprintSettings.devHoursPerDay` column is kept (no destructive migration) | Done |
 | A-6 | Low | ✅ Every exported function has a short doc comment and every file has a header (155 functions, 54 headers added; comments only) | Keep it up in new code |
 | A-7 | Low | ✅ All 33 fixed: the frozen "needs push" order is now state, so nothing reads a ref while rendering | Done |
 | A-8 | Medium | ✅ The Delivery report groups statuses through the saved status list: an added or renamed status counts as the built-in status it behaves like | `normalizeStatus` in `src/lib/integrations/jira/delivery/statuses.ts` |

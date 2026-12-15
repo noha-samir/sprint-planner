@@ -3,6 +3,8 @@
 /** My People tab: the open squad's people grouped by title. */
 import { useCallback, useEffect, useMemo, useState, type KeyboardEvent, type ReactNode } from "react";
 import { useSession } from "next-auth/react";
+import { PersonCapacityBox } from "@/components/capacity/capacityParts";
+import { useSquadCapacity } from "@/components/capacity/useSquadCapacity";
 import { PersonTitleTag } from "@/components/common/PersonTitleTag";
 import { sessionCapabilities } from "@/lib/access/control";
 import { personTitlePhaseClass, type PersonTitle } from "@/lib/access/personTitle";
@@ -12,18 +14,12 @@ import { ResourceInsightModal } from "@/components/resources/ResourceInsightModa
 import { useCanEditVacation } from "@/components/resources/useCanEditVacation";
 import { useSquadPeople } from "@/components/resources/useSquadPeople";
 import { expandDateRange, summarizeVacationRanges } from "@/lib/planner/personCapacity";
-import { personCapacitySummary, TITLE_BY_RESOURCE_TYPE } from "@/lib/planner/personCard";
+import { TITLE_BY_RESOURCE_TYPE } from "@/lib/planner/personCard";
 import {
   refreshSquadPeople,
   refreshSquadPeopleDuplicates,
   type SquadPersonRecord,
 } from "@/lib/planner/squadPeopleClient";
-import { getSprintWorkingDayCountInWindow, totalWorkingHoursForSprint } from "@/lib/scheduler/calendar";
-import {
-  DEFAULT_DEV_HOURS_PER_DAY,
-  sprintCapacityBreakdown,
-} from "@/lib/scheduler/capacityBreakdown";
-import { useSharedSprintSettings } from "@/lib/planner/sharedSprintSettingsClient";
 import type { Resource } from "@/lib/scheduler/types";
 import { usePlannerStore } from "@/store/usePlannerStore";
 import {
@@ -45,7 +41,6 @@ export function MyPeoplePage() {
   const boardSquadId = usePlannerStore((state) => state.boardSquadId);
   const resources = usePlannerStore((state) => state.resources);
   const config = usePlannerStore((state) => state.config);
-  const sprintUtilization = usePlannerStore((state) => state.sprintUtilization);
   const addMappedResource = usePlannerStore((state) => state.addMappedResource);
   const applyPeopleSchedule = usePlannerStore((state) => state.applyPeopleSchedule);
   const caps = sessionCapabilities(session, activeSquadId);
@@ -70,10 +65,11 @@ export function MyPeoplePage() {
 
   const squadHeaders = useMemo((): Record<string, string> => (activeSquadId ? { "x-squad-id": activeSquadId } : {}), [activeSquadId]);
   const boardReady = !activeSquadId || boardSquadId === activeSquadId;
-  const sprintWorkingDays = getSprintWorkingDayCountInWindow(config);
-  const totalWorkingHours = totalWorkingHoursForSprint(config);
-  const devHoursPerDay = useSharedSprintSettings().settings?.devHoursPerDay ?? DEFAULT_DEV_HOURS_PER_DAY;
-  const capacityBreakdown = sprintCapacityBreakdown(config, sprintWorkingDays, totalWorkingHours, devHoursPerDay);
+  const { sprint, capacity, jira, refreshing, refresh, jiraError } = useSquadCapacity();
+  const capacityRow = useCallback(
+    (accountId: string) => capacity?.rows.find((row) => row.accountId === accountId) ?? (capacity ? null : undefined),
+    [capacity],
+  );
 
   const resourceByName = useMemo(
     () => new Map<string, Resource>((boardReady ? resources : []).map((row) => [row.name.trim().toLowerCase(), row])),
@@ -205,6 +201,12 @@ export function MyPeoplePage() {
     },
   });
 
+  const capacityBox = (person: SquadPersonRecord) => {
+    const row = capacityRow(person.accountId);
+    if (row === null) return <p className="text-[11px] text-slate-500">Not counted in capacity.</p>;
+    return <PersonCapacityBox row={row} onHow={() => setCalcInfoOpen(true)} />;
+  };
+
   const renderHeaderCard = (person: SquadPersonRecord, emphasized: boolean, allowDaysOff: boolean) => (
     <div
       key={person.accountId}
@@ -219,27 +221,16 @@ export function MyPeoplePage() {
         <RemovedTag person={person} />
         {allowDaysOff && !person.headerOnly ? daysOffButton(person) : null}
       </div>
+      {emphasized && !person.headerOnly && !person.removed ? (
+        <div className="mt-1.5 rounded-lg border border-white/40 bg-white/50 p-1.5">
+          {capacityBox(person)}
+        </div>
+      ) : null}
     </div>
   );
 
   const renderTeamCard = (person: SquadPersonRecord, phaseClass: string) => {
     const resource = resourceForPerson(person);
-    const sprintUtil = resource
-      ? sprintUtilization.perMember.find((entry) => entry.name === resource.name && entry.type === resource.type)
-      : undefined;
-    const originUtil = resource
-      ? sprintUtilization.perMemberByOrigin.find((entry) => entry.name === resource.name && entry.type === resource.type)
-      : undefined;
-    const takenHours = sprintUtil?.takenHours ?? 0;
-    const newSprintTaken = originUtil?.newSprintTakenHours ?? 0;
-    const carryOverTaken = originUtil?.carryOverTakenHours ?? 0;
-    const { homeCapacity, loadHours, hoursLeft, overloadHours, utilizationPct } = personCapacitySummary({
-      config,
-      vacations: person.vacations,
-      lentHours: person.lentHours,
-      takenHours,
-      devHoursPerDay,
-    });
     return (
       <div
         key={person.accountId}
@@ -256,40 +247,7 @@ export function MyPeoplePage() {
           </div>
           {daysOffButton(person)}
         </div>
-        <div className="mt-1 space-y-1 rounded-lg border border-white/40 bg-white/50 p-1.5">
-          <div className="grid min-w-0 grid-cols-3 gap-1 text-[9px]">
-            <div className="rounded-md border border-white/50 bg-white/70 px-1.5 py-1">
-              <div className="font-semibold text-slate-700">Carried / New / Left</div>
-              <div className="font-bold tabular-nums text-slate-900">
-                {`${Math.round(carryOverTaken)} / ${Math.round(newSprintTaken)} / ${Math.round(hoursLeft)}`}
-              </div>
-              <div className="mt-0.5 text-[8px] leading-tight text-slate-600">{`Lent ${Math.round(person.lentHours)}h`}</div>
-            </div>
-            <div className="rounded-md border border-white/50 bg-white/70 px-1.5 py-1">
-              <div className="font-semibold text-slate-700">Util %</div>
-              <div className="font-bold tabular-nums text-slate-900">{utilizationPct}%</div>
-            </div>
-            <div className="rounded-md border border-white/50 bg-white/70 px-1.5 py-1">
-              <div className="font-semibold text-slate-700">Total</div>
-              <div className="font-bold tabular-nums text-slate-900">{Math.round(totalWorkingHours)}h</div>
-              <button
-                type="button"
-                className="mt-0.5 block w-full text-center text-[8px] font-semibold text-blue-800 underline"
-                onClick={(event) => {
-                  event.stopPropagation();
-                  setCalcInfoOpen(true);
-                }}
-              >
-                How?
-              </button>
-            </div>
-          </div>
-          {loadHours > homeCapacity ? (
-            <div className="flex justify-end">
-              <span className="tag bg-yellow-100 text-[9px] text-yellow-700">Overload +{Math.round(overloadHours)}h</span>
-            </div>
-          ) : null}
-        </div>
+        <div className="mt-1 rounded-lg border border-white/40 bg-white/50 p-1.5">{capacityBox(person)}</div>
       </div>
     );
   };
@@ -345,11 +303,30 @@ export function MyPeoplePage() {
         <p className="text-sm text-slate-500">
           {peopleBody ? `${onSquadCount} ${onSquadCount === 1 ? "person" : "people"} on this squad.` : "Loading people…"}
         </p>
-        {canBorrow ? (
-          <button type="button" className="btn-secondary px-2.5 py-1.5 text-xs" onClick={() => setBorrowOpen(true)}>
-            Borrow
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-[12px] text-slate-500">
+            {jiraError
+              ? jiraError
+              : jira?.hours
+                ? `Jira hours read ${new Date(jira.hours.fetchedAt).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}`
+                : refreshing
+                  ? "Reading the open sprint…"
+                  : "Jira hours not read yet"}
+          </span>
+          <button
+            type="button"
+            className="btn-secondary px-2.5 py-1.5 text-xs"
+            disabled={refreshing || !activeSquadId}
+            onClick={() => void refresh()}
+          >
+            {refreshing ? "Reading Jira…" : "Refresh from Jira"}
           </button>
-        ) : null}
+          {canBorrow ? (
+            <button type="button" className="btn-secondary px-2.5 py-1.5 text-xs" onClick={() => setBorrowOpen(true)}>
+              Borrow
+            </button>
+          ) : null}
+        </div>
       </div>
 
       {banner ? (
@@ -457,14 +434,7 @@ export function MyPeoplePage() {
       ) : null}
 
       {calcInfoOpen ? (
-        <CapacityCalcDialog
-          config={config}
-          capacityBreakdown={capacityBreakdown}
-          sprintWorkingDays={sprintWorkingDays}
-          totalWorkingHours={totalWorkingHours}
-          devHoursPerDay={devHoursPerDay}
-          onClose={() => setCalcInfoOpen(false)}
-        />
+        <CapacityCalcDialog sprint={sprint} onClose={() => setCalcInfoOpen(false)} />
       ) : null}
 
       <ResourceInsightModal

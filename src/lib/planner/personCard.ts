@@ -1,9 +1,7 @@
 import { resourceTypeFromPersonTitle, type PersonTitle } from "@/lib/access/personTitle";
-import { capacityHoursAfterVacation, expandDateRange, type VacationSpan } from "@/lib/planner/personCapacity";
 import { matchPlannerPerson, matchResourceByAssigneeLabel } from "@/lib/planner/resourceIdentity";
 import type { SquadPersonRecord } from "@/lib/planner/squadPeopleClient";
-import { devCapacityFromAssignedHours } from "@/lib/scheduler/capacityBreakdown";
-import type { Config, Resource, ResourceType } from "@/lib/scheduler/types";
+import type { Resource, ResourceType } from "@/lib/scheduler/types";
 
 /** People title implied by a board capacity row, for people whose profile has no title yet. */
 export const TITLE_BY_RESOURCE_TYPE: Partial<Record<ResourceType, PersonTitle>> = {
@@ -89,44 +87,5 @@ export const personCardResource = (
     name: person.name,
     type: person.accessTitle ? resourceTypeFromPersonTitle(person.accessTitle) : "OtherSquad",
     jiraAccountId: person.accountId,
-  };
-};
-
-export type PersonCapacitySummary = {
-  /** Sprint hours after this person's days off. */
-  homeCapacity: number;
-  /** Hours taken here plus hours lent to other squads. */
-  loadHours: number;
-  hoursLeft: number;
-  devCapacityHours: number;
-  overloadHours: number;
-  utilizationPct: number;
-};
-
-/**
- * Home-squad capacity for a person, as shown on My People and on the person card.
- * @param input - Squad calendar, days off, hours lent to other squads, and hours taken on this board.
- * @returns Capacity, load, hours left, dev capacity, overload, and utilization percent.
- */
-export const personCapacitySummary = (input: {
-  config: Config;
-  vacations: VacationSpan[];
-  lentHours: number;
-  takenHours: number;
-  /** Shared development hours per day; defaults to 6. */
-  devHoursPerDay?: number;
-}): PersonCapacitySummary => {
-  const vacationDates = input.vacations.flatMap((row) => expandDateRange(row.startDate, row.endDate));
-  const homeCapacity = capacityHoursAfterVacation(input.config, vacationDates);
-  const loadHours = input.takenHours + input.lentHours;
-  const devCapacityHours = devCapacityFromAssignedHours(homeCapacity, input.config.hoursPerDay, input.devHoursPerDay);
-  return {
-    homeCapacity,
-    loadHours,
-    hoursLeft: Math.max(0, homeCapacity - loadHours),
-    devCapacityHours,
-    overloadHours: Math.max(0, loadHours - homeCapacity),
-    utilizationPct:
-      devCapacityHours > 0 ? Math.min(999, Math.round((input.takenHours / devCapacityHours) * 100)) : 0,
   };
 };

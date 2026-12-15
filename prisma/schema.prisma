@@ -95,9 +95,9 @@ model AppConfig {
 /// Each squad's SprintConfig holds the copy its current sprint runs on; a new sprint copies these values.
 model SprintSettings {
   id                     Int             @id @default(1)
-  /// Working hours per person per day, breaks and meetings included (development is 6 of 8).
+  /// Working hours per person per day, breaks and meetings included.
   hoursPerDay            Int             @default(8)
-  /// Development (story) hours inside each working day; the rest is breaks, meetings and stand-ups.
+  /// No longer used (reserved activities on the Capacity page replaced it). Kept so no data is dropped.
   devHoursPerDay         Int             @default(6)
   /// First working hour of the day (local).
   workdayStartHour       Int             @default(10)

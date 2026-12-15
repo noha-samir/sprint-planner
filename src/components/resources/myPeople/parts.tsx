@@ -1,12 +1,12 @@
 /** Presentational pieces of the My People tab: the Removed tag, the duplicate home-squad notice, and the capacity explainer. */
-import { capacityDayBreakdownCopy, sprintCapacityBreakdown } from "@/lib/scheduler/capacityBreakdown";
+import Link from "next/link";
+import type { CapacitySprint } from "@/lib/capacity/capacity";
 import {
   refreshSquadPeople,
   setSquadPeopleDuplicates,
   type SquadPeopleBody,
   type SquadPersonRecord,
 } from "@/lib/planner/squadPeopleClient";
-import type { Config } from "@/lib/scheduler/types";
 
 /** "Removed" tag for a person no longer in Access; renders nothing otherwise. */
 export function RemovedTag({ person }: { person: SquadPersonRecord }) {
@@ -75,22 +75,9 @@ export function DuplicateHomesNotice({
   );
 }
 
-/** The "How?" explainer for the capacity and utilization numbers on a person card. */
-export function CapacityCalcDialog({
-  config,
-  capacityBreakdown,
-  sprintWorkingDays,
-  totalWorkingHours,
-  devHoursPerDay,
-  onClose,
-}: {
-  config: Config;
-  capacityBreakdown: ReturnType<typeof sprintCapacityBreakdown>;
-  sprintWorkingDays: number;
-  totalWorkingHours: number;
-  devHoursPerDay: number;
-  onClose: () => void;
-}) {
+/** The "How?" explainer for the capacity numbers on a person card (the same numbers as the Capacity page). */
+export function CapacityCalcDialog({ sprint, onClose }: { sprint: CapacitySprint; onClose: () => void }) {
+  const days = sprint.workingDays.length;
   return (
     <div
       className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-900/50 p-4"
@@ -102,23 +89,39 @@ export function CapacityCalcDialog({
         onClick={(event) => event.stopPropagation()}
         role="dialog"
         aria-modal="true"
+        aria-labelledby="capacity-calc-title"
       >
-        <h3 className="text-base font-semibold text-slate-900">Capacity & utilization</h3>
-        <div className="mt-2 space-y-1 text-[12px] text-slate-700">
-          <p>
-            Working days: <span className="font-bold">{sprintWorkingDays}</span>
-          </p>
-          <p>
-            Total: <span className="font-bold">{Math.round(totalWorkingHours)}h</span> ({sprintWorkingDays} × {config.hoursPerDay}h/day)
-          </p>
-          <p>
-            Dev: <span className="font-bold">{capacityBreakdown.devHours}h</span> · Preparations:{" "}
-            <span className="font-bold">{capacityBreakdown.prepHours}h</span>
-          </p>
-          <p className="text-slate-600">{capacityDayBreakdownCopy(config.hoursPerDay, devHoursPerDay)}</p>
-          <p className="text-slate-600">Taken / Rem uses dev capacity only. UAT and Production stories are excluded from Taken.</p>
-        </div>
-        <div className="mt-3 flex justify-end">
+        <h3 id="capacity-calc-title" className="text-base font-semibold text-slate-900">
+          How capacity is counted
+        </h3>
+        <ul className="mt-2 list-disc space-y-1 pl-4 text-[12px] text-slate-700">
+          <li>
+            <span className="font-semibold">Sprint hours:</span> {days} working days × {sprint.hoursPerDay} h ={" "}
+            <span className="font-bold">{days * sprint.hoursPerDay} h</span>. Public holidays are left out; the planning
+            day counts.
+          </li>
+          <li>
+            <span className="font-semibold">Reserved:</span> meetings and other shared activities for the person&apos;s
+            level and track (set by a super admin under Config).
+          </li>
+          <li>
+            <span className="font-semibold">Days off:</span> working days off in the sprint × {sprint.hoursPerDay} h.
+          </li>
+          <li>
+            <span className="font-semibold">Jira:</span> sub-task estimates (Development Estimate, else Original
+            Estimate) on stories and technical stories in the open sprint, on this squad and on squads that borrow the
+            person.
+          </li>
+          <li>
+            <span className="font-semibold">Left:</span> sprint hours − reserved − days off − Jira, never below 0.
+            Anything beyond is <span className="font-semibold">over capacity</span>; 🚩 means nothing is left.
+          </li>
+          <li>People without a level in Access Control are not counted.</li>
+        </ul>
+        <div className="mt-3 flex justify-end gap-2">
+          <Link href="/capacity" className="btn-secondary px-3 py-1.5 text-[12px]" onClick={onClose}>
+            Open Capacity
+          </Link>
           <button type="button" className="btn-primary px-3 py-1.5 text-[12px]" onClick={onClose}>
             Close
           </button>

@@ -22,7 +22,6 @@ export const readSharedSprintSettings = async (): Promise<SharedSprintSettings> 
   ]);
   return {
     hoursPerDay: row?.hoursPerDay ?? SPRINT_SETTINGS_DEFAULTS.hoursPerDay,
-    devHoursPerDay: row?.devHoursPerDay ?? SPRINT_SETTINGS_DEFAULTS.devHoursPerDay,
     workdayStartHour: row?.workdayStartHour ?? SPRINT_SETTINGS_DEFAULTS.workdayStartHour,
     sprintWorkingDays: row?.sprintWorkingDays ?? SPRINT_SETTINGS_DEFAULTS.sprintWorkingDays,
     defaultReleaseStrategy: row?.defaultReleaseStrategy ?? SPRINT_SETTINGS_DEFAULTS.defaultReleaseStrategy,
@@ -54,7 +53,6 @@ export const writeSharedSprintSettings = async (
   const squadsUpdated = await prisma.$transaction(async (tx) => {
     const values = {
       hoursPerDay: settings.hoursPerDay,
-      devHoursPerDay: settings.devHoursPerDay,
       workdayStartHour: settings.workdayStartHour,
       sprintWorkingDays: settings.sprintWorkingDays,
       defaultReleaseStrategy: settings.defaultReleaseStrategy,
@@ -107,8 +105,7 @@ export const writeSharedSprintSettings = async (
 
 /**
  * Full sprint capacity (total hours) for one person on a squad's current sprint:
- * hours per day × working days, after the planning day and holidays. Development time is
- * the shared development-hours share of this (see capacityBreakdown). Uses the shared settings when the squad
+ * hours per day × working days, after the planning day and holidays. Uses the shared settings when the squad
  * has no sprint yet.
  */
 export const squadSprintCapacityHours = async (squadId: string): Promise<number> => {

@@ -1,21 +1,17 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
 import { usePathname } from "next/navigation";
 import { sessionCapabilities } from "@/lib/access/control";
 import { personTitleOrNull, type PersonTitle } from "@/lib/access/personTitle";
-import { getSprintWorkingDayCountInWindow, totalWorkingHoursForSprint } from "@/lib/scheduler/calendar";
-import {
-  capacityDayBreakdownCopy,
-  DEFAULT_DEV_HOURS_PER_DAY,
-  devCapacityFromAssignedHours,
-  sprintCapacityBreakdown,
-} from "@/lib/scheduler/capacityBreakdown";
+import { formatHours, PersonCapacityBox } from "@/components/capacity/capacityParts";
+import { useSquadCapacity } from "@/components/capacity/useSquadCapacity";
+import { CapacityCalcDialog } from "@/components/resources/myPeople/parts";
 import { PersonTitleTag } from "@/components/common/PersonTitleTag";
 import { useSquadPeople } from "@/components/resources/useSquadPeople";
 import { carriedHoursPatch, summarizeVacationRanges } from "@/lib/planner/personCapacity";
 import {
-  personCapacitySummary,
   personCardResource,
   resolvePersonCard,
   TITLE_BY_RESOURCE_TYPE,
@@ -31,7 +27,6 @@ import type { Resource } from "@/lib/scheduler/types";
 import { useSession } from "next-auth/react";
 import { usePlannerStore } from "@/store/usePlannerStore";
 import { safeStoryHref } from "@/lib/ui/safeStoryHref";
-import { useSharedSprintSettings } from "@/lib/planner/sharedSprintSettingsClient";
 
 type Props = {
   /** Assignee label clicked on the dashboard. */
@@ -136,8 +131,10 @@ export function ResourceInsightModal({ resourceName = null, accountId = null, on
   const { data: session } = useSession();
   const activeSquadId = usePlannerStore((state) => state.activeSquadId);
   const canEditHours = Boolean(sessionCapabilities(session, activeSquadId)?.canWrite);
-  const { resources, tasks, config, sprintUtilization, updateTask } = usePlannerStore();
+  const { resources, tasks, config, updateTask } = usePlannerStore();
   const peopleBody = useSquadPeople();
+  const { sprint, capacity } = useSquadCapacity();
+  const [calcInfoOpen, setCalcInfoOpen] = useState(false);
 
   // The person profile (title, squad, days off, lent hours) is the source of truth; the board row only
   // carries utilization. A profile with no board row still gets a full card.
@@ -154,10 +151,6 @@ export function ResourceInsightModal({ resourceName = null, accountId = null, on
     ? resourceDisplayName(boardResource)
     : person?.name ?? resolvedResourceName;
   const linksOnly = isLinksOnlyResource(resource, personTitle);
-  const sprintWorkingDays = getSprintWorkingDayCountInWindow(config);
-  const totalWorkingHours = totalWorkingHoursForSprint(config);
-  const devHoursPerDay = useSharedSprintSettings().settings?.devHoursPerDay ?? DEFAULT_DEV_HOURS_PER_DAY;
-  const capacity = sprintCapacityBreakdown(config, sprintWorkingDays, totalWorkingHours, devHoursPerDay);
 
   const assignedTasks: ResourceInsightTaskRow[] = resource
     ? buildResourceInsightTaskRows(tasks, resource, resources).sort((a, b) => {
@@ -170,51 +163,23 @@ export function ResourceInsightModal({ resourceName = null, accountId = null, on
   const activeTasks = assignedTasks.filter((row) => !row.pastDev);
   const pastDevTasks = assignedTasks.filter((row) => row.pastDev);
 
-  const sprintUtil = sprintUtilization.perMember.find(
-    (entry) => entry.name === resolvedResourceName && entry.type === resource?.type,
-  );
-  const originUtil = sprintUtilization.perMemberByOrigin.find(
-    (entry) => entry.name === resolvedResourceName && entry.type === resource?.type,
-  );
   const activeSplit = sumResourceInsightHoursByOrigin(activeTasks);
-  // No board row means the scheduler has no utilization entry; count the stories listed on the card instead.
-  const takenHours = sprintUtil
-    ? sprintUtil.takenHours
-    : boardResource
-      ? 0
-      : activeSplit.newHours + activeSplit.carryHours;
-  const newSprintTaken = originUtil?.newSprintTakenHours ?? (boardResource ? 0 : activeSplit.newHours);
-  const carryOverTaken = originUtil?.carryOverTakenHours ?? (boardResource ? 0 : activeSplit.carryHours);
 
   const borrowed = person
     ? person.borrowed
     : (config.borrowedPeople ?? []).some(
         (name) => name.trim().toLowerCase() === resolvedResourceName.trim().toLowerCase(),
       );
-  const lentHours = person
-    ? person.lentHours
-    : Object.entries(config.personLentHours ?? {}).find(
-        ([name]) => name.trim().toLowerCase() === resolvedResourceName.trim().toLowerCase(),
-      )?.[1] ?? 0;
   const vacations = person?.vacations ?? [];
   const daysOff = summarizeVacationRanges(config, vacations).workingDayKeys.length;
 
-  // Home people: same numbers as their My People card. Borrowed people: the hours they join this squad with.
-  const home = personCapacitySummary({ config, vacations, lentHours, takenHours, devHoursPerDay });
-  const borrowedJoinHours = Math.max(
-    0,
-    Math.min(totalWorkingHours, boardResource?.ourSquadHours ?? boardResource?.capacityHours ?? 0),
-  );
-  const borrowedDevCapacity = devCapacityFromAssignedHours(borrowedJoinHours, config.hoursPerDay, devHoursPerDay);
-  const hoursHere = borrowed ? borrowedJoinHours : Math.max(0, home.homeCapacity - lentHours);
-  const devCapacityHours = borrowed ? borrowedDevCapacity : home.devCapacityHours;
-  const remainingHours = borrowed ? Math.max(0, borrowedDevCapacity - takenHours) : home.hoursLeft;
-  const overloadHours = borrowed ? Math.max(0, takenHours - borrowedDevCapacity) : home.overloadHours;
-  const utilizationPct = borrowed
-    ? borrowedDevCapacity > 0
-      ? Math.min(999, Math.round((takenHours / borrowedDevCapacity) * 100))
-      : 0
-    : home.utilizationPct;
+  // Same numbers as the Capacity page and the My People card.
+  const capacityAccountId = person?.accountId ?? boardResource?.jiraAccountId?.trim() ?? "";
+  const homeCapacityRow = capacityAccountId ? capacity?.rows.find((row) => row.accountId === capacityAccountId) : undefined;
+  const borrowedCapacityRow = capacityAccountId
+    ? capacity?.borrowed.find((row) => row.accountId === capacityAccountId)
+    : undefined;
+  const capacityLoading = !capacity && Boolean(person) && !person?.borrowed && !person?.headerOnly && !linksOnly;
   const hourSplit = activeSplit;
   const newTasks = activeTasks.filter((row) => row.origin === "new");
   const carryTasks = activeTasks.filter((row) => row.origin === "carry");
@@ -276,72 +241,19 @@ export function ResourceInsightModal({ resourceName = null, accountId = null, on
           ) : null}
           {resource ? (
             <>
-              {linksOnly ? null : (
-                <div className="mt-1.5 grid min-w-0 flex-1 grid-cols-2 gap-1.5">
-                  <div className="flex flex-col items-center gap-1 rounded-lg border border-white/40 bg-white/50 px-2 py-1.5">
-                    <span className="text-center text-[10px] font-semibold leading-tight text-slate-800">
-                      {borrowed ? "Joins with" : "Hours in our squad"}
-                    </span>
-                    <div className="field-input w-full min-w-0 cursor-default bg-white/90 px-2 py-1 text-center text-[13px] font-semibold tabular-nums text-slate-900">
-                      {Math.round(hoursHere)}h
-                    </div>
-                  </div>
-                  <div className="flex flex-col items-center gap-1 rounded-lg border border-white/40 bg-white/50 px-2 py-1.5">
-                    <span className="text-center text-[10px] font-semibold leading-tight text-slate-800">
-                      {borrowed ? "Borrowed" : "Lent"}
-                    </span>
-                    <div className="flex items-baseline justify-center gap-0.5 tabular-nums text-sm font-bold text-slate-900">
-                      {borrowed ? (
-                        <span className="text-[12px] font-semibold text-slate-800">
-                          {person?.homeSquadName ? `From ${person.homeSquadName}` : "From another squad"}
-                        </span>
-                      ) : (
-                        <>
-                          <span>{Math.round(lentHours)}</span>
-                          <span className="text-[12px] font-semibold text-slate-800">h</span>
-                        </>
-                      )}
-                    </div>
-                  </div>
-                  <div className="flex flex-col gap-0.5 rounded-lg border border-white/40 bg-white/50 px-2 py-1.5">
-                    <span className="text-[10px] font-semibold leading-tight text-slate-800">Total working hours</span>
-                    <div className="text-left text-[10px] tabular-nums text-slate-900">
-                      <span className="font-bold">{Math.round(totalWorkingHours)}</span>h (
-                      <span className="font-bold">{sprintWorkingDays}</span> days ×{" "}
-                      <span className="font-bold">{config.hoursPerDay}</span>h/day)
-                    </div>
-                    <div className="text-left text-[10px] text-slate-700">
-                      Dev: <span className="font-bold">{capacity.devHours}</span>h · Prep:{" "}
-                      <span className="font-bold">{capacity.prepHours}</span>h
-                    </div>
-                    <div className="text-left text-[10px] text-slate-600">{capacityDayBreakdownCopy(config.hoursPerDay, devHoursPerDay)}</div>
-                  </div>
-                  <div className="flex flex-col items-center gap-1 rounded-lg border border-white/40 bg-white/50 px-2 py-1.5">
-                    <span className="text-center text-[10px] font-semibold leading-tight text-slate-800">
-                      {borrowed ? "Taken / Remaining (Dev)" : "Taken / Left"}
-                    </span>
-                    <div className="text-center text-sm font-bold tabular-nums text-slate-900">
-                      {Math.round(takenHours)}h / {Math.round(remainingHours)}h
-                    </div>
-                    <div className="text-center text-[10px] text-slate-600">
-                      New {Math.round(newSprintTaken)}h · Carry {Math.round(carryOverTaken)}h
-                    </div>
-                    <div className="text-center text-[10px] text-slate-600">
-                      Dev capacity {Math.round(devCapacityHours)}h (prep excluded)
-                    </div>
-                    <div className="text-center text-[11px] font-semibold tabular-nums text-slate-700">
-                      Utilization: {utilizationPct}%
-                    </div>
-                    {overloadHours > 0 ? (
-                      <div className="flex w-full justify-center">
-                        <span className="tag bg-yellow-100 text-yellow-700">
-                          Overload +{Math.round(overloadHours)}h
-                        </span>
-                      </div>
-                    ) : null}
-                  </div>
-                </div>
-              )}
+              {homeCapacityRow || borrowedCapacityRow || capacityLoading ? (
+                <section className="mt-1.5 rounded-lg border border-white/40 bg-white/50 p-2" aria-label="Sprint capacity">
+                  <p className="mb-1 text-[11px] font-semibold text-slate-800">Sprint capacity</p>
+                  {borrowedCapacityRow && borrowed ? (
+                    <p className="text-[12px] text-slate-700">
+                      <span className="font-semibold">{formatHours(borrowedCapacityRow.jiraHere)}</span> in Jira on this
+                      squad. Reserved hours and days off count on {borrowedCapacityRow.homeSquadName || "the home squad"}.
+                    </p>
+                  ) : (
+                    <PersonCapacityBox row={homeCapacityRow} onHow={() => setCalcInfoOpen(true)} />
+                  )}
+                </section>
+              ) : null}
 
               <div className="mt-2 rounded-lg border border-white/40 bg-white/50 p-2">
                 <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
@@ -407,6 +319,8 @@ export function ResourceInsightModal({ resourceName = null, accountId = null, on
                 : "Loading people…"}
             </p>
           )}
+
+          {calcInfoOpen ? <CapacityCalcDialog sprint={sprint} onClose={() => setCalcInfoOpen(false)} /> : null}
 
           <div className="mt-2 flex flex-wrap justify-end gap-2">
             {hideResourcesLink || pathname === "/squad" ? null : (

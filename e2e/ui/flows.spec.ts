@@ -83,6 +83,7 @@ test("the super admin sees the shared settings under Squad → Sprint", async ({
   await expect(page.getByText("Reserved activities (all squads)")).toBeVisible();
   await expect(page.getByLabel("Name of Daily standup")).toHaveValue("Daily standup");
   await expect(page.getByRole("button", { name: "Save reserved activities" })).toBeDisabled();
+  await expect(page.getByText("Development hours per day")).toHaveCount(0);
 });
 
 test("an EM opens Capacity from the menu and sees the sprint and the squad totals", async ({ page, context }) => {
@@ -95,6 +96,21 @@ test("an EM opens Capacity from the menu and sees the sprint and the squad total
   await expect(page.getByText(/working days × \d+ h/)).toBeVisible();
   await expect(page.getByRole("button", { name: /Refresh from Jira|Reading Jira/ })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Home people" })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test("My People shows the Capacity page numbers with a Jira refresh and the explainer", async ({ page, context }) => {
+  const errors = collectPageErrors(page);
+  await signIn(context, "em");
+  await page.goto("/squad?tab=people");
+  await expect(page.getByRole("button", { name: /Refresh from Jira|Reading Jira/ })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText(/Util %|Carried \/ New \/ Left/)).toHaveCount(0);
+  const how = page.getByRole("button", { name: "How?" }).first();
+  if (await how.count()) {
+    await how.click();
+    await expect(page.getByRole("heading", { name: "How capacity is counted" })).toBeVisible();
+    await page.getByRole("button", { name: "Close" }).last().click();
+  }
   expect(errors).toEqual([]);
 });
 

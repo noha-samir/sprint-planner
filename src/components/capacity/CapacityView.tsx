@@ -4,36 +4,15 @@
  * Capacity page: each home person's sprint hours (reserved activities, days off and Jira sub-task estimates,
  * with hours lent to other squads), what is left for story work, and a red flag when nothing is left.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import { format, parseISO } from "date-fns";
 import { PersonTitleTag } from "@/components/common/PersonTitleTag";
 import { PersonVacationDialog } from "@/components/resources/PersonVacationDialog";
 import { useCanEditVacation } from "@/components/resources/useCanEditVacation";
-import { useSquadPeople } from "@/components/resources/useSquadPeople";
 import { ACTIVITY_TRACK_LABELS, CAPACITY_LEVEL_LABELS } from "@/lib/capacity/activities";
-import { useCapacitySettingsState } from "@/lib/capacity/capacitySettingsClient";
-import {
-  buildSquadCapacity,
-  capacitySprintFromConfig,
-  type HomeCapacityRow,
-  type LentHours,
-} from "@/lib/capacity/squadCapacity";
+import { formatHours, UsageBar, UsageLegend } from "@/components/capacity/capacityParts";
+import { useSquadCapacity } from "@/components/capacity/useSquadCapacity";
 import { refreshSquadPeople } from "@/lib/planner/squadPeopleClient";
-import { usePlannerStore } from "@/store/usePlannerStore";
-
-type JiraHoursBody = {
-  hours: {
-    hoursByAccount: Record<string, number>;
-    unassignedHours: number;
-    subtaskCount: number;
-    truncated: boolean;
-    fetchedAt: string;
-  } | null;
-  lent: Array<LentHours & { fetchedAt: string | null }>;
-  warnings: string[];
-};
-
-const formatHours = (hours: number) => `${Number.isInteger(hours) ? hours : hours.toFixed(1)} h`;
 
 const formatDay = (value: string) => {
   const parsed = parseISO(value);
@@ -44,42 +23,6 @@ const formatTime = (value: string) => {
   const parsed = new Date(value);
   return Number.isNaN(parsed.getTime()) ? value : format(parsed, "d MMM, HH:mm");
 };
-
-const readError = async (response: Response, fallback: string) => {
-  const body = (await response.json().catch(() => null)) as { error?: string } | null;
-  return body?.error?.trim() || fallback;
-};
-
-/** One bar: reserved, days off and Jira hours against the sprint's available hours. */
-function UsageBar({ row }: { row: HomeCapacityRow }) {
-  const capacity = row.capacity;
-  if (!capacity || capacity.available <= 0) return null;
-  const parts = [
-    { key: "reserved", hours: capacity.reserved, className: "bg-slate-400", label: "Reserved" },
-    { key: "vacation", hours: capacity.vacation, className: "bg-amber-400", label: "Days off" },
-    { key: "jira", hours: capacity.jira, className: "bg-sky-500", label: "Jira" },
-  ];
-  const used = parts.reduce((sum, part) => sum + part.hours, 0);
-  const scale = Math.max(capacity.available, used);
-  return (
-    <div
-      className="flex h-2 w-full overflow-hidden rounded-full bg-emerald-100"
-      role="img"
-      aria-label={`Reserved ${capacity.reserved} h, days off ${capacity.vacation} h, Jira ${capacity.jira} h, left ${capacity.remaining} h of ${capacity.available} h`}
-    >
-      {parts.map((part) =>
-        part.hours > 0 ? (
-          <span
-            key={part.key}
-            className={part.className}
-            style={{ width: `${(part.hours / scale) * 100}%` }}
-            title={`${part.label}: ${formatHours(part.hours)}`}
-          />
-        ) : null,
-      )}
-    </div>
-  );
-}
 
 /** A squad total tile. */
 function Tile({ label, value, tone = "plain", hint }: { label: string; value: string; tone?: "plain" | "danger"; hint?: string }) {
@@ -96,77 +39,11 @@ function Tile({ label, value, tone = "plain", hint }: { label: string; value: st
 
 /** The Capacity page for the open squad. */
 export function CapacityView() {
-  const activeSquadId = usePlannerStore((state) => state.activeSquadId);
-  const config = usePlannerStore((state) => state.config);
-  const peopleBody = useSquadPeople();
-  const { settings: capacitySettings, error: settingsError } = useCapacitySettingsState();
+  const { activeSquadId, config, peopleBody, sprint, capacity, jira, jiraError, refreshing, refresh, settingsError } =
+    useSquadCapacity();
   const canEditVacationFor = useCanEditVacation();
   const squadHeaders = useMemo((): Record<string, string> => (activeSquadId ? { "x-squad-id": activeSquadId } : {}), [activeSquadId]);
-
-  const [jira, setJira] = useState<JiraHoursBody | null>(null);
-  const [jiraError, setJiraError] = useState<string | null>(null);
-  const [refreshing, setRefreshing] = useState(false);
   const [vacationAccountId, setVacationAccountId] = useState<string | null>(null);
-  const autoReadFor = useRef<string | null>(null);
-
-  const refreshJira = useCallback(async () => {
-    if (!activeSquadId) return;
-    setRefreshing(true);
-    setJiraError(null);
-    try {
-      const response = await fetch("/api/capacity/jira-hours", { method: "POST", headers: squadHeaders });
-      if (!response.ok) {
-        setJiraError(await readError(response, "Could not read the open sprint from Jira."));
-        return;
-      }
-      setJira((await response.json()) as JiraHoursBody);
-    } catch {
-      setJiraError("Could not read the open sprint from Jira.");
-    } finally {
-      setRefreshing(false);
-    }
-  }, [activeSquadId, squadHeaders]);
-
-  useEffect(() => {
-    if (!activeSquadId) return;
-    let cancelled = false;
-    void (async () => {
-      try {
-        const response = await fetch("/api/capacity/jira-hours", { headers: squadHeaders, cache: "no-store" });
-        if (cancelled) return;
-        if (!response.ok) {
-          setJiraError(await readError(response, "Could not load the Jira hours."));
-          return;
-        }
-        const body = (await response.json()) as JiraHoursBody;
-        if (cancelled) return;
-        setJira(body);
-        setJiraError(null);
-        // First visit for this squad: read Jira once so the page is not empty.
-        if (!body.hours && autoReadFor.current !== activeSquadId) {
-          autoReadFor.current = activeSquadId;
-          void refreshJira();
-        }
-      } catch {
-        if (!cancelled) setJiraError("Could not load the Jira hours.");
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [activeSquadId, squadHeaders, refreshJira]);
-
-  const sprint = useMemo(() => capacitySprintFromConfig(config), [config]);
-  const capacity = useMemo(() => {
-    if (!peopleBody || !capacitySettings) return null;
-    return buildSquadCapacity(
-      sprint,
-      peopleBody.people,
-      capacitySettings.reservedActivities,
-      jira?.hours?.hoursByAccount ?? {},
-      jira?.lent ?? [],
-    );
-  }, [sprint, peopleBody, capacitySettings, jira]);
 
   const vacationPerson = peopleBody?.people.find((person) => person.accountId === vacationAccountId && !person.borrowed) ?? null;
   const firstDay = sprint.workingDays[0];
@@ -186,7 +63,7 @@ export function CapacityView() {
             </p>
           </div>
           <div className="flex flex-col items-end gap-1">
-            <button type="button" className="btn-secondary" disabled={refreshing || !activeSquadId} onClick={() => void refreshJira()}>
+            <button type="button" className="btn-secondary" disabled={refreshing || !activeSquadId} onClick={() => void refresh()}>
               {refreshing ? "Reading Jira…" : "Refresh from Jira"}
             </button>
             <p className="text-[12px] text-slate-500">
@@ -238,12 +115,7 @@ export function CapacityView() {
           <h2 id="capacity-people-title" className="text-sm font-semibold text-slate-900">
             Home people
           </h2>
-          <p className="flex flex-wrap items-center gap-3 text-[12px] text-slate-500">
-            <span className="inline-flex items-center gap-1"><span className="h-2 w-3 rounded bg-slate-400" /> Reserved</span>
-            <span className="inline-flex items-center gap-1"><span className="h-2 w-3 rounded bg-amber-400" /> Days off</span>
-            <span className="inline-flex items-center gap-1"><span className="h-2 w-3 rounded bg-sky-500" /> Jira</span>
-            <span className="inline-flex items-center gap-1"><span className="h-2 w-3 rounded bg-emerald-100 ring-1 ring-emerald-300" /> Left</span>
-          </p>
+          <UsageLegend />
         </div>
         {!capacity ? (
           <p className="text-sm text-slate-500">Loading…</p>

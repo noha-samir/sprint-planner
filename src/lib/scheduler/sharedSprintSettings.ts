@@ -4,8 +4,6 @@ import type { Config, ReleaseStrategy } from "./types";
 export type SharedSprintSettings = {
   /** Working hours per person per day, breaks and meetings included. */
   hoursPerDay: number;
-  /** Development (story) hours inside each working day; the rest is preparations. */
-  devHoursPerDay: number;
   /** First working hour of the day (local, 0–23). */
   workdayStartHour: number;
   /** Working days in a normal sprint. */
@@ -25,10 +23,9 @@ export type SharedSprintSettings = {
 /** How a super admin's change reaches the squads. */
 export type SprintSettingsApplyMode = "now" | "next_sprint";
 
-/** 8 hours a day (6 development + 2 breaks, meetings and stand-ups), 10:00–18:00, 10-day sprint, Friday–Saturday weekend, 16:00 cutoff, 10:00 next-day release. */
+/** 8 hours a day, 10:00–18:00, 10-day sprint, Friday–Saturday weekend, 16:00 cutoff, 10:00 next-day release. */
 export const SPRINT_SETTINGS_DEFAULTS: SharedSprintSettings = {
   hoursPerDay: 8,
-  devHoursPerDay: 6,
   workdayStartHour: 10,
   sprintWorkingDays: 10,
   defaultReleaseStrategy: "earliestStoriesFirst",
@@ -53,13 +50,6 @@ export const sharedSprintSettingsErrors = (settings: SharedSprintSettings): stri
   const errors: string[] = [];
   if (!Number.isInteger(settings.hoursPerDay) || settings.hoursPerDay < 1 || settings.hoursPerDay > 24) {
     errors.push("Hours per day must be a whole number from 1 to 24.");
-  }
-  if (
-    !Number.isInteger(settings.devHoursPerDay) ||
-    settings.devHoursPerDay < 1 ||
-    settings.devHoursPerDay > settings.hoursPerDay
-  ) {
-    errors.push("Development hours per day must be a whole number from 1 to the hours per day.");
   }
   if (!Number.isInteger(settings.workdayStartHour) || settings.workdayStartHour < 0 || settings.workdayStartHour > 23) {
     errors.push("Workday start must be an hour from 0 to 23.");
