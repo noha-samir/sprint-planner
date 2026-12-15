@@ -13,7 +13,7 @@ import { PersonVacationDialog } from "@/components/resources/PersonVacationDialo
 import { ResourceInsightModal } from "@/components/resources/ResourceInsightModal";
 import { useCanEditVacation } from "@/components/resources/useCanEditVacation";
 import { useSquadPeople } from "@/components/resources/useSquadPeople";
-import { expandDateRange, summarizeVacationRanges } from "@/lib/planner/personCapacity";
+import { summarizeVacationRanges } from "@/lib/planner/personCapacity";
 import { TITLE_BY_RESOURCE_TYPE } from "@/lib/planner/personCard";
 import {
   refreshSquadPeople,
@@ -42,7 +42,6 @@ export function MyPeoplePage() {
   const resources = usePlannerStore((state) => state.resources);
   const config = usePlannerStore((state) => state.config);
   const addMappedResource = usePlannerStore((state) => state.addMappedResource);
-  const applyPeopleSchedule = usePlannerStore((state) => state.applyPeopleSchedule);
   const caps = sessionCapabilities(session, activeSquadId);
   const isSuperAdmin = Boolean(caps?.canManageUsers);
   const canBorrow = Boolean(caps?.canManageSprintLifecycle);
@@ -90,23 +89,6 @@ export function MyPeoplePage() {
       resourceByName.get(person.name.trim().toLowerCase()),
     [resourceByAccount, resourceByName],
   );
-
-  useEffect(() => {
-    if (!peopleBody) return;
-    const personOffDays: Record<string, string[]> = {};
-    const personLentHours: Record<string, number> = {};
-    const borrowedPeople: string[] = [];
-    for (const person of peopleBody.people) {
-      if (person.headerOnly) continue;
-      if (person.borrowed) {
-        borrowedPeople.push(person.name);
-        continue;
-      }
-      personOffDays[person.name] = person.vacations.flatMap((row) => expandDateRange(row.startDate, row.endDate));
-      personLentHours[person.name] = person.lentHours;
-    }
-    applyPeopleSchedule({ personOffDays, personLentHours, borrowedPeople });
-  }, [peopleBody, applyPeopleSchedule]);
 
   useEffect(() => {
     if (!activeSquadId || !isSuperAdmin) return;

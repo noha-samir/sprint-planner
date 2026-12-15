@@ -84,9 +84,21 @@ const workdayStartHour = (config: Config) =>
 export const toWorkdayStart = (date: Date, config: Config) =>
   setMinutes(setHours(date, workdayStartHour(config)), 0);
 
-/** Same day as `date`, set to workday start plus the hours per day. */
-export const toWorkdayEnd = (date: Date, config: Config) =>
-  setMinutes(setHours(date, workdayStartHour(config) + effectiveHoursPerDay(config)), 0);
+/**
+ * Hours of work on that day: a person's story hours when their calendar lists the day (the day's hours minus
+ * reserved activities), else the hours per day.
+ */
+export const workHoursOnDay = (date: Date, config: Config): number => {
+  const full = effectiveHoursPerDay(config);
+  const own = config.storyHoursByDay?.[dateKey(date)];
+  return typeof own === "number" && Number.isFinite(own) ? Math.max(0, Math.min(full, own)) : full;
+};
+
+/** Same day as `date`, set to workday start plus that day's work hours (minutes kept for part hours). */
+export const toWorkdayEnd = (date: Date, config: Config) => {
+  const minutes = Math.round(workHoursOnDay(date, config) * 60);
+  return setMinutes(setHours(date, workdayStartHour(config)), minutes);
+};
 
 /** Time the schedule starts from: `replanAsOf` if valid, else the sprint start, moved to the next working time. */
 export const getScheduleEpoch = (config: Config): Date => {
@@ -137,11 +149,12 @@ export const nextWorkingStart = (date: Date, config: Config): Date => {
 
   const dayStart = toWorkdayStart(current, config);
   const dayEnd = toWorkdayEnd(current, config);
+  // A day with no work hours left (reserved activities fill it) is skipped like the end of a day.
+  if (current >= dayEnd || dayEnd.getTime() <= dayStart.getTime()) {
+    return nextWorkingStart(toWorkdayStart(addDays(current, 1), config), config);
+  }
   if (current < dayStart) {
     return dayStart;
-  }
-  if (current >= dayEnd) {
-    return nextWorkingStart(toWorkdayStart(addDays(current, 1), config), config);
   }
   return current;
 };

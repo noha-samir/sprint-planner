@@ -199,16 +199,19 @@ export const carriedHoursPatch = (
 };
 
 /**
- * Calendar that treats this person's vacation as extra non-working days.
- * Borrowed people are omitted so their days off do not move the other squad's plan.
- * @param config - Squad calendar, including personOffDays for home people.
+ * Calendar for one person: their vacation as extra non-working days, and each day shortened by their reserved
+ * activities (story hours left that day). Borrowed people's days off are omitted so they do not move the other
+ * squad's plan.
+ * @param config - Squad calendar, including personOffDays for home people and personStoryHours.
  * @param personName - Assignee being scheduled.
  */
 export const configForPerson = (config: Config, personName: string): Config => {
   const extra = config.personOffDays?.[personName];
-  if (!extra?.length) return config;
+  const storyHours = config.personStoryHours?.[personName];
+  if (!extra?.length && !storyHours) return config;
   return {
     ...config,
-    extraHolidays: [...new Set([...config.extraHolidays, ...extra])],
+    ...(extra?.length ? { extraHolidays: [...new Set([...config.extraHolidays, ...extra])] } : {}),
+    ...(storyHours ? { storyHoursByDay: storyHours } : {}),
   };
 };

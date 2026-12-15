@@ -8,6 +8,7 @@ import { signOutAndClearJiraToken } from "@/lib/authz/signOutClient";
 import { useSession } from "next-auth/react";
 import { sessionCapabilities } from "@/lib/access/control";
 import { AppearanceToggle } from "@/components/config/AppearanceToggle";
+import { PeopleScheduleSync } from "@/components/capacity/PeopleScheduleSync";
 import { SquadSwitchDialog, SquadSwitchLoading } from "@/components/layout/SquadSwitchDialog";
 import { getSquadIcon } from "@/lib/ui/squadIcon";
 import { flushPlannerStateToServer, loadSquadBoard, reloadPlannerFromServer } from "@/lib/planner/flushPlannerState";
@@ -262,6 +263,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <p className="sidebar-subtitle">Parallel FE/BE/QC scheduling</p>
         </div>
         <PlannerSaveStatusChip />
+        {email && role && activeSquadId ? <PeopleScheduleSync /> : null}
         <nav className="sidebar-nav">
           {canManageUsers ? (
             <div className="sidebar-squad">

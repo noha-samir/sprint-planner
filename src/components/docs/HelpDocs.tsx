@@ -219,6 +219,11 @@ export function HelpDocs() {
             page it counts, and sprint planning fills it.
           </li>
           <li>
+            The plan books story work only in the hours each person has left on each day after their reserved activities
+            (for example less on the last day, which has the demo and retrospectives). Days off are skipped. People without
+            a level keep full days until a level is set.
+          </li>
+          <li>
             The weekend (Friday and Saturday by default) and the production release times (after 16:00 a release moves to
             10:00 the next working day) are shared settings under Squad → Sprint. The planning day is the first working
             day after the weekend, and releases on the last working day before it are flagged.

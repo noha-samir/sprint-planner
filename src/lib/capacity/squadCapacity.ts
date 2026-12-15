@@ -10,6 +10,7 @@ import type { CapacityLevel, ReservedActivity } from "./activities";
 import {
   personCapacity,
   reservedHours,
+  reservedHoursPerDay,
   titleLeftOutOfCapacity,
   trackFromTitle,
   type CapacitySprint,
@@ -157,4 +158,33 @@ export const buildSquadCapacity = (
       needsLevel: rows.length - counted.length,
     },
   };
+};
+
+/**
+ * Story-work hours each person has on each sprint day: the day's hours minus their reserved activities on that day,
+ * keyed by roster name. Only people with a level (home or borrowed) get a calendar; the rest keep full days.
+ * The planning day is left out: the board treats it as all meetings (no story work).
+ */
+export const storyHoursByPerson = (
+  sprint: CapacitySprint,
+  people: readonly CapacityRosterPerson[],
+  activities: readonly ReservedActivity[],
+): Record<string, Record<string, number>> => {
+  const counted = (person: CapacityRosterPerson) =>
+    !person.headerOnly && !person.removed && !titleLeftOutOfCapacity(person.accessTitle) && Boolean(person.level);
+  const teamMembers = people.filter(
+    (person) => !person.borrowed && counted(person) && person.level !== "engineeringManager",
+  ).length;
+  const result: Record<string, Record<string, number>> = {};
+  for (const person of people) {
+    if (!counted(person) || !person.level) continue;
+    const reserved = reservedHoursPerDay({ level: person.level, track: trackFromTitle(person.accessTitle) }, activities, sprint, teamMembers);
+    const days: Record<string, number> = {};
+    for (const day of sprint.workingDays) {
+      if (day === sprint.planningDay) continue;
+      days[day] = Math.max(0, round2(sprint.hoursPerDay - (reserved[day] ?? 0)));
+    }
+    result[person.name] = days;
+  }
+  return result;
 };

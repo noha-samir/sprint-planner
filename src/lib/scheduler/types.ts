@@ -196,6 +196,13 @@ export interface Config {
   personLentHours?: Record<string, number>;
   /** Roster names borrowed from another squad. Their days off are not applied here. */
   borrowedPeople?: string[];
+  /**
+   * Story-work hours per sprint day (yyyy-MM-dd) keyed by roster name: the day's hours minus that person's reserved
+   * activities. Days not listed use the full hours per day. Not saved with the sprint calendar.
+   */
+  personStoryHours?: Record<string, Record<string, number>>;
+  /** One person's story-work hours per day (set by configForPerson from personStoryHours). */
+  storyHoursByDay?: Record<string, number>;
 }
 
 export interface ScheduledBlock {

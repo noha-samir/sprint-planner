@@ -78,7 +78,7 @@ Push writes real Jira tickets, including from the staging site.
 3. Use **Mark Progress Now** to freeze the Estimated dates for the sprint.
 4. To go back to an older sprint, open **History** and click **Restore**. The current board is archived first, so nothing is lost.
 
-**Capacity:** hours per day × working days, minus reserved activities (by level), days off and Jira sub-task estimates. The Capacity page, the My People cards and the person dialog all show the same numbers: what is left, anything over capacity, and 🚩 when nothing is left. People without a level (Access Control) are not counted. On the board the planning day is all meetings and is not a working day; on the Capacity page it counts and sprint planning fills it.
+**Capacity:** hours per day × working days, minus reserved activities (by level), days off and Jira sub-task estimates. The Capacity page, the My People cards and the person dialog all show the same numbers: what is left, anything over capacity, and 🚩 when nothing is left. People without a level (Access Control) are not counted. On the board the planning day is all meetings and is not a working day; on the Capacity page it counts and sprint planning fills it. The plan books each person's story work only in the hours left on each day after their reserved activities, and skips their days off; people without a level keep full days.
 
 ---
 

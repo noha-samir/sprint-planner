@@ -69,11 +69,12 @@ export interface PlannerState {
   /** Rename resources to Jira display names and clear nicknames (after assignee sync). */
   applyJiraResourceRenames: (renames: Array<{ from: string; to: string }>) => void;
   clearResourceNicknames: () => void;
-  /** Apply home-squad days off to the plan without marking the board unsaved. */
+  /** Apply home-squad days off and story hours per day to the plan without marking the board unsaved. */
   applyPeopleSchedule: (patch: {
     personOffDays: Record<string, string[]>;
     personLentHours: Record<string, number>;
     borrowedPeople: string[];
+    personStoryHours?: Record<string, Record<string, number>>;
   }) => void;
   updateConfig: (patch: Partial<Config>) => void;
   startNewSprint: (options?: {

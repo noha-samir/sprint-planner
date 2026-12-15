@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import type { ReservedActivity } from "./activities";
 import type { CapacitySprint } from "./capacity";
-import { buildSquadCapacity, capacitySprintFromConfig, type CapacityRosterPerson } from "./squadCapacity";
+import { buildSquadCapacity, capacitySprintFromConfig, storyHoursByPerson, type CapacityRosterPerson } from "./squadCapacity";
 import type { Config } from "@/lib/scheduler/types";
 
 const sprint: CapacitySprint = {
@@ -122,5 +122,35 @@ describe("capacitySprintFromConfig", () => {
     expect(result.workingDays).toHaveLength(9);
     expect(result.workingDays).not.toContain("2026-12-15");
     expect(result.hoursPerDay).toBe(8);
+  });
+});
+
+describe("storyHoursByPerson", () => {
+  const people = [
+    person({ accountId: "be", name: "Avery" }),
+    person({ accountId: "fe", name: "Blake", accessTitle: "Frontend", level: "senior" }),
+    person({ accountId: "em", name: "Casey", accessTitle: "Engineering Manager", level: "engineeringManager" }),
+    person({ accountId: "new", name: "Drew", level: null }),
+    person({ accountId: "pm", name: "Emery", accessTitle: "Product Manager", level: "senior" }),
+    person({ accountId: "lend", name: "Finley", borrowed: true, accessTitle: "Frontend", level: "staff" }),
+  ];
+  const result = storyHoursByPerson(sprint, people, activities);
+
+  it("gives each leveled person the hours per day minus that day's reserved hours, without the planning day", () => {
+    // Junior BE: 1-1 (1 h) and monitor (2 h) spread over the 9 days after planning.
+    expect(Object.keys(result.Avery)).toEqual(sprint.workingDays.slice(1));
+    expect(result.Avery["2026-12-14"]).toBeCloseTo(8 - 3 / 9, 2);
+    expect(result.Blake["2026-12-14"]).toBeCloseTo(8 - 1 / 9, 2);
+  });
+
+  it("counts per-team-member hours from the home people and includes borrowed people", () => {
+    // EM: 1 h per team member; Avery and Blake are the leveled home members.
+    expect(result.Casey["2026-12-14"]).toBeCloseTo(8 - 2 / 9, 2);
+    expect(result.Finley["2026-12-14"]).toBeCloseTo(8 - 1 / 9, 2);
+  });
+
+  it("leaves people without a level and left-out titles on full days", () => {
+    expect(result.Drew).toBeUndefined();
+    expect(result.Emery).toBeUndefined();
   });
 });

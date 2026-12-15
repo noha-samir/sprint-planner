@@ -721,7 +721,7 @@ In progress: **Capacity page** (replaces the reserved-hours sheet).
 - [x] 4. Jira open-sprint sub-task hours per squad (one search, saved per squad, `POST` to refresh; the button comes with the page in step 5)
 - [x] 5. Capacity page next to Dashboard (flag, vacation button, lent hours): `src/components/capacity/CapacityView.tsx`, numbers in `src/lib/capacity/squadCapacity.ts`; a refresh also reads the squads that borrow this squad's people
 - [x] 6. Utilization boxes everywhere on the new numbers (My People cards, EM card, person dialog: `PersonCapacityBox` in `src/components/capacity/capacityParts.tsx`, data from `useSquadCapacity`); development hours per day setting removed (column kept, unused)
-- [ ] 7. Scheduler plans story work on what each day has left after reserved activities
+- [x] 7. Scheduler plans story work on what each day has left after reserved activities: `storyHoursByPerson` (`src/lib/capacity/squadCapacity.ts`) → `Config.personStoryHours` → `configForPerson` → shorter work window per day (`workHoursOnDay` in `calendar.ts`; a full day is skipped). Applied on every page by `PeopleScheduleSync` in the app shell (with days off, which before only reached the plan after opening My People). Leveled people only; the planning day stays off on the board
 - [ ] 8. End-to-end tests, Help and user guide
 
 ### Already done (Dec 2026)
