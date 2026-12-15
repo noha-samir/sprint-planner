@@ -15,6 +15,7 @@ import {
 } from "@/components/access/SquadSetupModals";
 import { compareUsersByTitle } from "@/lib/access/accessUserOrder";
 import { sessionCapabilities } from "@/lib/access/control";
+import { CAPACITY_LEVEL_LABELS, type CapacityLevel } from "@/lib/capacity/activities";
 import { personTitleOrNull } from "@/lib/access/personTitle";
 import type { AccessRegistry, Squad } from "@/lib/access/registry";
 import {
@@ -211,6 +212,45 @@ export default function UserManagementPage({ embedded = false }: { embedded?: bo
         text: body?.lockedByEnv
           ? "Sign-in domain saved. The server environment still overrides it."
           : "Sign-in domain saved.",
+      });
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  /** Super admin: anyone. EM: people whose home squad is the squad they signed into. */
+  const canEditLevel = (user: AccessUserRow): boolean =>
+    canManageUsers ||
+    (Boolean(caps?.canManageSprintLifecycle) &&
+      !user.noHome &&
+      Boolean(activeSquadId) &&
+      (user.homeSquadId ?? user.squadId) === activeSquadId);
+
+  const saveLevel = async (user: AccessUserRow, level: CapacityLevel | null) => {
+    const email = user.email.trim().toLowerCase();
+    const previous = user.level ?? null;
+    const setLevel = (value: CapacityLevel | null) =>
+      setRegistry((current) => ({
+        ...current,
+        users: current.users.map((item) => (item.email === user.email ? { ...item, level: value } : item)),
+      }));
+    setLevel(level);
+    setBusyKey(`user-level-${email}`);
+    try {
+      const response = await fetch("/api/access/level", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, level }),
+      });
+      if (!response.ok) {
+        setLevel(previous);
+        setStatusMessage({ tone: "error", text: await readError(response, "Could not save the level.") });
+        return;
+      }
+      invalidateSquadPeopleCache();
+      setStatusMessage({
+        tone: "success",
+        text: `${personLabel(user)}: ${level ? CAPACITY_LEVEL_LABELS[level] : "needs a level"}.`,
       });
     } finally {
       setBusyKey(null);
@@ -564,9 +604,11 @@ export default function UserManagementPage({ embedded = false }: { embedded?: bo
                     followSquadsByEmail={followSquadsByEmail}
                     squadNameById={squadNameById}
                     canManageUsers={canManageUsers}
+                    canEditLevel={canEditLevel(user)}
                     busy={busy}
                     busyKey={busyKey}
                     savePlannerAccess={savePlannerAccess}
+                    saveLevel={saveLevel}
                     openEditPerson={openEditPerson}
                     removePerson={removePerson}
                   />

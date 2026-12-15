@@ -66,6 +66,18 @@ describe("readAccessRegistry cache", () => {
     expect((await readAccessRegistry()).users).toHaveLength(1);
   });
 
+  it("keeps a known capacity level and drops an unknown one", async () => {
+    vi.mocked(prisma.squad.findMany).mockResolvedValue([squadRow] as never);
+    vi.mocked(prisma.user.findMany).mockResolvedValue([
+      { ...userRow("a@x.co"), level: "staff" },
+      { ...userRow("b@x.co"), level: "principal" },
+    ] as never);
+    vi.mocked(prisma.squadAccount.findMany).mockResolvedValue([] as never);
+
+    const { users } = await readAccessRegistry();
+    expect(users.map((user) => user.level)).toEqual(["staff", null]);
+  });
+
   it("reloads after the cache window", async () => {
     vi.useFakeTimers();
     mockDb("a@x.co");

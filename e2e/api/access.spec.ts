@@ -79,3 +79,19 @@ test.describe("turning access off", () => {
     expect((await getAs(request, "revoked", "/api/board")).status()).toBe(401);
   });
 });
+
+test("capacity level: the super admin sets it, others without a home-squad right are refused", async ({ request }) => {
+  const editor = state.emails.editor;
+  const saved = await sendAs(request, "put", "admin", "/api/access/level", { email: editor, level: "senior" });
+  expect(saved.status()).toBe(200);
+  const access = await (await getAs(request, "admin", "/api/access")).json();
+  const row = (access.users as Array<{ email: string; level?: string | null }>).find((user) => user.email === editor);
+  expect(row?.level).toBe("senior");
+  // The test people have no home squad, so only the super admin may set their level.
+  for (const role of ["em", "otherEm", "editor", "reviewer"] as const) {
+    const refused = await sendAs(request, "put", role, "/api/access/level", { email: editor, level: "junior" });
+    expect(refused.status(), role).toBe(403);
+  }
+  const cleared = await sendAs(request, "put", "admin", "/api/access/level", { email: editor, level: null });
+  expect(cleared.status()).toBe(200);
+});

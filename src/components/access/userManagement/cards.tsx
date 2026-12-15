@@ -1,6 +1,8 @@
 /** Access Control cards: a squad with its people when expanded, and one person in the people list. */
 import type { Dispatch, SetStateAction } from "react";
 import { PersonTitleTag } from "@/components/common/PersonTitleTag";
+import { CAPACITY_LEVEL_LABELS, CAPACITY_LEVELS, type CapacityLevel } from "@/lib/capacity/activities";
+import { titleLeftOutOfCapacity } from "@/lib/capacity/capacity";
 import type { Squad } from "@/lib/access/registry";
 import { getSquadIcon } from "@/lib/ui/squadIcon";
 import { personLabel, type AccessUserRow, type UserManagementPayload } from "./helpers";
@@ -157,15 +159,69 @@ export function SquadCard({
   );
 }
 
-/** One person card: title, email, home and followed squads, Sprint Planner access, Edit and Remove. */
+/**
+ * A person's capacity level next to their title: a picker for whoever may set it, otherwise a label.
+ * Product managers and senior EMs are not part of squad capacity and show nothing.
+ */
+function LevelControl({
+  user,
+  canEditLevel,
+  busy,
+  saveLevel,
+}: {
+  user: AccessUserRow;
+  canEditLevel: boolean;
+  busy: boolean;
+  saveLevel: (user: AccessUserRow, level: CapacityLevel | null) => Promise<void>;
+}) {
+  if (user.deletedAt || titleLeftOutOfCapacity(user.title)) return null;
+  const level = user.level ?? null;
+  if (canEditLevel) {
+    return (
+      <label className="inline-flex items-center gap-1.5 text-[12px] text-slate-700">
+        <span className="font-medium">Level</span>
+        <select
+          className={`field-input py-0.5 text-[12px] ${level ? "" : "border-amber-400 bg-amber-50 text-amber-800"}`}
+          aria-label={`Level of ${personLabel(user)}`}
+          disabled={busy}
+          value={level ?? ""}
+          onChange={(event) => void saveLevel(user, (event.target.value || null) as CapacityLevel | null)}
+        >
+          <option value="">Needs a level</option>
+          {CAPACITY_LEVELS.map((value) => (
+            <option key={value} value={value}>
+              {CAPACITY_LEVEL_LABELS[value]}
+            </option>
+          ))}
+        </select>
+      </label>
+    );
+  }
+  return level ? (
+    <span className="rounded bg-slate-100 px-1.5 py-px text-[11px] font-medium text-slate-700">
+      {CAPACITY_LEVEL_LABELS[level]}
+    </span>
+  ) : (
+    <span
+      className="rounded bg-amber-100 px-1.5 py-px text-[11px] font-medium text-amber-800"
+      title="Not counted on the Capacity page until a level is set"
+    >
+      Needs a level
+    </span>
+  );
+}
+
+/** One person card: title, level, email, home and followed squads, Sprint Planner access, Edit and Remove. */
 export function UserCard({
   user,
   followSquadsByEmail,
   squadNameById,
   canManageUsers,
+  canEditLevel,
   busy,
   busyKey,
   savePlannerAccess,
+  saveLevel,
   openEditPerson,
   removePerson,
 }: {
@@ -173,9 +229,12 @@ export function UserCard({
   followSquadsByEmail: Map<string, string[]>;
   squadNameById: Map<string, string>;
   canManageUsers: boolean;
+  /** Super admin, or the EM of this person's home squad. */
+  canEditLevel: boolean;
   busy: boolean;
   busyKey: string | null;
   savePlannerAccess: (user: AccessUserRow, plannerAccess: boolean) => Promise<void>;
+  saveLevel: (user: AccessUserRow, level: CapacityLevel | null) => Promise<void>;
   openEditPerson: (user: AccessUserRow) => void;
   removePerson: (user: AccessUserRow) => Promise<void>;
 }) {
@@ -230,6 +289,9 @@ export function UserCard({
           </>
         ) : null}
       </p>
+      <div className="mt-1.5">
+        <LevelControl user={user} canEditLevel={canEditLevel} busy={busy} saveLevel={saveLevel} />
+      </div>
       <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2">
         <label className="inline-flex items-center gap-2 text-[12px] font-medium text-slate-800">
           <input

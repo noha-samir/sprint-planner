@@ -1,3 +1,4 @@
+import { CAPACITY_LEVELS, type CapacityLevel } from "@/lib/capacity/activities";
 import type { PrismaClient, Prisma, UserRole as PrismaUserRole } from "@prisma/client";
 import { createPrismaClient } from "@/lib/db/createPrismaClient";
 import { prisma } from "@/lib/db/prisma";
@@ -35,6 +36,8 @@ export interface UserAccount {
   jiraSyncedAt?: string | null;
   /** Last failed Jira name-and-email lookup. Cleared on success. Clients cannot set this. */
   jiraSyncError?: string | null;
+  /** Capacity level; null = needs a level. Saved only through `setUserLevel`, never by the registry save. */
+  level?: CapacityLevel | null;
 }
 
 export interface AccessRegistry {
@@ -139,6 +142,7 @@ const normalizeRegistry = (value: AccessRegistry): AccessRegistry => {
         noHome: Boolean(item.noHome),
         jiraSyncedAt: normalizeSyncedAt(item.jiraSyncedAt),
         jiraSyncError: normalizeSyncError(item.jiraSyncError),
+        level: (CAPACITY_LEVELS as readonly string[]).includes(item.level ?? "") ? (item.level as CapacityLevel) : null,
       };
     });
   const squadAccounts = value.squadAccounts
@@ -161,6 +165,7 @@ const normalizeRegistry = (value: AccessRegistry): AccessRegistry => {
         noHome: false,
         jiraSyncedAt: null,
         jiraSyncError: null,
+        level: null,
       });
     }
   }
@@ -204,6 +209,7 @@ async function loadRegistryFromDb(): Promise<AccessRegistry | null> {
       noHome: Boolean(u.noHome),
       jiraSyncedAt: normalizeSyncedAt(u.jiraSyncedAt),
       jiraSyncError: normalizeSyncError(u.jiraSyncError),
+      level: u.level ?? null,
     })),
     squadAccounts: squadAccounts.map((u) => ({
       email: u.email,
@@ -449,6 +455,16 @@ export const setUserPlannerAccess = async (email: string, plannerAccess: boolean
     where: { email: normalized },
     data: { plannerAccess },
   });
+  invalidateAccessRegistryCache();
+};
+
+/**
+ * Set one person's capacity level (null clears it). Leaves everything else on the person untouched.
+ * @param email - Access email.
+ * @param level - The level, or null for "needs a level".
+ */
+export const setUserLevel = async (email: string, level: CapacityLevel | null): Promise<void> => {
+  await prisma.user.update({ where: { email: normalizeEmail(email) }, data: { level } });
   invalidateAccessRegistryCache();
 };
 
