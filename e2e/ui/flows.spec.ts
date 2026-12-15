@@ -99,6 +99,28 @@ test("an EM opens Capacity from the menu and sees the sprint and the squad total
   expect(errors).toEqual([]);
 });
 
+test("a person is counted on Capacity and My People once the EM sets their level", async ({ page, context, request }) => {
+  const errors = collectPageErrors(page);
+  const { developer } = state;
+  await signIn(context, "em");
+  await page.goto("/capacity");
+  const row = page.getByRole("row").filter({ hasText: developer.name });
+  await expect(row.getByText("Needs a level")).toBeVisible({ timeout: 30_000 });
+
+  const saved = await sendAs(request, "put", "em", "/api/access/level", { email: developer.email, level: "junior" });
+  expect(saved.status()).toBe(200);
+  await page.reload();
+  await expect(row.getByText("Junior")).toBeVisible({ timeout: 30_000 });
+  await expect(row.getByText("Needs a level")).toHaveCount(0);
+  await expect(row.getByRole("img", { name: /Reserved \d/ })).toBeVisible();
+
+  await page.goto("/squad?tab=people");
+  const card = page.locator("#my-people-Backend").getByRole("button", { name: new RegExp(developer.name) }).first();
+  await expect(page.locator("#my-people-Backend").getByText(/h left/)).toBeVisible({ timeout: 30_000 });
+  await expect(card).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
 test("My People shows the Capacity page numbers with a Jira refresh and the explainer", async ({ page, context }) => {
   const errors = collectPageErrors(page);
   await signIn(context, "em");

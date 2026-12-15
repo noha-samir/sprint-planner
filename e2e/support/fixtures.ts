@@ -20,6 +20,8 @@ type SettingsSnapshot = {
 /** Remove every row an end-to-end run may have created (also leftovers of a stopped run). */
 export const removeTestData = async (prisma: PrismaClient): Promise<void> => {
   const emails = { startsWith: EMAIL_PREFIX, endsWith: EMAIL_DOMAIN };
+  // Home people keep their row when the squad goes (squadId is set to null), so remove them first.
+  await prisma.personHome.deleteMany({ where: { jiraAccountId: { startsWith: SQUAD_PREFIX } } });
   await prisma.squadAccount.deleteMany({ where: { OR: [{ email: emails }, { squadId: { startsWith: SQUAD_PREFIX } }] } });
   await prisma.user.deleteMany({ where: { OR: [{ email: emails }, { squadId: { startsWith: SQUAD_PREFIX } }] } });
   await prisma.sessionVersion.deleteMany({ where: { email: emails } });
@@ -65,7 +67,10 @@ export const restoreSettings = async (prisma: PrismaClient, snapshot: SettingsSn
   }
 };
 
-/** Create the run's two squads and its users (one per role, plus one whose access gets turned off). */
+/**
+ * Create the run's two squads and its users (one per role, plus one whose access gets turned off), and one Backend
+ * developer at home on the north squad (no sign-in) for the Capacity tests.
+ */
 export const createTestData = async (prisma: PrismaClient, run: string) => {
   const north = `${SQUAD_PREFIX}${run}-north`;
   const south = `${SQUAD_PREFIX}${run}-south`;
@@ -91,10 +96,16 @@ export const createTestData = async (prisma: PrismaClient, run: string) => {
   for (const user of users) {
     await prisma.user.create({ data: { ...user, title: "E2E", noHome: true } });
   }
+  const developer = { email: email("dev"), accountId: `${SQUAD_PREFIX}${run}-dev`, name: `E2E Dev ${run}` };
+  await prisma.user.create({
+    data: { email: developer.email, role: "editor", squadId: north, title: "Backend", jiraAccountId: developer.accountId },
+  });
+  await prisma.jiraAccount.create({ data: { email: developer.email, accountId: developer.accountId } });
+  await prisma.personHome.create({ data: { jiraAccountId: developer.accountId, squadId: north, resourceName: developer.name } });
   const realSquad = await prisma.squad.findFirst({
     where: { hidden: false, id: { not: { startsWith: SQUAD_PREFIX } } },
     select: { id: true },
     orderBy: { createdAt: "asc" },
   });
-  return { squads: { north, south, realSquadId: realSquad?.id ?? null }, emails };
+  return { squads: { north, south, realSquadId: realSquad?.id ?? null }, emails, developer };
 };

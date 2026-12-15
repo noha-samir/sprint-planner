@@ -86,7 +86,7 @@ async function main(): Promise<number> {
   const settings = await snapshotSettings(prisma);
   let server: ChildProcess | null = null;
   try {
-    const { squads, emails } = await createTestData(prisma, run);
+    const { squads, emails, developer } = await createTestData(prisma, run);
     const squadOf: Record<E2ERole, string> = {
       admin: squads.north,
       em: squads.north,
@@ -109,7 +109,7 @@ async function main(): Promise<number> {
     for (const role of Object.keys(emails) as E2ERole[]) {
       cookies[role] = await mintCookie(emails[role], squadOf[role], claimsOf[role]);
     }
-    const state: E2EState = { run, baseUrl: BASE_URL, squads, emails, cookies, statusName: `E2E Review ${run}` };
+    const state: E2EState = { run, baseUrl: BASE_URL, squads, emails, developer, cookies, statusName: `E2E Review ${run}` };
     writeFileSync(STATE_FILE, JSON.stringify(state));
     rmSync(BLOCKED_LOG, { force: true });
 

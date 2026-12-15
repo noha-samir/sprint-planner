@@ -252,6 +252,36 @@ export function HelpDocs() {
       </section>
 
       <section className="space-y-3">
+        <h2 className="text-lg font-bold text-slate-900">Capacity</h2>
+        <ol className="list-decimal space-y-2 pl-5 text-sm text-slate-700">
+          <li>
+            <strong>Super admin, once:</strong> check the reserved activities under Squad → Sprint (one list for all
+            squads: hours per level, which track, which days).
+          </li>
+          <li>
+            <strong>Super admin or EM:</strong> set each person&apos;s level in Access Control (an EM for people of their
+            own squad). People without a level show <em>Needs a level</em> and are not counted. Product managers and senior
+            engineering managers are left out.
+          </li>
+          <li>
+            Open <strong>Capacity</strong>. <strong>Refresh from Jira</strong> reads the open sprint: sub-task estimates
+            (Development Estimate, else Original Estimate) under stories and technical stories. The first visit of a squad
+            reads once by itself.
+          </li>
+          <li>
+            Each row shows reserved hours, days off, Jira hours here and on squads that borrow the person, what is left and
+            anything over capacity. A 🚩 and a red row mean nothing is left. <strong>Days off</strong> opens the person&apos;s
+            vacation dialog.
+          </li>
+          <li>
+            Borrowed people count on their home squad: their reserved hours and days off are there, and their Jira hours on
+            your squad show there as lent.
+          </li>
+          <li>My People and the person dialog show the same numbers, and the plan books story work only in the hours left each day.</li>
+        </ol>
+      </section>
+
+      <section className="space-y-3">
         <h2 className="text-lg font-bold text-slate-900">Delivery</h2>
         <p className="text-sm text-slate-700">
           Delivery reads Jira for the squad selected in the sidebar. Super admins and engineering managers

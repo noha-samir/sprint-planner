@@ -713,7 +713,7 @@ Still open:
 - [ ] A-12 "To Do" and "Discoped" cannot be renamed (by design for now)
 - [ ] T-8 Push, Pull and subtasks end to end need a test Jira site (the live Jira is never used for tests)
 
-In progress: **Capacity page** (replaces the reserved-hours sheet).
+Done: **Capacity page** (replaces the reserved-hours sheet).
 
 - [x] 1. Database: level per person, shared reserved activities with the default list; calculation module `src/lib/capacity/` (reserved hours per level and track, per-day placement, remaining and over capacity, red flag) tested against the sheet numbers. Owner choices in the defaults: every 1-1 is 45 min, Refinement is Backend only, Sprint grooming (Demo), Sprint retrospective and the squad retrospective are on the last working day
 - [x] 2. Shared activities editor (super admin): Squad → Sprint → Reserved activities (all squads); `GET/PUT /api/settings/capacity`
@@ -722,7 +722,7 @@ In progress: **Capacity page** (replaces the reserved-hours sheet).
 - [x] 5. Capacity page next to Dashboard (flag, vacation button, lent hours): `src/components/capacity/CapacityView.tsx`, numbers in `src/lib/capacity/squadCapacity.ts`; a refresh also reads the squads that borrow this squad's people
 - [x] 6. Utilization boxes everywhere on the new numbers (My People cards, EM card, person dialog: `PersonCapacityBox` in `src/components/capacity/capacityParts.tsx`, data from `useSquadCapacity`); development hours per day setting removed (column kept, unused)
 - [x] 7. Scheduler plans story work on what each day has left after reserved activities: `storyHoursByPerson` (`src/lib/capacity/squadCapacity.ts`) → `Config.personStoryHours` → `configForPerson` → shorter work window per day (`workHoursOnDay` in `calendar.ts`; a full day is skipped). Applied on every page by `PeopleScheduleSync` in the app shell (with days off, which before only reached the plan after opening My People). Leveled people only; the planning day stays off on the board
-- [ ] 8. End-to-end tests, Help and user guide
+- [x] 8. End-to-end tests, Help and user guide: e2e adds a Backend developer at home on the test squad (`e2e-` id, example.com email, removed by cleanup) and checks *Needs a level* → EM sets the level → counted on Capacity and My People; Help and `docs/USER_GUIDE.md` have a Capacity how-to
 
 ### Already done (Dec 2026)
 

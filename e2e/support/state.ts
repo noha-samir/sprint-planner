@@ -9,6 +9,8 @@ export type E2EState = {
   baseUrl: string;
   squads: { north: string; south: string; realSquadId: string | null };
   emails: Record<E2ERole, string>;
+  /** A Backend developer at home on the north squad (no sign-in), for the Capacity tests. */
+  developer: { email: string; accountId: string; name: string };
   cookies: Record<E2ERole, string>;
   statusName: string;
 };

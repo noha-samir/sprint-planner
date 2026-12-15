@@ -93,12 +93,24 @@ Public holidays are one calendar for all squads. A sprint only counts the holida
 
 ---
 
-## 8. Delivery report (EM, super admin)
+## 8. Capacity
+
+1. **Super admin, once:** check the reserved activities under **Squad → Sprint** (one list for all squads: hours per level, which track, which days).
+2. **Super admin or EM:** set each person's **level** in **Access Control** (an EM for people of their own squad). People without a level show *Needs a level* and are not counted. Product managers and senior engineering managers are left out.
+3. Open **Capacity** and click **Refresh from Jira**. It reads the open sprint's sub-task estimates (Development Estimate, else Original Estimate) under stories and technical stories. The first visit of a squad reads once by itself.
+4. Each row shows reserved hours, days off, Jira hours (here and on squads that borrow the person), what is left and anything over capacity. 🚩 and a red row mean nothing is left. **Days off** opens the vacation dialog.
+5. Borrowed people count on their home squad: their reserved hours and days off are there, and their Jira hours on your squad show there as lent.
+
+My People and the person dialog show the same numbers, and the plan books story work only in the hours left each day.
+
+---
+
+## 9. Delivery report (EM, super admin)
 
 Pick a date range and click **Get report**. The report reads Jira for what was delivered, and you can filter it and **Export to Excel**.
 
 ---
 
-## 9. Appearance
+## 10. Appearance
 
 Switch between light and dark in the sidebar.
