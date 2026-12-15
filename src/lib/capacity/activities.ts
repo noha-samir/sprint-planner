@@ -1,0 +1,141 @@
+/**
+ * Reserved activities: the shared list (super admin) of meetings and recurring work that comes out of each
+ * person's sprint hours before story work. Stored as JSON in `CapacitySettings.reservedActivities`.
+ */
+
+/** Capacity levels, in display order. Same values as the `CapacityLevel` database enum. */
+export const CAPACITY_LEVELS = ["junior", "senior", "staff", "engineeringManager"] as const;
+export type CapacityLevel = (typeof CAPACITY_LEVELS)[number];
+
+export const CAPACITY_LEVEL_LABELS: Record<CapacityLevel, string> = {
+  junior: "Junior",
+  senior: "Senior",
+  staff: "Staff",
+  engineeringManager: "Engineering manager",
+};
+
+/** Tracks an activity can be limited to. A person's track comes from their title. */
+export const ACTIVITY_TRACKS = ["all", "be", "fe", "mobile", "qa"] as const;
+export type ActivityTrack = (typeof ACTIVITY_TRACKS)[number];
+
+export const ACTIVITY_TRACK_LABELS: Record<ActivityTrack, string> = {
+  all: "All",
+  be: "BE",
+  fe: "FE",
+  mobile: "Mobile",
+  qa: "QA",
+};
+
+export const ACTIVITY_GROUPS = ["ceremony", "team", "em"] as const;
+export type ActivityGroup = (typeof ACTIVITY_GROUPS)[number];
+
+export const ACTIVITY_GROUP_LABELS: Record<ActivityGroup, string> = {
+  ceremony: "Sprint ceremony",
+  team: "Team activity",
+  em: "EM activity",
+};
+
+/** Which sprint days an activity's hours fall on (used to plan each day). */
+export const ACTIVITY_WHEN = ["planningDay", "dailyExceptPlanning", "lastDay", "spread"] as const;
+export type ActivityWhen = (typeof ACTIVITY_WHEN)[number];
+
+export const ACTIVITY_WHEN_LABELS: Record<ActivityWhen, string> = {
+  planningDay: "Planning day",
+  dailyExceptPlanning: "Every working day except planning day",
+  lastDay: "Last working day",
+  spread: "Spread over the other days",
+};
+
+/** How a level's hours are counted: once per sprint, per working day (not the planning day), or per team member. */
+export const ACTIVITY_PER = ["sprint", "workingDay", "teamMember"] as const;
+export type ActivityPer = (typeof ACTIVITY_PER)[number];
+
+export const ACTIVITY_PER_LABELS: Record<ActivityPer, string> = {
+  sprint: "per sprint",
+  workingDay: "per working day",
+  teamMember: "per team member",
+};
+
+/** Hours one level spends on an activity. */
+export type LevelHours = { hours: number; per: ActivityPer };
+
+export type ReservedActivity = {
+  id: string;
+  name: string;
+  group: ActivityGroup;
+  appliesTo: ActivityTrack;
+  when: ActivityWhen;
+  notes: string;
+  /** Null for a level = that level does not take part. */
+  hours: Record<CapacityLevel, LevelHours | null>;
+};
+
+const oneOf = <T extends string>(values: readonly T[], value: unknown, fallback: T): T =>
+  typeof value === "string" && (values as readonly string[]).includes(value) ? (value as T) : fallback;
+
+const levelHours = (value: unknown): LevelHours | null => {
+  if (!value || typeof value !== "object") return null;
+  const row = value as Record<string, unknown>;
+  const hours = typeof row.hours === "number" && Number.isFinite(row.hours) ? row.hours : null;
+  if (hours === null) return null;
+  return { hours, per: oneOf(ACTIVITY_PER, row.per, "sprint") };
+};
+
+/**
+ * Cleaned activity list from stored or submitted JSON: unknown keys dropped, unknown values set to safe defaults.
+ * Does not validate; see `reservedActivitiesErrors`.
+ * @param value - The stored JSON (null when nothing is saved).
+ */
+export const normalizeReservedActivities = (value: unknown): ReservedActivity[] => {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((item) => {
+    if (!item || typeof item !== "object") return [];
+    const row = item as Record<string, unknown>;
+    if (typeof row.id !== "string" || typeof row.name !== "string") return [];
+    const hours = (row.hours && typeof row.hours === "object" ? row.hours : {}) as Record<string, unknown>;
+    return [
+      {
+        id: row.id.trim(),
+        name: row.name.trim(),
+        group: oneOf(ACTIVITY_GROUPS, row.group, "team"),
+        appliesTo: oneOf(ACTIVITY_TRACKS, row.appliesTo, "all"),
+        when: oneOf(ACTIVITY_WHEN, row.when, "spread"),
+        notes: typeof row.notes === "string" ? row.notes.trim() : "",
+        hours: Object.fromEntries(CAPACITY_LEVELS.map((level) => [level, levelHours(hours[level])])) as Record<
+          CapacityLevel,
+          LevelHours | null
+        >,
+      },
+    ];
+  });
+};
+
+/**
+ * Problems with a submitted list; empty when it can be saved.
+ * @param activities - The cleaned list.
+ */
+export const reservedActivitiesErrors = (activities: readonly ReservedActivity[]): string[] => {
+  const errors: string[] = [];
+  const ids = new Set<string>();
+  const names = new Set<string>();
+  for (const activity of activities) {
+    if (!activity.id) errors.push("Every activity needs an id.");
+    if (!activity.name) errors.push("Every activity needs a name.");
+    if (activity.name.length > 80) errors.push(`"${activity.name.slice(0, 20)}…" is longer than 80 characters.`);
+    if (activity.notes.length > 300) errors.push(`Notes for ${activity.name} are longer than 300 characters.`);
+    const id = activity.id.toLowerCase();
+    const name = activity.name.toLowerCase();
+    if (id && ids.has(id)) errors.push(`The id ${activity.id} is used twice.`);
+    if (name && names.has(name)) errors.push(`${activity.name} is listed twice.`);
+    ids.add(id);
+    names.add(name);
+    for (const level of CAPACITY_LEVELS) {
+      const value = activity.hours[level];
+      if (value && (value.hours < 0 || value.hours > 200)) {
+        errors.push(`${activity.name}: ${CAPACITY_LEVEL_LABELS[level]} hours must be between 0 and 200.`);
+      }
+    }
+  }
+  if (activities.length > 100) errors.push("At most 100 activities.");
+  return errors;
+};

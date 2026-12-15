@@ -130,9 +130,10 @@ Prisma schema: [prisma/schema.prisma](prisma/schema.prisma). Migrations: [prisma
 | --- | --- | --- |
 | `AppConfig` | `id = 1` | App-wide settings (allowed email domain) |
 | `SprintSettings` | `id = 1` | Shared sprint settings: hours per day, development hours per day, workday start, sprint length, default release order |
+| `CapacitySettings` | `id = 1` | Shared reserved activities for the Capacity page (super admin): name, group, applies-to track, which days, notes, hours per level (per sprint, per working day or per team member). The migration seeds a generic default list; shape in `src/lib/capacity/activities.ts` |
 | `PublicHoliday` | `date` | Company-wide public holidays (one calendar for all squads) |
 | `Squad` | `id` | A squad: name, EM email, PM emails, hidden flag. The id comes from the name when the squad is created (`Payment App` → `payment-app`, `-2` when taken; `src/lib/access/squadId.ts`) and never changes. Migration `20261214130000_squad_ids_from_names` gave the older `squad-N` squads ids from their names |
-| `User` | `id` | A person's profile: email, role, home squad, Jira account id and name, title, access on/off, soft delete |
+| `User` | `id` | A person's profile: email, role, home squad, Jira account id and name, title, capacity level (Junior, Senior, Staff, Engineering manager; empty = needs a level), access on/off, soft delete |
 | `SquadAccount` | `id` | A person's role on a squad (one row per person per squad) |
 | `SessionVersion` | `email` | Bumped to sign a person out everywhere |
 | `JiraAccount` | `email` | Jira account id and the **encrypted** Jira API token |
@@ -705,6 +706,17 @@ Still open:
 - [ ] A-11 After a status rename, Jira-linked stories show "needs push" until the next pull
 - [ ] A-12 "To Do" and "Discoped" cannot be renamed (by design for now)
 - [ ] T-8 Push, Pull and subtasks end to end need a test Jira site (the live Jira is never used for tests)
+
+In progress: **Capacity page** (replaces the reserved-hours sheet).
+
+- [x] 1. Database: level per person, shared reserved activities with the default list; calculation module `src/lib/capacity/` (reserved hours per level and track, per-day placement, remaining and over capacity, red flag) tested against the sheet numbers
+- [ ] 2. Shared activities editor (super admin)
+- [ ] 3. Level in Access (super admin; EM for their own squad)
+- [ ] 4. Jira open-sprint sub-task hours per squad (one call, cached, refresh button)
+- [ ] 5. Capacity page next to Dashboard (flag, vacation button, lent hours)
+- [ ] 6. Utilization boxes everywhere on the new numbers; development hours per day setting removed
+- [ ] 7. Scheduler plans story work on what each day has left after reserved activities
+- [ ] 8. End-to-end tests, Help and user guide
 
 ### Already done (Dec 2026)
 

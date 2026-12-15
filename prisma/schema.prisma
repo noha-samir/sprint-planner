@@ -26,6 +26,14 @@ enum ResourceType {
   OtherSquad
 }
 
+/// Capacity level of a person (Access). Decides the reserved hours per sprint. Null = needs a level, not counted.
+enum CapacityLevel {
+  junior
+  senior
+  staff
+  engineeringManager
+}
+
 enum OwnershipMode {
   fullyMine
   shared
@@ -118,6 +126,16 @@ model BoardSettings {
   updatedAt     DateTime @updatedAt
 }
 
+/// Capacity settings shared by every squad (one row, id 1). Only a super admin edits them.
+model CapacitySettings {
+  id                 Int      @id @default(1)
+  /// Reserved activities: [{ id, name, group, appliesTo, when, notes, hours: { junior, senior, staff, engineeringManager } }].
+  /// Each level is { hours, per: sprint | workingDay | teamMember } or null. Shape and checks in src/lib/capacity/activities.ts.
+  reservedActivities Json?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+}
+
 /// Public holidays for every squad (yyyy-MM-dd). A sprint only counts the ones inside its window.
 model PublicHoliday {
   date      String   @id
@@ -152,31 +170,33 @@ model Squad {
 }
 
 model User {
-  id              String     @id @default(cuid())
-  email           String     @unique
+  id              String         @id @default(cuid())
+  email           String         @unique
   role            UserRole
   /// Home squad (null when borrow-only / no home).
   squadId         String?
   /// Stable person key shared with capacity rows, home/borrow, and Jira maps.
-  jiraAccountId   String?    @unique
+  jiraAccountId   String?        @unique
   /// People-tab title from Access: Backend, Frontend, Mobile, Engineering Manager, Senior Engineering Manager, Product Manager, or Quality Control. Empty until someone sets it.
   title           String?
+  /// Capacity level (Access): super admin, or the EM of the person's squad. Null = needs a level.
+  level           CapacityLevel?
   /// Jira display name required in Access Control (verified against Jira on add/edit).
   jiraDisplayName String?
   /// False until Access turns sign-in on. Existing accounts are backfilled to true.
-  plannerAccess   Boolean    @default(true)
+  plannerAccess   Boolean        @default(true)
   /// Soft delete: hidden from dropdowns; still listed in Access/My People with a Removed tag.
   deletedAt       DateTime?
   /// True when Access marked this person borrow-only (no home squad).
-  noHome          Boolean    @default(false)
+  noHome          Boolean        @default(false)
   /// Set only after a Jira lookup saved both the display name and the email. Null means Needs sync.
   jiraSyncedAt    DateTime?
   /// Last name-and-email lookup failure. Cleared when that lookup succeeds.
   jiraSyncError   String?
-  squad           Squad?     @relation(fields: [squadId], references: [id], onDelete: Restrict)
+  squad           Squad?         @relation(fields: [squadId], references: [id], onDelete: Restrict)
   resources       Resource[]
-  createdAt       DateTime   @default(now())
-  updatedAt       DateTime   @updatedAt
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
 
   @@index([squadId])
   @@index([role])
@@ -317,7 +337,7 @@ model Task {
   iosHours                  Float            @default(0)
   needsIos                  Boolean          @default(false)
   /**
-   * Mobile product flag for Jira subtask titles: none | star | hubs.
+   * Mobile app id for Jira subtask titles (an id from the board settings app list), or none.
    */
   mobileApp                 String           @default("none")
   /**

@@ -1,0 +1,190 @@
+/**
+ * Capacity numbers per person and sprint: reserved hours from the shared activity list, how they fall on each
+ * working day, and what is left for story work after vacation and Jira sub-task hours.
+ */
+import type { PersonTitle } from "@/lib/access/personTitle";
+import {
+  CAPACITY_LEVELS,
+  type ActivityTrack,
+  type CapacityLevel,
+  type LevelHours,
+  type ReservedActivity,
+} from "./activities";
+
+/** A person's track from their title; null for titles that only take "All" activities (managers). */
+export const trackFromTitle = (title: PersonTitle | null | undefined): Exclude<ActivityTrack, "all"> | null => {
+  switch (title) {
+    case "Backend":
+      return "be";
+    case "Frontend":
+      return "fe";
+    case "Mobile":
+      return "mobile";
+    case "Quality Control":
+      return "qa";
+    default:
+      return null;
+  }
+};
+
+/** Titles the Capacity page leaves out (not planned by squad capacity). */
+export const titleLeftOutOfCapacity = (title: PersonTitle | null | undefined): boolean =>
+  title === "Product Manager" || title === "Senior Engineering Manager";
+
+/** The sprint a calculation runs on. */
+export type CapacitySprint = {
+  /** Working days of the sprint in order (yyyy-MM-dd); holidays and weekends already removed. */
+  workingDays: readonly string[];
+  /** The planning day (normally the first working day). A day outside `workingDays` means none. */
+  planningDay: string;
+  /** Working hours per person per day (shared sprint rule). */
+  hoursPerDay: number;
+};
+
+const round2 = (value: number): number => Math.round(value * 100) / 100;
+
+/** Working days other than the planning day. */
+const daysExceptPlanning = (sprint: CapacitySprint): string[] =>
+  sprint.workingDays.filter((day) => day !== sprint.planningDay);
+
+/** Hours of one level-cell for this sprint. */
+const cellHours = (cell: LevelHours, sprint: CapacitySprint, teamMembers: number): number => {
+  switch (cell.per) {
+    case "workingDay":
+      return cell.hours * daysExceptPlanning(sprint).length;
+    case "teamMember":
+      return cell.hours * teamMembers;
+    default:
+      return cell.hours;
+  }
+};
+
+/** Whether an activity counts for a person on this track. */
+const appliesToTrack = (activity: ReservedActivity, track: ActivityTrack | null): boolean =>
+  activity.appliesTo === "all" || activity.appliesTo === track;
+
+/** The person a calculation is for. */
+export type CapacityPerson = {
+  level: CapacityLevel;
+  track: Exclude<ActivityTrack, "all"> | null;
+};
+
+/**
+ * Hours each activity takes from one person this sprint (activities that do not apply are left out).
+ * @param teamMembers - Leveled home members of the squad, managers excluded (used by "per team member" cells).
+ */
+export const reservedHoursByActivity = (
+  person: CapacityPerson,
+  activities: readonly ReservedActivity[],
+  sprint: CapacitySprint,
+  teamMembers: number,
+): { activity: ReservedActivity; hours: number }[] =>
+  activities.flatMap((activity) => {
+    const cell = activity.hours[person.level];
+    if (!cell || !appliesToTrack(activity, person.track)) return [];
+    const hours = cellHours(cell, sprint, teamMembers);
+    return hours > 0 ? [{ activity, hours }] : [];
+  });
+
+/** Total reserved hours of one person this sprint. */
+export const reservedHours = (
+  person: CapacityPerson,
+  activities: readonly ReservedActivity[],
+  sprint: CapacitySprint,
+  teamMembers: number,
+): number =>
+  round2(
+    reservedHoursByActivity(person, activities, sprint, teamMembers).reduce((sum, row) => sum + row.hours, 0),
+  );
+
+/** Reserved hours per level for a person with no track (only "All" activities): the "by level" summary. */
+export const reservedHoursPerLevel = (
+  activities: readonly ReservedActivity[],
+  sprint: CapacitySprint,
+  teamMembers: number,
+): Record<CapacityLevel, number> =>
+  Object.fromEntries(
+    CAPACITY_LEVELS.map((level) => [level, reservedHours({ level, track: null }, activities, sprint, teamMembers)]),
+  ) as Record<CapacityLevel, number>;
+
+/**
+ * How one person's reserved hours fall on each working day.
+ * Planning-day activities go on the planning day, daily ones on every other working day, last-day ones on the
+ * last working day, and the rest is spread evenly over the working days except the planning day.
+ * The day totals add up to `reservedHours`; a day can exceed the hours per day (the caller caps it).
+ * @returns Hours per working day, keyed by date.
+ */
+export const reservedHoursPerDay = (
+  person: CapacityPerson,
+  activities: readonly ReservedActivity[],
+  sprint: CapacitySprint,
+  teamMembers: number,
+): Record<string, number> => {
+  const perDay: Record<string, number> = Object.fromEntries(sprint.workingDays.map((day) => [day, 0]));
+  if (sprint.workingDays.length === 0) return perDay;
+  const others = daysExceptPlanning(sprint);
+  const spreadDays = others.length > 0 ? others : [...sprint.workingDays];
+  const hasPlanningDay = sprint.workingDays.includes(sprint.planningDay);
+  const lastDay = sprint.workingDays[sprint.workingDays.length - 1];
+
+  const addEvenly = (days: readonly string[], hours: number) => {
+    for (const day of days) perDay[day] += hours / days.length;
+  };
+
+  for (const { activity, hours } of reservedHoursByActivity(person, activities, sprint, teamMembers)) {
+    switch (activity.when) {
+      case "planningDay":
+        if (hasPlanningDay) perDay[sprint.planningDay] += hours;
+        else addEvenly(spreadDays, hours);
+        break;
+      case "lastDay":
+        perDay[lastDay] += hours;
+        break;
+      default:
+        addEvenly(spreadDays, hours);
+    }
+  }
+  for (const day of sprint.workingDays) perDay[day] = round2(perDay[day]);
+  return perDay;
+};
+
+/** A person's numbers for the sprint. */
+export type PersonCapacity = {
+  available: number;
+  reserved: number;
+  vacation: number;
+  jira: number;
+  /** What is left for story work; never below 0. */
+  remaining: number;
+  /** Reserved + vacation + Jira hours above what is available. */
+  overCapacity: number;
+  /** Raised when nothing is left (remaining is 0). */
+  flagged: boolean;
+};
+
+/**
+ * Remaining = max(0, available − reserved − vacation − Jira); anything beyond goes to over capacity.
+ * @param vacationDays - Days off inside the sprint's working days.
+ * @param jiraHours - Estimates of the person's open-sprint sub-tasks.
+ */
+export const personCapacity = (
+  sprint: CapacitySprint,
+  reserved: number,
+  vacationDays: number,
+  jiraHours: number,
+): PersonCapacity => {
+  const available = round2(sprint.hoursPerDay * sprint.workingDays.length);
+  const vacation = round2(vacationDays * sprint.hoursPerDay);
+  const jira = round2(jiraHours);
+  const used = reserved + vacation + jira;
+  const remaining = round2(Math.max(0, available - used));
+  return {
+    available,
+    reserved: round2(reserved),
+    vacation,
+    jira,
+    remaining,
+    overCapacity: round2(Math.max(0, used - available)),
+    flagged: remaining <= 0,
+  };
+};
