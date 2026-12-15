@@ -139,3 +139,22 @@ export const reservedActivitiesErrors = (activities: readonly ReservedActivity[]
   if (activities.length > 100) errors.push("At most 100 activities.");
   return errors;
 };
+
+/**
+ * Id for a new activity: the name in lower case with "-" between words, plus "-2", "-3"… when taken.
+ * @param name - The activity name.
+ * @param takenIds - Ids already in the list.
+ */
+export const activityIdFromName = (name: string, takenIds: readonly string[]): string => {
+  const taken = new Set(takenIds.map((id) => id.toLowerCase()));
+  const base =
+    name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 40) || "activity";
+  if (!taken.has(base)) return base;
+  let number = 2;
+  while (taken.has(`${base}-${number}`)) number += 1;
+  return `${base}-${number}`;
+};

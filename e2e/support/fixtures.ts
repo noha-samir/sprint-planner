@@ -4,7 +4,7 @@
  * its board, people and history). The shared settings rows are saved before the run and written
  * back after it, so a test that edits them leaves nothing behind.
  */
-import type { PrismaClient } from "@prisma/client";
+import { Prisma, type PrismaClient } from "@prisma/client";
 import type { E2ERole } from "./state";
 
 export const SQUAD_PREFIX = "e2e-";
@@ -14,6 +14,7 @@ const EMAIL_DOMAIN = "@example.com";
 type SettingsSnapshot = {
   board: Array<Record<string, unknown>>;
   sprint: Array<Record<string, unknown>>;
+  capacity: Array<Record<string, unknown>>;
 };
 
 /** Remove every row an end-to-end run may have created (also leftovers of a stopped run). */
@@ -26,10 +27,11 @@ export const removeTestData = async (prisma: PrismaClient): Promise<void> => {
   await prisma.squad.deleteMany({ where: { id: { startsWith: SQUAD_PREFIX } } });
 };
 
-/** Save the shared settings rows (board settings and sprint settings). */
+/** Save the shared settings rows (board, sprint and capacity settings). */
 export const snapshotSettings = async (prisma: PrismaClient): Promise<SettingsSnapshot> => ({
   board: (await prisma.boardSettings.findMany()) as Array<Record<string, unknown>>,
   sprint: (await prisma.sprintSettings.findMany()) as Array<Record<string, unknown>>,
+  capacity: (await prisma.capacitySettings.findMany()) as Array<Record<string, unknown>>,
 });
 
 const withoutTimestamps = (row: Record<string, unknown>) => {
@@ -44,6 +46,13 @@ export const restoreSettings = async (prisma: PrismaClient, snapshot: SettingsSn
   // A row the run created (none existed before) is removed again.
   await prisma.boardSettings.deleteMany({ where: { id: { notIn: snapshot.board.map((row) => row.id as number) } } });
   await prisma.sprintSettings.deleteMany({ where: { id: { notIn: snapshot.sprint.map((row) => row.id as number) } } });
+  await prisma.capacitySettings.deleteMany({ where: { id: { notIn: snapshot.capacity.map((row) => row.id as number) } } });
+  for (const row of snapshot.capacity) {
+    await prisma.capacitySettings.update({
+      where: { id: row.id as number },
+      data: { reservedActivities: (row.reservedActivities as Prisma.InputJsonValue | null) ?? Prisma.DbNull },
+    });
+  }
   for (const row of snapshot.board) {
     const data = withoutTimestamps(row);
     // eslint-disable-next-line @typescript-eslint/no-explicit-any -- rows are written back exactly as read

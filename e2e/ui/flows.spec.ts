@@ -80,6 +80,9 @@ test("the super admin sees the shared settings under Squad → Sprint", async ({
   await expect(page.getByText("Weekend days")).toBeVisible({ timeout: 30_000 });
   await expect(page.getByText("Mobile apps (all squads)")).toBeVisible();
   await expect(page.getByText("Story statuses (all squads)")).toBeVisible();
+  await expect(page.getByText("Reserved activities (all squads)")).toBeVisible();
+  await expect(page.getByLabel("Name of Daily standup")).toHaveValue("Daily standup");
+  await expect(page.getByRole("button", { name: "Save reserved activities" })).toBeDisabled();
 });
 
 test("every page opens without a page error", async ({ page, context }) => {

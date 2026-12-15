@@ -68,3 +68,32 @@ test("invalid settings answer 400", async ({ request }) => {
   const sprint = await sendAs(request, "put", "admin", "/api/settings/sprint", { weekendDays: [9] });
   expect(sprint.status()).toBe(400);
 });
+
+test("reserved activities: everyone reads, only a super admin saves, a bad list is refused", async ({ request }) => {
+  for (const role of ["admin", "em", "editor", "reviewer"] as const) {
+    expect((await getAs(request, role, "/api/settings/capacity")).status(), role).toBe(200);
+  }
+  const original = (await (await getAs(request, "admin", "/api/settings/capacity")).json()).reservedActivities as Array<
+    Record<string, unknown>
+  >;
+  expect((await sendAs(request, "put", "em", "/api/settings/capacity", { reservedActivities: original })).status()).toBe(403);
+
+  const extra = {
+    id: `${state.statusName.toLowerCase()}-activity`,
+    name: `${state.statusName} activity`,
+    group: "team",
+    appliesTo: "all",
+    when: "spread",
+    notes: "",
+    hours: { junior: { hours: 1, per: "sprint" }, senior: null, staff: null, engineeringManager: null },
+  };
+  const saved = await sendAs(request, "put", "admin", "/api/settings/capacity", { reservedActivities: [...original, extra] });
+  expect(saved.status()).toBe(200);
+  expect((await saved.json()).reservedActivities).toHaveLength(original.length + 1);
+
+  const twice = await sendAs(request, "put", "admin", "/api/settings/capacity", { reservedActivities: [extra, { ...extra, id: "other" }] });
+  expect(twice.status()).toBe(400);
+
+  const back = await sendAs(request, "put", "admin", "/api/settings/capacity", { reservedActivities: original });
+  expect(back.status()).toBe(200);
+});

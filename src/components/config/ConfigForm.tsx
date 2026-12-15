@@ -6,6 +6,7 @@ import { format, parseISO } from "date-fns";
 import { sessionCapabilities } from "@/lib/access/control";
 import { BoardSettingsForm } from "@/components/config/BoardSettingsForm";
 import { StoryStatusesForm } from "@/components/config/StoryStatusesForm";
+import { ReservedActivitiesForm } from "@/components/config/ReservedActivitiesForm";
 import { PublicHolidays } from "@/components/config/PublicHolidays";
 import { SprintWindowCalendar } from "@/components/config/SprintWindowCalendar";
 import { flushPlannerStateToServer, reloadPlannerFromServer } from "@/lib/planner/flushPlannerState";
@@ -21,7 +22,11 @@ import {
   getSprintWorkingDayCountInWindow,
   totalWorkingHoursForSprint,
 } from "@/lib/scheduler/calendar";
-import type { SharedSprintSettings, SprintSettingsApplyMode } from "@/lib/scheduler/sharedSprintSettings";
+import {
+  SPRINT_SETTINGS_DEFAULTS,
+  type SharedSprintSettings,
+  type SprintSettingsApplyMode,
+} from "@/lib/scheduler/sharedSprintSettings";
 import type { ReleaseStrategy } from "@/lib/scheduler/types";
 import { usePlannerStore } from "@/store/usePlannerStore";
 
@@ -315,6 +320,11 @@ export function ConfigForm() {
 
       <BoardSettingsForm canEdit={canEditShared} />
       <StoryStatusesForm canEdit={canEditShared} />
+      <ReservedActivitiesForm
+        canEdit={canEditShared}
+        normalWorkingDays={(settings ?? SPRINT_SETTINGS_DEFAULTS).sprintWorkingDays}
+        hoursPerDay={(settings ?? SPRINT_SETTINGS_DEFAULTS).hoursPerDay}
+      />
 
       {askApply ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4" role="presentation">

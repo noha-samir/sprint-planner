@@ -281,7 +281,7 @@ flowchart LR
 | Delivery | `/delivery` | Jira-based delivery report for a date range, filters, **Export to Excel** | EM, super admin |
 | Squad → My People | `/squad?tab=people` | People by title, their capacity and load; **Borrow** a person from another squad | All view · borrow: EM, super admin |
 | Squad → Vacations | `/squad?tab=vacation` | Vacation calendar per person | EM and super admin edit anyone; editors edit their own |
-| Squad → Sprint | `/squad?tab=sprint` | This squad's sprint dates and release order; **shared** sprint settings (hours per day, development hours per day, start time, length, public holidays) | Squad sprint: EM · shared settings: super admin (others view) |
+| Squad → Sprint | `/squad?tab=sprint` | This squad's sprint dates and release order; **shared** sprint settings (hours per day, development hours per day, start time, length, public holidays), mobile apps, story statuses and reserved activities | Squad sprint: EM · shared settings: super admin (others view) |
 | Squad → Jira fields | `/squad?tab=jira` | Jira site, project, field ids, issue types left out of Delivery | Super admin |
 | Squad → Access Control | `/squad?tab=access` | Squads, people, titles, roles, access on/off | Super admin |
 | Help | `/docs` | In-app guide | All |
@@ -499,6 +499,7 @@ All routes are under `src/app/api/`. All except `/api/auth/*` need a session. Th
 | `/api/access/people` | POST, DELETE | Super admin | Create/update a person · remove (soft delete) |
 | `/api/settings/app` | GET · PUT | Public · super admin | Allowed email domain (GET is public for the sign-in page) |
 | `/api/settings/board` | GET · PUT | Session · super admin | Shared board settings: mobile apps (ids never change; hide, never remove) and story statuses (a rename also renames stories; a used status cannot be removed) |
+| `/api/settings/capacity` | GET · PUT | Session · super admin | Shared reserved activities for the Capacity page (names unique; hours per level per sprint, per working day or per team member; which days) |
 | `/api/settings/sprint` | GET · PUT | Session · super admin | Shared sprint settings (`apply: now / next_sprint`) |
 | `/api/tracker/config` | GET, PUT | Super admin | Squad tracker settings |
 | `/api/tracker/status` | GET | Session | Is the tracker connected |
@@ -710,7 +711,7 @@ Still open:
 In progress: **Capacity page** (replaces the reserved-hours sheet).
 
 - [x] 1. Database: level per person, shared reserved activities with the default list; calculation module `src/lib/capacity/` (reserved hours per level and track, per-day placement, remaining and over capacity, red flag) tested against the sheet numbers. Owner choices in the defaults: every 1-1 is 45 min, Refinement is Backend only, Sprint grooming (Demo), Sprint retrospective and the squad retrospective are on the last working day
-- [ ] 2. Shared activities editor (super admin)
+- [x] 2. Shared activities editor (super admin): Squad → Sprint → Reserved activities (all squads); `GET/PUT /api/settings/capacity`
 - [ ] 3. Level in Access (super admin; EM for their own squad)
 - [ ] 4. Jira open-sprint sub-task hours per squad (one call, cached, refresh button)
 - [ ] 5. Capacity page next to Dashboard (flag, vacation button, lent hours)
