@@ -3,7 +3,7 @@
 /** Modals to create or edit a squad and to set its first sprint start. */
 import { useState, type ReactNode } from "react";
 import { todayDateKey } from "@/lib/scheduler/calendar";
-import { SQUAD_ICON_CHOICES } from "@/lib/ui/squadIcon";
+import { SQUAD_GROUP_AVATAR, SQUAD_ICON_CHOICES } from "@/lib/ui/squadIcon";
 
 type ShellProps = {
   title: string;
@@ -96,18 +96,22 @@ export function SquadFormModal({ open, mode, initial, takenIcons = {}, onClose, 
       </label>
       <fieldset className="mt-3 text-sm">
         <legend className="font-medium text-slate-800">Icon</legend>
-        <p className="text-[11px] text-slate-500">Each icon belongs to one squad. Greyed-out icons are taken.</p>
-        <div className="mt-1.5 grid grid-cols-8 gap-1" role="radiogroup" aria-label="Squad icon">
+        <p className="text-[11px] text-slate-500">
+          Each icon belongs to one squad; greyed-out icons are taken. No icon = the group avatar {SQUAD_GROUP_AVATAR}.
+        </p>
+        <div className="mt-1.5" role="radiogroup" aria-label="Squad icon">
           <button
             type="button"
             role="radio"
             aria-checked={icon === null}
-            title="Automatic icon"
-            className={`squad-icon-choice text-[11px] font-semibold text-slate-600 ${icon === null ? "squad-icon-choice-on" : ""}`}
+            aria-label="No icon (group avatar)"
+            title="No icon: show the group avatar"
+            className={`squad-icon-choice mb-1 w-full gap-2 text-[12px] font-medium text-slate-700 ${icon === null ? "squad-icon-choice-on" : ""}`}
             onClick={() => setIcon(null)}
           >
-            Auto
+            <span className="text-lg">{SQUAD_GROUP_AVATAR}</span> No icon (group avatar)
           </button>
+          <div className="grid grid-cols-8 gap-1">
           {SQUAD_ICON_CHOICES.map((choice) => {
             const takenBy = takenIcons[choice];
             return (
@@ -126,6 +130,7 @@ export function SquadFormModal({ open, mode, initial, takenIcons = {}, onClose, 
               </button>
             );
           })}
+          </div>
         </div>
       </fieldset>
       <label className="mt-3 block text-sm">

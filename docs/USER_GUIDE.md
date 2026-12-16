@@ -69,7 +69,7 @@ Push writes real Jira tickets, including from the staging site.
 | **Vacations** | Month calendar: each person has a colour and each vacation is one connected bar; the current sprint is highlighted (blue band), public holidays and weekends are shaded, and today is circled. Point at a name to see only their days off; click a bar or name to edit. Vacations reduce that person's capacity |
 | **Sprint** | This squad's sprint (dates, release order) and the **shared** settings: hours per day, development hours per day, workday start, sprint length, public holidays |
 | **Jira fields** | Super admin: Jira site, project, field ids, issue types left out of Delivery |
-| **Access Control** | Super admin: squads, people, titles, roles, access on/off. **Edit** a squad to pick its icon from a fixed set; each icon belongs to one squad, so icons other squads use are greyed out. **Auto** keeps the automatic icon |
+| **Access Control** | Super admin: squads, people, titles, roles, access on/off. **Add** or **Edit** a squad to pick its icon from a fixed set; each icon belongs to one squad, so icons other squads use are greyed out. A squad with no icon shows the group avatar 👥 |
 
 ---
 
@@ -100,7 +100,7 @@ Public holidays are one calendar for all squads. A sprint only counts the holida
 1. **Super admin, once:** check the reserved activities under **Squad → Sprint** (one list for all squads: hours per level, which track, which days).
 2. **Super admin or EM:** set each person's **level** in **Access Control** (an EM for people of their own squad). People without a level show *Needs a level* and are not counted. Levels: Junior, Senior, Staff, Engineering manager, Senior engineering manager; product managers are left out.
 3. Open **Capacity** and click **Refresh from Jira**. It reads every issue of the squad in the open sprint (stories, technical tasks, spikes, sub-tasks and other types; not epics) in Ready for Development, To Do, In Progress, Ready for Review, In Review (Initial and Final Review), Staging, Ready for Testing, Testing, UAT, Ready for Production or Production. Development hours (Development Estimate, else Original Estimate) go to the assignee, so a tester's automation or test-case task counts for the tester; testing hours (Testing Estimate) go to the QC engineer. A story with estimated sub-tasks is counted through its sub-tasks. Engineering managers and senior EMs count reserved activities only. The first visit of a squad reads once by itself.
-4. Each row shows reserved hours, days off, Jira hours (here and on squads that borrow the person), what is left and anything over capacity. Above each bar is the time still free, or how far over. 🚩 and a red row mean nothing is left. **Days off** opens the vacation dialog.
+4. Each row shows reserved hours, days off, Jira hours (here and on squads that borrow the person), what is left and anything over capacity. Above each bar is the time still free, or how far over. Click a person's **Reserved** hours (Capacity table or My People) to see each activity: its hours this sprint, the part dropped for days off, and what is counted. 🚩 and a red row mean nothing is left. **Days off** opens the vacation dialog.
 5. Borrowed people count on their home squad: their reserved hours and days off are there, and their Jira hours on your squad show there as lent.
 
 My People and the person dialog show the same numbers, and the plan books story work only in the hours left each day.

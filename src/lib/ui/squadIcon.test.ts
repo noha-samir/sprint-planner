@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { findSharedSquadIcon, getSquadIcon, isSquadIconChoice, SQUAD_ICON_CHOICES, savedSquadIconOrNull } from "./squadIcon";
+import {
+  findSharedSquadIcon,
+  getSquadIcon,
+  isSquadIconChoice,
+  SQUAD_GROUP_AVATAR,
+  SQUAD_ICON_CHOICES,
+  savedSquadIconOrNull,
+} from "./squadIcon";
 
 describe("squad icons", () => {
   it("offers a fixed set of unique icons", () => {
@@ -10,12 +17,11 @@ describe("squad icons", () => {
     expect(savedSquadIconOrNull("x")).toBeNull();
   });
 
-  it("uses the saved icon, else an automatic one that is not saved by another squad", () => {
-    const ids = ["alpha", "beta", "gamma"];
-    expect(getSquadIcon("alpha", ids, { alpha: "🦊" })).toBe("🦊");
-    const automatic = getSquadIcon("beta", ids);
-    expect(getSquadIcon("beta", ids, { alpha: automatic })).not.toBe(automatic);
-    expect(getSquadIcon("beta", ids, {})).toBe(automatic);
+  it("uses the picked icon, else the group avatar", () => {
+    expect(getSquadIcon("alpha", { alpha: "🦊" })).toBe("🦊");
+    expect(getSquadIcon("beta", { alpha: "🦊", beta: null })).toBe(SQUAD_GROUP_AVATAR);
+    expect(getSquadIcon("gamma")).toBe(SQUAD_GROUP_AVATAR);
+    expect(isSquadIconChoice(SQUAD_GROUP_AVATAR)).toBe(false);
   });
 
   it("finds an icon two squads would share, counting squads that keep their saved icon", () => {

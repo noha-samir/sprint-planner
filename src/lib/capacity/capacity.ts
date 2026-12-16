@@ -6,6 +6,7 @@ import type { PersonTitle } from "@/lib/access/personTitle";
 import {
   CAPACITY_LEVELS,
   type ActivityTrack,
+  type ActivityWhen,
   type CapacityLevel,
   type LevelHours,
   type ReservedActivity,
@@ -147,6 +148,52 @@ export const reservedHoursPerDay = (
   }
   if (!exact) for (const day of sprint.workingDays) perDay[day] = round2(perDay[day]);
   return perDay;
+};
+
+/** One activity's share of a person's reserved hours this sprint. */
+export type ReservedActivityShare = {
+  name: string;
+  when: ActivityWhen;
+  /** Hours the activity takes this sprint. */
+  hours: number;
+  /** Hours that fall on the person's days off (dropped: no meetings on a day off). */
+  droppedForDaysOff: number;
+  /** hours − droppedForDaysOff: what counts as reserved. */
+  counted: number;
+};
+
+/**
+ * Each activity's reserved hours for one person, minus the part that falls on their days off, placed on the days
+ * as reservedHoursPerDay places them. The counted hours add up to the person's reserved hours on the Capacity page.
+ * Values are exact (not rounded); round them for display.
+ */
+export const reservedSharesOnWorkedDays = (
+  person: CapacityPerson,
+  activities: readonly ReservedActivity[],
+  sprint: CapacitySprint,
+  teamMembers: number,
+  daysOff: ReadonlySet<string>,
+): ReservedActivityShare[] => {
+  if (sprint.workingDays.length === 0) return [];
+  const others = daysExceptPlanning(sprint);
+  const spreadDays = others.length > 0 ? others : [...sprint.workingDays];
+  const hasPlanningDay = sprint.workingDays.includes(sprint.planningDay);
+  const lastDay = sprint.workingDays[sprint.workingDays.length - 1];
+  const offShare = (days: readonly string[]) => days.filter((day) => daysOff.has(day)).length / days.length;
+  return reservedHoursByActivity(person, activities, sprint, teamMembers).map(({ activity, hours }) => {
+    const share =
+      activity.when === "planningDay" && hasPlanningDay
+        ? daysOff.has(sprint.planningDay)
+          ? 1
+          : 0
+        : activity.when === "lastDay"
+          ? daysOff.has(lastDay)
+            ? 1
+            : 0
+          : offShare(spreadDays);
+    const droppedForDaysOff = hours * share;
+    return { name: activity.name, when: activity.when, hours, droppedForDaysOff, counted: hours - droppedForDaysOff };
+  });
 };
 
 /** A person's numbers for the sprint. */

@@ -1,4 +1,8 @@
-/** Shared capacity pieces: hour formatting, the usage bar, its legend, and one person's capacity box. */
+/** Shared capacity pieces: hour formatting, the usage bar, its legend, the reserved breakdown, and one person's capacity box. */
+"use client";
+
+import { useState } from "react";
+import { ACTIVITY_WHEN_LABELS } from "@/lib/capacity/activities";
 import type { HomeCapacityRow } from "@/lib/capacity/squadCapacity";
 
 export const formatHours = (hours: number) => `${Number.isInteger(hours) ? hours : hours.toFixed(1)} h`;
@@ -55,6 +59,55 @@ export function UsageLegend() {
   );
 }
 
+/**
+ * Which activities make up a person's reserved hours this sprint. A day off drops that day's meetings, so those
+ * hours show under "Day off" and are not counted (the day itself counts once, under Days off).
+ */
+export function ReservedBreakdown({ row }: { row: HomeCapacityRow }) {
+  const shares = row.reservedBreakdown;
+  if (shares.length === 0) {
+    return <p className="text-[11px] text-slate-500">No reserved activities for this level and track.</p>;
+  }
+  const anyDropped = shares.some((share) => share.droppedForDaysOff > 0);
+  const total = shares.reduce((sum, share) => sum + share.counted, 0);
+  return (
+    <table className="w-full text-[11px]" aria-label={`Reserved hours of ${row.name}`}>
+      <thead className="text-slate-500">
+        <tr>
+          <th className="py-0.5 pr-2 text-left font-medium">Activity</th>
+          <th className="py-0.5 pr-2 text-left font-medium">When</th>
+          <th className="py-0.5 pr-2 text-right font-medium">Sprint</th>
+          {anyDropped ? <th className="py-0.5 pr-2 text-right font-medium">On days off</th> : null}
+          <th className="py-0.5 text-right font-medium">Counted</th>
+        </tr>
+      </thead>
+      <tbody>
+        {shares.map((share) => (
+          <tr key={share.name} className="border-t border-slate-100">
+            <td className="py-0.5 pr-2 text-slate-800">{share.name}</td>
+            <td className="py-0.5 pr-2 text-slate-500">{ACTIVITY_WHEN_LABELS[share.when]}</td>
+            <td className="py-0.5 pr-2 text-right tabular-nums">{formatHours(share.hours)}</td>
+            {anyDropped ? (
+              <td className="py-0.5 pr-2 text-right tabular-nums text-amber-700">
+                {share.droppedForDaysOff > 0 ? `−${formatHours(share.droppedForDaysOff)}` : ""}
+              </td>
+            ) : null}
+            <td className="py-0.5 text-right font-semibold tabular-nums">{formatHours(share.counted)}</td>
+          </tr>
+        ))}
+      </tbody>
+      <tfoot>
+        <tr className="border-t border-slate-300">
+          <td className="py-0.5 pr-2 font-semibold" colSpan={anyDropped ? 4 : 3}>
+            Reserved
+          </td>
+          <td className="py-0.5 text-right font-bold tabular-nums">{formatHours(Math.round(total * 100) / 100)}</td>
+        </tr>
+      </tfoot>
+    </table>
+  );
+}
+
 function Stat({ label, value, tone = "plain" }: { label: string; value: string; tone?: "plain" | "good" | "danger" }) {
   const valueClass = tone === "good" ? "text-emerald-700" : tone === "danger" ? "text-rose-700" : "text-slate-900";
   return (
@@ -71,6 +124,7 @@ function Stat({ label, value, tone = "plain" }: { label: string; value: string; 
  * @param onHow - Opens the explanation of the numbers.
  */
 export function PersonCapacityBox({ row, onHow }: { row: HomeCapacityRow | null | undefined; onHow?: () => void }) {
+  const [showReserved, setShowReserved] = useState(false);
   const how = onHow ? (
     <button
       type="button"
@@ -120,7 +174,18 @@ export function PersonCapacityBox({ row, onHow }: { row: HomeCapacityRow | null 
       </div>
       <UsageBar row={row} />
       <div className="grid grid-cols-3 gap-1">
-        <Stat label="Reserved" value={formatHours(capacity.reserved)} />
+        <button
+          type="button"
+          className="min-w-0 rounded-md text-left hover:ring-2 hover:ring-blue-200"
+          aria-expanded={showReserved}
+          title="Show which activities make up the reserved hours"
+          onClick={(event) => {
+            event.stopPropagation();
+            setShowReserved((open) => !open);
+          }}
+        >
+          <Stat label={showReserved ? "Reserved ▴" : "Reserved ▾"} value={formatHours(capacity.reserved)} />
+        </button>
         <Stat label="Days off" value={formatHours(capacity.vacation)} />
         {row.jiraIgnored ? (
           <Stat label="Jira" value="Not counted" />
@@ -128,6 +193,11 @@ export function PersonCapacityBox({ row, onHow }: { row: HomeCapacityRow | null 
           <Stat label={lentTotal > 0 ? `Jira (lent ${formatHours(lentTotal)})` : "Jira"} value={formatHours(capacity.jira)} />
         )}
       </div>
+      {showReserved ? (
+        <div className="rounded-md border border-slate-200 bg-white px-2 py-1" onClick={(event) => event.stopPropagation()}>
+          <ReservedBreakdown row={row} />
+        </div>
+      ) : null}
     </div>
   );
 }

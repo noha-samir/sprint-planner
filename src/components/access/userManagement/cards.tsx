@@ -5,17 +5,15 @@ import { CAPACITY_LEVEL_LABELS, CAPACITY_LEVELS, type CapacityLevel } from "@/li
 import { titleLeftOutOfCapacity } from "@/lib/capacity/capacity";
 import type { Squad } from "@/lib/access/registry";
 import { getSquadIcon } from "@/lib/ui/squadIcon";
-import { personLabel, type AccessUserRow, type UserManagementPayload } from "./helpers";
+import { personLabel, type AccessUserRow } from "./helpers";
 
 /** One squad card: name, EM and PM, Edit and Hide; click to list its people. */
 export function SquadCard({
   squad,
-  registry,
   expandedSquadId,
   setExpandedSquadId,
   usersForSquad,
   activeSquadId,
-  visibleSquadIds,
   canManageUsers,
   busy,
   setEditSquad,
@@ -23,12 +21,10 @@ export function SquadCard({
   openEditPerson,
 }: {
   squad: Squad;
-  registry: UserManagementPayload;
   expandedSquadId: string | null;
   setExpandedSquadId: Dispatch<SetStateAction<string | null>>;
   usersForSquad: (squadId: string) => AccessUserRow[];
   activeSquadId: string | null;
-  visibleSquadIds: string[];
   canManageUsers: boolean;
   busy: boolean;
   setEditSquad: (squad: Squad) => void;
@@ -57,11 +53,7 @@ export function SquadCard({
             className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-slate-50 text-[11px]"
             aria-hidden
           >
-            {getSquadIcon(
-              squad.id,
-              visibleSquadIds.length ? visibleSquadIds : registry.squads.map((item) => item.id),
-              Object.fromEntries(registry.squads.map((item) => [item.id, item.icon ?? null])),
-            )}
+            {getSquadIcon(squad.id, { [squad.id]: squad.icon ?? null })}
           </span>
           <div className="min-w-0">
             <p className="truncate text-[13px] font-semibold leading-tight text-slate-900">

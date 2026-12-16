@@ -289,7 +289,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 >
                   {squadIds.map((id) => (
                     <option key={id} value={id}>
-                      {getSquadIcon(id, squadIds, squadIconsById)} {squadNamesById[id] || id}
+                      {getSquadIcon(id, squadIconsById)} {squadNamesById[id] || id}
                     </option>
                   ))}
                 </select>

@@ -4,13 +4,13 @@
  * Capacity page: each home person's sprint hours (reserved activities, days off and Jira sub-task estimates,
  * with hours lent to other squads), what is left for story work, and a red flag when nothing is left.
  */
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { format, parseISO } from "date-fns";
 import { PersonTitleTag } from "@/components/common/PersonTitleTag";
 import { PersonVacationDialog } from "@/components/resources/PersonVacationDialog";
 import { useCanEditVacation } from "@/components/resources/useCanEditVacation";
 import { ACTIVITY_TRACK_LABELS, CAPACITY_LEVEL_LABELS } from "@/lib/capacity/activities";
-import { formatHours, UsageBar, UsageLegend } from "@/components/capacity/capacityParts";
+import { formatHours, ReservedBreakdown, UsageBar, UsageLegend } from "@/components/capacity/capacityParts";
 import { useSquadCapacity } from "@/components/capacity/useSquadCapacity";
 import { refreshSquadPeople } from "@/lib/planner/squadPeopleClient";
 
@@ -44,6 +44,7 @@ export function CapacityView() {
   const canEditVacationFor = useCanEditVacation();
   const squadHeaders = useMemo((): Record<string, string> => (activeSquadId ? { "x-squad-id": activeSquadId } : {}), [activeSquadId]);
   const [vacationAccountId, setVacationAccountId] = useState<string | null>(null);
+  const [openReservedId, setOpenReservedId] = useState<string | null>(null);
 
   const vacationPerson = peopleBody?.people.find((person) => person.accountId === vacationAccountId && !person.borrowed) ?? null;
   const firstDay = sprint.workingDays[0];
@@ -147,64 +148,87 @@ export function CapacityView() {
                   const lentTotal = row.lent.reduce((sum, item) => sum + item.hours, 0);
                   const person = peopleBody?.people.find((item) => item.accountId === row.accountId && !item.borrowed);
                   return (
-                    <tr
-                      key={row.accountId}
-                      className={`border-t border-slate-100 align-middle ${flagged ? "bg-rose-50" : ""}`}
-                      aria-label={flagged ? `${row.name}: no hours left` : undefined}
-                    >
-                      <td className="px-2 py-1.5">
-                        <div className="flex min-w-[180px] flex-col gap-1">
-                          <span className="flex items-center gap-1.5 font-medium text-slate-900">
-                            {flagged ? <span title="No hours left">🚩</span> : null}
-                            <PersonTitleTag title={row.title} />
-                            <span className="truncate">{row.name}</span>
-                          </span>
-                          <UsageBar row={row} />
-                        </div>
-                      </td>
-                      <td className="px-2 py-1.5">
-                        {row.level ? (
-                          CAPACITY_LEVEL_LABELS[row.level]
-                        ) : (
-                          <span
-                            className="rounded bg-amber-100 px-1.5 py-px text-[11px] font-medium text-amber-800"
-                            title="Not counted until a level is set in Access Control"
-                          >
-                            Needs a level
-                          </span>
-                        )}
-                      </td>
-                      <td className="px-2 py-1.5">{row.track ? ACTIVITY_TRACK_LABELS[row.track] : "Other"}</td>
-                      <td className="px-2 py-1.5 text-right">{row.vacationDays}</td>
-                      <td className="px-2 py-1.5 text-right">{row.capacity ? formatHours(row.capacity.reserved) : "—"}</td>
-                      <td className="px-2 py-1.5 text-right">{row.capacity ? formatHours(row.capacity.vacation) : "—"}</td>
-                      <td className="px-2 py-1.5 text-right" title={row.jiraIgnored ? "Managers count reserved activities only" : undefined}>
-                        {row.jiraIgnored ? <span className="text-slate-400">Not counted</span> : formatHours(row.jiraHere)}
-                      </td>
-                      <td
-                        className="px-2 py-1.5 text-right"
-                        title={row.lent.map((item) => `${item.squadName}: ${formatHours(item.hours)}`).join("\n") || undefined}
+                    <Fragment key={row.accountId}>
+                      <tr
+                        className={`border-t border-slate-100 align-middle ${flagged ? "bg-rose-50" : ""}`}
+                        aria-label={flagged ? `${row.name}: no hours left` : undefined}
                       >
-                        {lentTotal > 0 ? formatHours(lentTotal) : "—"}
-                      </td>
-                      <td className={`px-2 py-1.5 text-right font-semibold ${flagged ? "text-rose-700" : "text-emerald-700"}`}>
-                        {row.capacity ? formatHours(row.capacity.remaining) : "—"}
-                      </td>
-                      <td className={`px-2 py-1.5 text-right ${row.capacity?.overCapacity ? "font-semibold text-rose-700" : ""}`}>
-                        {row.capacity ? formatHours(row.capacity.overCapacity) : "—"}
-                      </td>
-                      <td className="px-2 py-1.5 text-right">
-                        <button
-                          type="button"
-                          className="btn-secondary px-2 py-1 text-[12px]"
-                          aria-label={`Days off for ${row.name}`}
-                          disabled={!person}
-                          onClick={() => setVacationAccountId(row.accountId)}
+                        <td className="px-2 py-1.5">
+                          <div className="flex min-w-[180px] flex-col gap-1">
+                            <span className="flex items-center gap-1.5 font-medium text-slate-900">
+                              {flagged ? <span title="No hours left">🚩</span> : null}
+                              <PersonTitleTag title={row.title} />
+                              <span className="truncate">{row.name}</span>
+                            </span>
+                            <UsageBar row={row} />
+                          </div>
+                        </td>
+                        <td className="px-2 py-1.5">
+                          {row.level ? (
+                            CAPACITY_LEVEL_LABELS[row.level]
+                          ) : (
+                            <span
+                              className="rounded bg-amber-100 px-1.5 py-px text-[11px] font-medium text-amber-800"
+                              title="Not counted until a level is set in Access Control"
+                            >
+                              Needs a level
+                            </span>
+                          )}
+                        </td>
+                        <td className="px-2 py-1.5">{row.track ? ACTIVITY_TRACK_LABELS[row.track] : "Other"}</td>
+                        <td className="px-2 py-1.5 text-right">{row.vacationDays}</td>
+                        <td className="px-2 py-1.5 text-right">
+                          {row.capacity ? (
+                            <button
+                              type="button"
+                              className="font-medium text-blue-800 underline decoration-dotted underline-offset-2"
+                              aria-expanded={openReservedId === row.accountId}
+                              title="Show which activities make up the reserved hours"
+                              onClick={() => setOpenReservedId((open) => (open === row.accountId ? null : row.accountId))}
+                            >
+                              {formatHours(row.capacity.reserved)} {openReservedId === row.accountId ? "▴" : "▾"}
+                            </button>
+                          ) : (
+                            "—"
+                          )}
+                        </td>
+                        <td className="px-2 py-1.5 text-right">{row.capacity ? formatHours(row.capacity.vacation) : "—"}</td>
+                        <td className="px-2 py-1.5 text-right" title={row.jiraIgnored ? "Managers count reserved activities only" : undefined}>
+                          {row.jiraIgnored ? <span className="text-slate-400">Not counted</span> : formatHours(row.jiraHere)}
+                        </td>
+                        <td
+                          className="px-2 py-1.5 text-right"
+                          title={row.lent.map((item) => `${item.squadName}: ${formatHours(item.hours)}`).join("\n") || undefined}
                         >
-                          Days off
-                        </button>
-                      </td>
-                    </tr>
+                          {lentTotal > 0 ? formatHours(lentTotal) : "—"}
+                        </td>
+                        <td className={`px-2 py-1.5 text-right font-semibold ${flagged ? "text-rose-700" : "text-emerald-700"}`}>
+                          {row.capacity ? formatHours(row.capacity.remaining) : "—"}
+                        </td>
+                        <td className={`px-2 py-1.5 text-right ${row.capacity?.overCapacity ? "font-semibold text-rose-700" : ""}`}>
+                          {row.capacity ? formatHours(row.capacity.overCapacity) : "—"}
+                        </td>
+                        <td className="px-2 py-1.5 text-right">
+                          <button
+                            type="button"
+                            className="btn-secondary px-2 py-1 text-[12px]"
+                            aria-label={`Days off for ${row.name}`}
+                            disabled={!person}
+                            onClick={() => setVacationAccountId(row.accountId)}
+                          >
+                            Days off
+                          </button>
+                        </td>
+                      </tr>
+                      {openReservedId === row.accountId ? (
+                        <tr className="bg-slate-50">
+                          <td />
+                          <td className="px-2 pb-2 pt-1" colSpan={10}>
+                            <ReservedBreakdown row={row} />
+                          </td>
+                        </tr>
+                      ) : null}
+                    </Fragment>
                   );
                 })}
               </tbody>

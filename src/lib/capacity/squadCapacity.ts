@@ -11,10 +11,12 @@ import {
   personCapacity,
   reservedHours,
   reservedHoursPerDay,
+  reservedSharesOnWorkedDays,
   titleLeftOutOfCapacity,
   trackFromTitle,
   type CapacitySprint,
   type PersonCapacity,
+  type ReservedActivityShare,
 } from "./capacity";
 
 /**
@@ -62,6 +64,8 @@ export type HomeCapacityRow = {
   lent: Array<{ squadName: string; hours: number }>;
   /** Null when the person needs a level (not counted). */
   capacity: PersonCapacity | null;
+  /** Each reserved activity's hours for this person (empty without a level). */
+  reservedBreakdown: ReservedActivityShare[];
 };
 
 export type BorrowedCapacityRow = { accountId: string; name: string; homeSquadName: string; jiraHere: number };
@@ -108,11 +112,18 @@ const reservedOnWorkedDays = (
   daysOff: ReadonlySet<string>,
 ): number => {
   if (daysOff.size === 0) return reservedHours(person, activities, sprint, teamMembers);
-  const perDay = reservedHoursPerDay(person, activities, sprint, teamMembers, true);
-  const total = reservedHours(person, activities, sprint, teamMembers);
-  const dropped = [...daysOff].reduce((sum, day) => sum + (perDay[day] ?? 0), 0);
-  return Math.max(0, round2(total - dropped));
+  const shares = reservedSharesOnWorkedDays(person, activities, sprint, teamMembers, daysOff);
+  return Math.max(0, round2(shares.reduce((sum, share) => sum + share.counted, 0)));
 };
+
+/** The breakdown shown under a person's reserved hours, rounded for display. */
+const reservedBreakdown = (shares: ReservedActivityShare[]): ReservedActivityShare[] =>
+  shares.map((share) => ({
+    ...share,
+    hours: round2(share.hours),
+    droppedForDaysOff: round2(share.droppedForDaysOff),
+    counted: round2(share.counted),
+  }));
 
 /**
  * Build the squad's capacity rows and totals.
@@ -149,7 +160,10 @@ export const buildSquadCapacity = (
       const capacity = level
         ? personCapacity(sprint, reservedOnWorkedDays({ level, track }, activities, sprint, teamMembers, daysOff), vacationDays, here + lentTotal)
         : null;
-      return { accountId: person.accountId, name: person.name, title: person.accessTitle, level, track, vacationDays, jiraHere: here, jiraIgnored, lent: lentRows, capacity };
+      const breakdown = level
+        ? reservedBreakdown(reservedSharesOnWorkedDays({ level, track }, activities, sprint, teamMembers, daysOff))
+        : [];
+      return { accountId: person.accountId, name: person.name, title: person.accessTitle, level, track, vacationDays, jiraHere: here, jiraIgnored, lent: lentRows, capacity, reservedBreakdown: breakdown };
     })
     .sort((a, b) => a.name.localeCompare(b.name));
 

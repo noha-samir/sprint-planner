@@ -148,7 +148,6 @@ export default function UserManagementPage({ embedded = false }: { embedded?: bo
     return [first, ...registry.squads.filter((squad) => squad.id !== open)];
   }, [registry.squads, activeSquadId]);
   const activeSquads = useMemo(() => orderedSquads.filter((squad) => !squad.hidden), [orderedSquads]);
-  const visibleSquadIds = useMemo(() => activeSquads.map((squad) => squad.id), [activeSquads]);
   const followSquadsByEmail = useMemo(() => {
     const map = new Map<string, string[]>();
     for (const row of registry.squadAccounts) {
@@ -563,12 +562,10 @@ export default function UserManagementPage({ embedded = false }: { embedded?: bo
                   <SquadCard
                     key={squad.id}
                     squad={squad}
-                    registry={registry}
                     expandedSquadId={expandedSquadId}
                     setExpandedSquadId={setExpandedSquadId}
                     usersForSquad={usersForSquad}
                     activeSquadId={activeSquadId}
-                    visibleSquadIds={visibleSquadIds}
                     canManageUsers={canManageUsers}
                     busy={busy}
                     setEditSquad={setEditSquad}

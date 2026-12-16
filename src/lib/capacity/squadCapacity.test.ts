@@ -110,6 +110,10 @@ describe("buildSquadCapacity", () => {
     );
     // Without the day off: 8 planning + 3 spread = 11 reserved. Off on the planning day: only the 3 spread hours stay.
     expect(off.rows[0].capacity).toMatchObject({ reserved: 3, vacation: 8, remaining: 69 });
+    // The breakdown shows the planning-day meetings dropped, and adds up to the reserved hours.
+    const breakdown = off.rows[0].reservedBreakdown;
+    expect(breakdown.find((share) => share.when === "planningDay")).toMatchObject({ droppedForDaysOff: 8, counted: 0 });
+    expect(breakdown.reduce((sum, share) => sum + share.counted, 0)).toBeCloseTo(3, 2);
   });
 
   it("counts reserved activities only for engineering managers and senior EMs, never Jira", () => {

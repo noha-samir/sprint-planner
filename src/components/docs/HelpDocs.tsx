@@ -53,7 +53,7 @@ const PAGES: Array<{ name: string; desc: string }> = [
     desc: "This squad's sprint dates and release order, and the shared settings: hours per day, development hours per day, workday start, sprint length, public holidays.",
   },
   { name: "Squad → Jira fields", desc: "Super admin: Jira site, project, field ids, issue types left out of Delivery." },
-  { name: "Squad → Access Control", desc: "Super admin: squads (name, icon, EM, PMs), people, titles, roles, access on/off. Each squad icon belongs to one squad; icons other squads use are greyed out. Capacity level per person: super admin, or the EM for people of their own squad." },
+  { name: "Squad → Access Control", desc: "Super admin: squads (name, icon, EM, PMs), people, titles, roles, access on/off. Each squad icon belongs to one squad; icons other squads use are greyed out. No icon = the group avatar 👥. Capacity level per person: super admin, or the EM for people of their own squad." },
 ];
 
 /**
@@ -278,7 +278,7 @@ export function HelpDocs() {
           </li>
           <li>
             Each row shows reserved hours, days off, Jira hours here and on squads that borrow the person, what is left and
-            anything over capacity. Above each bar is the time still free (or how far over). A 🚩 and a red row mean nothing is left. <strong>Days off</strong> opens the person&apos;s
+            anything over capacity. Above each bar is the time still free (or how far over). Click a person&apos;s Reserved hours to see each activity and what a day off removes. A 🚩 and a red row mean nothing is left. <strong>Days off</strong> opens the person&apos;s
             vacation dialog.
           </li>
           <li>
