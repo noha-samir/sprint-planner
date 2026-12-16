@@ -285,7 +285,7 @@ flowchart LR
 | Squad → Vacations | `/squad?tab=vacation` | Vacation calendar per person | EM and super admin edit anyone; editors edit their own |
 | Squad → Sprint | `/squad?tab=sprint` | This squad's sprint dates and release order; **shared** sprint settings (hours per day, development hours per day, start time, length, public holidays), mobile apps, story statuses and reserved activities | Squad sprint: EM · shared settings: super admin (others view) |
 | Squad → Jira fields | `/squad?tab=jira` | Jira site, project, field ids, issue types left out of Delivery | Super admin |
-| Squad → Access Control | `/squad?tab=access` | Squads, people, titles, roles, access on/off; capacity level per person ("Needs a level" until set; not shown for product managers) | Super admin · level: super admin, or the EM of the person's home squad |
+| Squad → Access Control | `/squad?tab=access` | Squads (name, icon from a fixed set, unique per squad; `Squad.icon`), people, titles, roles, access on/off; capacity level per person ("Needs a level" until set; not shown for product managers) | Super admin · level: super admin, or the EM of the person's home squad |
 | Help | `/docs` | In-app guide | All |
 
 Old routes `/config`, `/resources` and `/jira-settings` redirect to the matching Squad tab. `/user-management` still opens Access Control directly.
@@ -740,6 +740,7 @@ Done: **Capacity page** (replaces the reserved-hours sheet).
 - ✅ End-to-end tests (API + browser) and a load test on the staging database with Jira blocked (14 Dec).
 - ✅ Company data removed from code and migrations; no mobile apps built in (15 Dec).
 - ✅ Capacity: Senior engineering manager is a fifth level (migration `20261216100000` adds the enum value; lists saved before give senior EMs the EM hours until a super admin sets them); engineering managers and senior EMs count reserved activities only; Jira hours read every open-sprint issue of the squad in the counted statuses (development → assignee, testing → QC engineer, parents through their sub-tasks) (16 Dec).
+- ✅ Squad icons: the super admin picks each squad's icon from a fixed set of 24 in Access Control → Edit squad; an icon used by one squad is greyed out for the others (unique in the database). Squads without one keep the automatic icon. Migration `20261216110000_squad_icon` adds the optional column (16 Dec).
 - ✅ Notifications float in the bottom-right corner instead of pushing the page down: the save status, Jira pull/push results and suggestions, board actions, My People, Access Control, Jira settings and the settings forms (16 Dec).
 - ✅ Capacity and My People: the free hours (or hours over) are written above each usage bar (16 Dec).
 - ✅ Capacity: a day off also drops that day's reserved activities (a day off on the planning day costs 8 h, not 16); the vacation dialog, My People and the person dialog count days off like the Capacity page (planning day counted) and show the whole vacation too (16 Dec).

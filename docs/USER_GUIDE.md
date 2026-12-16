@@ -69,7 +69,7 @@ Push writes real Jira tickets, including from the staging site.
 | **Vacations** | Vacation calendar. Vacations reduce that person's capacity |
 | **Sprint** | This squad's sprint (dates, release order) and the **shared** settings: hours per day, development hours per day, workday start, sprint length, public holidays |
 | **Jira fields** | Super admin: Jira site, project, field ids, issue types left out of Delivery |
-| **Access Control** | Super admin: squads, people, titles, roles, access on/off |
+| **Access Control** | Super admin: squads, people, titles, roles, access on/off. **Edit** a squad to pick its icon from a fixed set; each icon belongs to one squad, so icons other squads use are greyed out. **Auto** keeps the automatic icon |
 
 ---
 

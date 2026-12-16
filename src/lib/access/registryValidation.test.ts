@@ -27,3 +27,21 @@ describe("parseUserManagementWriteBody pmEmails", () => {
     expect(parsed.squads[0]?.pmEmails).toEqual(["pm@example.com", "other@example.com"]);
   });
 });
+
+describe("parseUserManagementWriteBody squad icon", () => {
+  const body = (icon: unknown) => ({
+    squads: [{ id: "north", name: "Alpha", emEmail: "em@example.com", icon }],
+    users: [{ email: "admin@example.com", role: "super_admin", squadId: "north" }],
+    squadAccounts: [],
+  });
+
+  it("accepts an icon from the set, null, or none", () => {
+    expect(parseUserManagementWriteBody(body("🚀")).squads[0]?.icon).toBe("🚀");
+    expect(parseUserManagementWriteBody(body(null)).squads[0]?.icon).toBeNull();
+    expect(parseUserManagementWriteBody(body(undefined)).squads[0]?.icon).toBeUndefined();
+  });
+
+  it("refuses an icon outside the set", () => {
+    expect(() => parseUserManagementWriteBody(body("not-an-icon"))).toThrow();
+  });
+});

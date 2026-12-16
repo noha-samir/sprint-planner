@@ -372,7 +372,7 @@ export default function UserManagementPage({ embedded = false }: { embedded?: bo
   const createSquad = async (input: NewSquadInput): Promise<string | null> => {
     const draft: { squad: Squad | null } = { squad: null };
     const result = await putRegistry((fresh) => {
-      const squad: Squad = { id: squadIdFromName(input.name, fresh.squads.map((item) => item.id)), name: input.name, emEmail: input.emEmail, pmEmails: input.pmEmails };
+      const squad: Squad = { id: squadIdFromName(input.name, fresh.squads.map((item) => item.id)), name: input.name, emEmail: input.emEmail, pmEmails: input.pmEmails, icon: input.icon };
       draft.squad = squad;
       return { squads: [...fresh.squads, squad] };
     });
@@ -389,13 +389,21 @@ export default function UserManagementPage({ embedded = false }: { embedded?: bo
     return null;
   };
 
+  /** Icons other squads (hidden ones too) already use, with their names. */
+  const takenSquadIcons = (exceptSquadId: string | null): Record<string, string> =>
+    Object.fromEntries(
+      registry.squads
+        .filter((squad) => squad.id !== exceptSquadId && squad.icon)
+        .map((squad) => [squad.icon as string, squad.name]),
+    );
+
   const saveEditedSquad = async (input: NewSquadInput): Promise<string | null> => {
     if (!editSquad) return null;
     const squadId = editSquad.id;
     const result = await putRegistry((fresh) => ({
       squads: fresh.squads.map((item) =>
         item.id === squadId
-          ? { ...item, name: input.name, emEmail: input.emEmail, pmEmails: input.pmEmails }
+          ? { ...item, name: input.name, emEmail: input.emEmail, pmEmails: input.pmEmails, icon: input.icon }
           : item,
       ),
     }));
@@ -628,15 +636,21 @@ export default function UserManagementPage({ embedded = false }: { embedded?: bo
         onClose={() => setPersonForm(null)}
         onSaved={onPersonSaved}
       />
-      <NewSquadModal open={newSquadOpen} onClose={() => setNewSquadOpen(false)} onCreate={createSquad} />
+      <NewSquadModal
+        open={newSquadOpen}
+        takenIcons={takenSquadIcons(null)}
+        onClose={() => setNewSquadOpen(false)}
+        onCreate={createSquad}
+      />
       <SquadFormModal
         open={Boolean(editSquad)}
         mode="edit"
         initial={
           editSquad
-            ? { name: editSquad.name, emEmail: editSquad.emEmail, pmEmails: editSquad.pmEmails }
+            ? { name: editSquad.name, emEmail: editSquad.emEmail, pmEmails: editSquad.pmEmails, icon: editSquad.icon ?? null }
             : null
         }
+        takenIcons={takenSquadIcons(editSquad?.id ?? null)}
         onClose={() => setEditSquad(null)}
         onSave={saveEditedSquad}
       />

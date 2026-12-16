@@ -36,7 +36,7 @@ describe("GET /api/squads", () => {
   it.each(["reviewer", "editor", "em"] as const)("gives a %s only the squad they signed into", async (role) => {
     setSession(sessionFor(role, { squadId: "south", allowedSquads: ["south", "north"] }));
     const res = await GET();
-    expect(await res.json()).toEqual({ squads: [{ id: "south", name: "South" }] });
+    expect(await res.json()).toEqual({ squads: [{ id: "south", name: "South", icon: null }] });
   });
 
   it("gives a super admin every squad that is not hidden", async () => {
@@ -44,9 +44,9 @@ describe("GET /api/squads", () => {
     const res = await GET();
     expect(await res.json()).toEqual({
       squads: [
-        { id: "north", name: "North" },
-        { id: "south", name: "South" },
-        { id: "east", name: "East" },
+        { id: "north", name: "North", icon: null },
+        { id: "south", name: "South", icon: null },
+        { id: "east", name: "East", icon: null },
       ],
     });
   });

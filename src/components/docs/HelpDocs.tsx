@@ -53,7 +53,7 @@ const PAGES: Array<{ name: string; desc: string }> = [
     desc: "This squad's sprint dates and release order, and the shared settings: hours per day, development hours per day, workday start, sprint length, public holidays.",
   },
   { name: "Squad → Jira fields", desc: "Super admin: Jira site, project, field ids, issue types left out of Delivery." },
-  { name: "Squad → Access Control", desc: "Super admin: squads, people, titles, roles, access on/off. Capacity level per person: super admin, or the EM for people of their own squad." },
+  { name: "Squad → Access Control", desc: "Super admin: squads (name, icon, EM, PMs), people, titles, roles, access on/off. Each squad icon belongs to one squad; icons other squads use are greyed out. Capacity level per person: super admin, or the EM for people of their own squad." },
 ];
 
 /**

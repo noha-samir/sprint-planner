@@ -4,6 +4,7 @@
  */
 import { z } from "zod";
 import { personTitleOrNull } from "./personTitle";
+import { isSquadIconChoice } from "@/lib/ui/squadIcon";
 
 const userRoleSchema = z.enum(["super_admin", "em", "editor", "reviewer"]);
 const personTitleSchema = z.string().transform((value, ctx) => {
@@ -29,6 +30,9 @@ const squadSchema = z.object({
   emEmail: z.union([emailSchema, z.literal("")]),
   pmEmails: z.array(emailSchema).max(20).default([]),
   hidden: z.boolean().optional(),
+  icon: z
+    .union([z.string().refine(isSquadIconChoice, "Pick one of the squad icons"), z.null()])
+    .optional(),
 });
 
 const userAccountSchema = z.object({

@@ -109,6 +109,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const setActiveSquadId = usePlannerStore((state) => state.setActiveSquadId);
   const [squadIds, setSquadIds] = useState<string[]>([]);
   const [squadNamesById, setSquadNamesById] = useState<Record<string, string>>({});
+  const [squadIconsById, setSquadIconsById] = useState<Record<string, string | null>>({});
   const [pendingSquadId, setPendingSquadId] = useState<string | null>(null);
   const [switchingSquad, setSwitchingSquad] = useState(false);
   const email = session?.user?.email ?? "";
@@ -150,16 +151,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, [role, sessionEnded, activeSquadId, session?.user?.squadId, session?.user?.squadRoles]);
 
   useEffect(() => {
-    const applySquads = (squads: Array<{ id: string; name: string }>) => {
+    const applySquads = (squads: Array<{ id: string; name: string; icon?: string | null }>) => {
       const nextIds = squads.map((item) => item.id);
       const nextNames = Object.fromEntries(squads.map((item) => [item.id, item.name || item.id]));
       setSquadIds(nextIds);
       setSquadNamesById(nextNames);
+      setSquadIconsById(Object.fromEntries(squads.map((item) => [item.id, item.icon ?? null])));
     };
     const loadSquads = async () => {
       const response = await fetch("/api/squads", { cache: "no-store" });
       if (!response.ok) return;
-      const data = (await response.json()) as { squads?: { id: string; name: string }[] };
+      const data = (await response.json()) as { squads?: { id: string; name: string; icon?: string | null }[] };
       applySquads(data.squads ?? []);
     };
     const onRegistryUpdated = () => {
@@ -287,7 +289,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 >
                   {squadIds.map((id) => (
                     <option key={id} value={id}>
-                      {getSquadIcon(id, squadIds)} {squadNamesById[id] || id}
+                      {getSquadIcon(id, squadIds, squadIconsById)} {squadNamesById[id] || id}
                     </option>
                   ))}
                 </select>

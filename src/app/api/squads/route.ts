@@ -20,7 +20,7 @@ async function handleGET() {
     return access.allowedSquads.includes(id);
   });
   return NextResponse.json({
-    squads: squads.map((s) => ({ id: s.id, name: s.name })),
+    squads: squads.map((s) => ({ id: s.id, name: s.name, icon: s.icon ?? null })),
   });
 }
 

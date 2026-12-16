@@ -166,6 +166,8 @@ model Squad {
    */
   pmEmails  String[] @default([])
   hidden    Boolean  @default(false)
+  /// Emoji picked by a super admin (one of a fixed set); one squad per icon. Null = automatic icon.
+  icon      String?  @unique
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 

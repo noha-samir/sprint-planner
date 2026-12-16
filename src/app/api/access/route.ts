@@ -28,6 +28,7 @@ import { jiraRosterByEmail } from "@/lib/access/syncAccessJiraName";
 import { personIsTracked } from "@/lib/planner/personPlacement";
 import { assertPlannerAccessMatchesJira, PlannerAccessCheckError } from "@/lib/access/verifyPlannerAccess";
 import { withRoute, validationError, toErrorResponse, apiError } from "@/lib/http/apiError";
+import { findSharedSquadIcon } from "@/lib/ui/squadIcon";
 
 const plannerAccessSchema = z.object({
   email: z.string().trim().toLowerCase().email().max(320),
@@ -141,6 +142,14 @@ async function handlePUT(request: Request) {
     return NextResponse.json(
       { error: "At least one Super Admin must remain." },
       { status: 400 },
+    );
+  }
+
+  const sharedIcon = findSharedSquadIcon(body.squads, previous.squads);
+  if (sharedIcon) {
+    return apiError(
+      400,
+      `The icon ${sharedIcon.icon} can belong to one squad only (${sharedIcon.names[0]} and ${sharedIcon.names[1]}).`,
     );
   }
 

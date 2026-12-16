@@ -57,7 +57,11 @@ export function SquadCard({
             className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-slate-50 text-[11px]"
             aria-hidden
           >
-            {getSquadIcon(squad.id, visibleSquadIds.length ? visibleSquadIds : registry.squads.map((item) => item.id))}
+            {getSquadIcon(
+              squad.id,
+              visibleSquadIds.length ? visibleSquadIds : registry.squads.map((item) => item.id),
+              Object.fromEntries(registry.squads.map((item) => [item.id, item.icon ?? null])),
+            )}
           </span>
           <div className="min-w-0">
             <p className="truncate text-[13px] font-semibold leading-tight text-slate-900">

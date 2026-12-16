@@ -104,6 +104,15 @@ body {
     @apply flex min-h-0 min-w-0 flex-col overflow-hidden p-3 md:p-5;
   }
 
+  /* Squad icon picker (Access Control → Edit squad). */
+  .squad-icon-choice {
+    @apply flex h-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-lg hover:border-blue-300 hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-30 disabled:grayscale disabled:hover:border-slate-200 disabled:hover:bg-white;
+  }
+
+  .squad-icon-choice-on {
+    @apply border-blue-500 bg-blue-50 ring-2 ring-blue-300;
+  }
+
   /* Floating notifications (bottom-right); they never push the page. */
   .toast-host {
     @apply pointer-events-none fixed bottom-4 right-4 z-[70] flex max-h-[calc(100vh-2rem)] flex-col items-end justify-end gap-2;

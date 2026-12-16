@@ -9,6 +9,7 @@ import type { UserRole } from "./control";
 import { ensureRosterAccessProfiles } from "./ensureRosterAccessProfiles";
 import { ensureSquadLeadAccessProfiles } from "./ensureSquadLeadAccessProfile";
 import { personTitleOrNull, type PersonTitle } from "./personTitle";
+import { savedSquadIconOrNull } from "@/lib/ui/squadIcon";
 
 export interface Squad {
   id: string;
@@ -17,6 +18,8 @@ export interface Squad {
   /** Product manager emails for this squad (one or more). */
   pmEmails: string[];
   hidden?: boolean;
+  /** Icon a super admin picked (one of SQUAD_ICON_CHOICES); null = automatic. Left out = keep the saved one. */
+  icon?: string | null;
 }
 
 export interface UserAccount {
@@ -120,6 +123,7 @@ const normalizeRegistry = (value: AccessRegistry): AccessRegistry => {
       emEmail: normalizeEmail(item.emEmail ?? ""),
       pmEmails: normalizePmEmails(item.pmEmails),
       hidden: Boolean(item.hidden),
+      ...(item.icon === undefined ? {} : { icon: savedSquadIconOrNull(item.icon) }),
     }));
   const uniqueSquads = squads.filter(
     (squad, index, arr) => arr.findIndex((candidate) => candidate.id === squad.id) === index,
@@ -196,6 +200,7 @@ async function loadRegistryFromDb(): Promise<AccessRegistry | null> {
         emEmail: s.emEmail,
         pmEmails,
         hidden: s.hidden,
+        icon: savedSquadIconOrNull(s.icon),
       };
     }),
     users: users.map((u) => ({
@@ -322,7 +327,7 @@ const writeRegistryRows = async (normalized: AccessRegistry): Promise<void> => {
   await registryDb().$transaction(async (tx) => {
     // Squads: one read, then create the new ones in one statement and update only the ones that changed.
     const priorSquads = await tx.squad.findMany({
-      select: { id: true, name: true, emEmail: true, pmEmails: true, hidden: true },
+      select: { id: true, name: true, emEmail: true, pmEmails: true, hidden: true, icon: true },
     });
     const priorSquadById = new Map(priorSquads.map((row) => [row.id, row]));
     const newSquads: Prisma.SquadCreateManyInput[] = [];
@@ -332,6 +337,8 @@ const writeRegistryRows = async (normalized: AccessRegistry): Promise<void> => {
         emEmail: squad.emEmail,
         pmEmails: squad.pmEmails,
         hidden: Boolean(squad.hidden),
+        // Left out = keep the saved icon (older pages do not send it).
+        ...(squad.icon === undefined ? {} : { icon: squad.icon }),
       };
       const prior = priorSquadById.get(squad.id);
       if (!prior) {
@@ -342,6 +349,7 @@ const writeRegistryRows = async (normalized: AccessRegistry): Promise<void> => {
         prior.name === fields.name &&
         prior.emEmail === fields.emEmail &&
         prior.hidden === fields.hidden &&
+        (fields.icon === undefined || prior.icon === fields.icon) &&
         JSON.stringify(prior.pmEmails) === JSON.stringify(fields.pmEmails);
       if (!unchanged) await tx.squad.update({ where: { id: squad.id }, data: fields });
     }

@@ -3,6 +3,7 @@
 /** Modals to create or edit a squad and to set its first sprint start. */
 import { useState, type ReactNode } from "react";
 import { todayDateKey } from "@/lib/scheduler/calendar";
+import { SQUAD_ICON_CHOICES } from "@/lib/ui/squadIcon";
 
 type ShellProps = {
   title: string;
@@ -34,20 +35,24 @@ function ModalShell({ title, busy, onClose, children }: ShellProps) {
   );
 }
 
-export type NewSquadInput = { name: string; emEmail: string; pmEmails: string[] };
+/** icon: one of SQUAD_ICON_CHOICES, or null for the automatic icon. */
+export type NewSquadInput = { name: string; emEmail: string; pmEmails: string[]; icon: string | null };
 
 type SquadFormProps = {
   open: boolean;
   mode: "create" | "edit";
   initial?: NewSquadInput | null;
+  /** Icons other squads already use, with the squad's name; they can't be picked here. */
+  takenIcons?: Record<string, string>;
   onClose: () => void;
   /** Resolves to an error message, or null when saved. */
   onSave: (input: NewSquadInput) => Promise<string | null>;
 };
 
-/** Name, EM email, and PM emails for create or edit. */
-export function SquadFormModal({ open, mode, initial, onClose, onSave }: SquadFormProps) {
+/** Name, icon, EM email, and PM emails for create or edit. */
+export function SquadFormModal({ open, mode, initial, takenIcons = {}, onClose, onSave }: SquadFormProps) {
   const [name, setName] = useState("");
+  const [icon, setIcon] = useState<string | null>(null);
   const [emEmail, setEmEmail] = useState("");
   const [pmText, setPmText] = useState("");
   const [saving, setSaving] = useState(false);
@@ -59,6 +64,7 @@ export function SquadFormModal({ open, mode, initial, onClose, onSave }: SquadFo
     setShownFor({ open, initial });
     if (open) {
       setName(initial?.name ?? "");
+      setIcon(initial?.icon ?? null);
       setEmEmail(initial?.emEmail ?? "");
       setPmText(initial?.pmEmails?.join(", ") ?? "");
       setError(null);
@@ -75,7 +81,7 @@ export function SquadFormModal({ open, mode, initial, onClose, onSave }: SquadFo
     setSaving(true);
     setError(null);
     try {
-      const failure = await onSave({ name: name.trim(), emEmail: emEmail.trim().toLowerCase(), pmEmails });
+      const failure = await onSave({ name: name.trim(), emEmail: emEmail.trim().toLowerCase(), pmEmails, icon });
       if (failure) setError(failure);
     } finally {
       setSaving(false);
@@ -88,6 +94,40 @@ export function SquadFormModal({ open, mode, initial, onClose, onSave }: SquadFo
         <span className="font-medium text-slate-800">Name</span>
         <input className="field-input mt-1 w-full" value={name} onChange={(event) => setName(event.target.value)} />
       </label>
+      <fieldset className="mt-3 text-sm">
+        <legend className="font-medium text-slate-800">Icon</legend>
+        <p className="text-[11px] text-slate-500">Each icon belongs to one squad. Greyed-out icons are taken.</p>
+        <div className="mt-1.5 grid grid-cols-8 gap-1" role="radiogroup" aria-label="Squad icon">
+          <button
+            type="button"
+            role="radio"
+            aria-checked={icon === null}
+            title="Automatic icon"
+            className={`squad-icon-choice text-[11px] font-semibold text-slate-600 ${icon === null ? "squad-icon-choice-on" : ""}`}
+            onClick={() => setIcon(null)}
+          >
+            Auto
+          </button>
+          {SQUAD_ICON_CHOICES.map((choice) => {
+            const takenBy = takenIcons[choice];
+            return (
+              <button
+                key={choice}
+                type="button"
+                role="radio"
+                aria-checked={icon === choice}
+                aria-label={takenBy ? `${choice} (used by ${takenBy})` : choice}
+                title={takenBy ? `Used by ${takenBy}` : undefined}
+                disabled={Boolean(takenBy)}
+                className={`squad-icon-choice ${icon === choice ? "squad-icon-choice-on" : ""}`}
+                onClick={() => setIcon(choice)}
+              >
+                {choice}
+              </button>
+            );
+          })}
+        </div>
+      </fieldset>
       <label className="mt-3 block text-sm">
         <span className="font-medium text-slate-800">EM email</span>
         <input
@@ -130,14 +170,16 @@ export function SquadFormModal({ open, mode, initial, onClose, onSave }: SquadFo
 /** Name, EM email, and PM emails for a new squad. */
 export function NewSquadModal({
   open,
+  takenIcons,
   onClose,
   onCreate,
 }: {
   open: boolean;
+  takenIcons?: Record<string, string>;
   onClose: () => void;
   onCreate: (input: NewSquadInput) => Promise<string | null>;
 }) {
-  return <SquadFormModal open={open} mode="create" onClose={onClose} onSave={onCreate} />;
+  return <SquadFormModal open={open} mode="create" takenIcons={takenIcons} onClose={onClose} onSave={onCreate} />;
 }
 
 export type SprintDefaults = { sprintStartDate: string };
