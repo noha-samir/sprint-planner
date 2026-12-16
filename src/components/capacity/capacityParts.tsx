@@ -3,7 +3,7 @@ import type { HomeCapacityRow } from "@/lib/capacity/squadCapacity";
 
 export const formatHours = (hours: number) => `${Number.isInteger(hours) ? hours : hours.toFixed(1)} h`;
 
-/** One bar: reserved, days off and Jira hours against the sprint's available hours; green is what is left. */
+/** One bar: reserved, days off and Jira hours against the sprint's available hours; green is what is left, labelled above. */
 export function UsageBar({ row }: { row: HomeCapacityRow }) {
   const capacity = row.capacity;
   if (!capacity || capacity.available <= 0) return null;
@@ -14,22 +14,31 @@ export function UsageBar({ row }: { row: HomeCapacityRow }) {
   ];
   const used = parts.reduce((sum, part) => sum + part.hours, 0);
   const scale = Math.max(capacity.available, used);
+  const free =
+    capacity.overCapacity > 0
+      ? { text: `${formatHours(capacity.overCapacity)} over`, className: "text-rose-700" }
+      : capacity.remaining > 0
+        ? { text: `${formatHours(capacity.remaining)} free`, className: "text-emerald-700" }
+        : { text: "No time free", className: "text-rose-700" };
   return (
-    <div
-      className="flex h-2 w-full overflow-hidden rounded-full bg-emerald-100"
-      role="img"
-      aria-label={`Reserved ${capacity.reserved} h, days off ${capacity.vacation} h, Jira ${capacity.jira} h, left ${capacity.remaining} h of ${capacity.available} h`}
-    >
-      {parts.map((part) =>
-        part.hours > 0 ? (
-          <span
-            key={part.key}
-            className={part.className}
-            style={{ width: `${(part.hours / scale) * 100}%` }}
-            title={`${part.label}: ${formatHours(part.hours)}`}
-          />
-        ) : null,
-      )}
+    <div className="flex w-full flex-col gap-0.5">
+      <span className={`self-end text-[11px] font-semibold leading-none ${free.className}`}>{free.text}</span>
+      <div
+        className="flex h-2 w-full overflow-hidden rounded-full bg-emerald-100"
+        role="img"
+        aria-label={`Reserved ${capacity.reserved} h, days off ${capacity.vacation} h, Jira ${capacity.jira} h, left ${capacity.remaining} h of ${capacity.available} h`}
+      >
+        {parts.map((part) =>
+          part.hours > 0 ? (
+            <span
+              key={part.key}
+              className={part.className}
+              style={{ width: `${(part.hours / scale) * 100}%` }}
+              title={`${part.label}: ${formatHours(part.hours)}`}
+            />
+          ) : null,
+        )}
+      </div>
     </div>
   );
 }

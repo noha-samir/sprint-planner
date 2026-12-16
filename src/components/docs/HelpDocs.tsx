@@ -274,7 +274,7 @@ export function HelpDocs() {
           </li>
           <li>
             Each row shows reserved hours, days off, Jira hours here and on squads that borrow the person, what is left and
-            anything over capacity. A 🚩 and a red row mean nothing is left. <strong>Days off</strong> opens the person&apos;s
+            anything over capacity. Above each bar is the time still free (or how far over). A 🚩 and a red row mean nothing is left. <strong>Days off</strong> opens the person&apos;s
             vacation dialog.
           </li>
           <li>
