@@ -3336,8 +3336,9 @@ body {
     color: var(--sidebar-text);
   }
 
+  /* Full height (never squeezed under the footer); the sidebar scrolls when it is taller than the screen. */
   .sidebar-nav {
-    @apply flex min-h-0 flex-col gap-0.5;
+    @apply flex shrink-0 flex-col gap-0.5;
   }
 
   .sidebar-nav-link {
@@ -3364,8 +3365,9 @@ body {
     @apply mb-4 shrink-0 rounded-lg border border-white/15 bg-white/5 px-2 py-1.5 text-center text-[12px] font-medium text-slate-200;
   }
 
+  /* Pinned to the bottom so opening the Squad menu does not move it while there is room. */
   .sidebar-footer {
-    @apply mt-4 flex w-full shrink-0 flex-col gap-1.5;
+    @apply mt-auto flex w-full shrink-0 flex-col gap-1.5 pt-4;
   }
 
   .sidebar-link {

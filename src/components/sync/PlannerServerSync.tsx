@@ -10,6 +10,7 @@ import { shouldSkipIncomingPlannerSnapshot } from "@/store/replanMerge";
 import { useJiraSyncStore } from "@/store/useJiraSyncStore";
 import { usePlannerSaveStore } from "@/store/usePlannerSaveStore";
 import { usePlannerStore } from "@/store/usePlannerStore";
+import { takeSignInSquad } from "@/lib/authz/signInSquad";
 
 /** How often read-only tabs check the server board. */
 const READ_ONLY_POLL_MS = 30_000;
@@ -100,6 +101,12 @@ export function PlannerServerSync() {
 
   useEffect(() => {
     if (status !== "authenticated" || !hasHydrated) return;
+    // Right after sign-in, the squad picked there wins over the one remembered from the last visit.
+    const picked = takeSignInSquad();
+    if (picked && role === "super_admin" && squadId && activeSquadId !== squadId) {
+      usePlannerStore.getState().setActiveSquadId(squadId);
+      return;
+    }
     if (squadId && activeSquadId !== squadId && role !== "super_admin") {
       usePlannerStore.getState().setActiveSquadId(squadId);
       return;

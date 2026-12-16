@@ -439,6 +439,8 @@ sequenceDiagram
   A-->>U: JWT cookie (role, squad)
 ```
 
+The picked squad is handed to the app once (`src/lib/authz/signInSquad.ts`), so a super admin opens it instead of the squad remembered from their last visit.
+
 ### Edit and save the board
 
 ```mermaid
@@ -737,6 +739,7 @@ Done: **Capacity page** (replaces the reserved-hours sheet).
 - ✅ Squad ids from squad names, with a one-time migration for the `squad-N` ones (14 Dec).
 - ✅ End-to-end tests (API + browser) and a load test on the staging database with Jira blocked (14 Dec).
 - ✅ Company data removed from code and migrations; no mobile apps built in (15 Dec).
+- ✅ A super admin lands on the squad picked at sign-in, not the one remembered from the last visit; the sidebar keeps its full menu height (scrolls instead of drawing the Appearance panel over the Squad menu) and its footer stays at the bottom when the Squad menu opens (16 Dec).
 
 ### Security
 

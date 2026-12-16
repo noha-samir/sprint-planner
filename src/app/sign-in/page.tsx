@@ -10,6 +10,7 @@ import {
   SIGN_IN_EMAIL_DOMAIN,
 } from "@/constants/signIn";
 import { safeCallbackUrl } from "@/lib/ui/safeCallbackUrl";
+import { rememberSignInSquad } from "@/lib/authz/signInSquad";
 
 type SquadOption = { id: string; name: string; role: "em" | "editor" | "reviewer" };
 
@@ -86,6 +87,7 @@ function SignInForm() {
       return;
     }
     setApiKey("");
+    rememberSignInSquad(squadId);
     try {
       sessionStorage.removeItem(TOKEN_CREATE_FLAG);
     } catch {
