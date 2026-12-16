@@ -4,7 +4,7 @@
  */
 
 /** Capacity levels, in display order. Same values as the `CapacityLevel` database enum. */
-export const CAPACITY_LEVELS = ["junior", "senior", "staff", "engineeringManager"] as const;
+export const CAPACITY_LEVELS = ["junior", "senior", "staff", "engineeringManager", "seniorEngineeringManager"] as const;
 export type CapacityLevel = (typeof CAPACITY_LEVELS)[number];
 
 export const CAPACITY_LEVEL_LABELS: Record<CapacityLevel, string> = {
@@ -12,7 +12,15 @@ export const CAPACITY_LEVEL_LABELS: Record<CapacityLevel, string> = {
   senior: "Senior",
   staff: "Staff",
   engineeringManager: "Engineering manager",
+  seniorEngineeringManager: "Senior engineering manager",
 };
+
+/** Manager levels: their hours come from reserved activities only (Jira estimates are not counted for them). */
+export const MANAGER_LEVELS: readonly CapacityLevel[] = ["engineeringManager", "seniorEngineeringManager"];
+
+/** True for the engineering manager and senior engineering manager levels. */
+export const isManagerLevel = (level: CapacityLevel | null | undefined): boolean =>
+  Boolean(level && MANAGER_LEVELS.includes(level));
 
 /** Tracks an activity can be limited to. A person's track comes from their title. */
 export const ACTIVITY_TRACKS = ["all", "be", "fe", "mobile", "qa"] as const;
@@ -101,10 +109,15 @@ export const normalizeReservedActivities = (value: unknown): ReservedActivity[] 
         appliesTo: oneOf(ACTIVITY_TRACKS, row.appliesTo, "all"),
         when: oneOf(ACTIVITY_WHEN, row.when, "spread"),
         notes: typeof row.notes === "string" ? row.notes.trim() : "",
-        hours: Object.fromEntries(CAPACITY_LEVELS.map((level) => [level, levelHours(hours[level])])) as Record<
-          CapacityLevel,
-          LevelHours | null
-        >,
+        hours: Object.fromEntries(
+          CAPACITY_LEVELS.map((level) => [
+            level,
+            // Lists saved before the senior EM level existed: senior EMs start with the EM hours.
+            level === "seniorEngineeringManager" && !("seniorEngineeringManager" in hours)
+              ? levelHours(hours.engineeringManager)
+              : levelHours(hours[level]),
+          ]),
+        ) as Record<CapacityLevel, LevelHours | null>,
       },
     ];
   });

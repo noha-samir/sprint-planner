@@ -20,7 +20,7 @@ const activities: ReservedActivity[] = [
     appliesTo: "all",
     when: "planningDay",
     notes: "",
-    hours: { junior: all(8), senior: all(8), staff: all(8), engineeringManager: all(8) },
+    hours: { junior: all(8), senior: all(8), staff: all(8), engineeringManager: all(8), seniorEngineeringManager: null },
   },
   {
     id: "one-to-one",
@@ -29,7 +29,7 @@ const activities: ReservedActivity[] = [
     appliesTo: "all",
     when: "spread",
     notes: "",
-    hours: { junior: all(1), senior: all(1), staff: all(1), engineeringManager: { hours: 1, per: "teamMember" } },
+    hours: { junior: all(1), senior: all(1), staff: all(1), engineeringManager: { hours: 1, per: "teamMember" }, seniorEngineeringManager: null },
   },
   {
     id: "monitor",
@@ -38,7 +38,7 @@ const activities: ReservedActivity[] = [
     appliesTo: "be",
     when: "spread",
     notes: "",
-    hours: { junior: all(2), senior: null, staff: null, engineeringManager: null },
+    hours: { junior: all(2), senior: null, staff: null, engineeringManager: null, seniorEngineeringManager: null },
   },
 ];
 
@@ -97,6 +97,24 @@ describe("buildSquadCapacity", () => {
       flagged: 0,
       needsLevel: 1,
     });
+  });
+
+  it("counts reserved activities only for engineering managers and senior EMs, never Jira", () => {
+    const managers = buildSquadCapacity(
+      sprint,
+      [
+        person({ accountId: "em", name: "Casey", accessTitle: "Engineering Manager", level: "engineeringManager" }),
+        person({ accountId: "sem", name: "Harper", accessTitle: "Senior Engineering Manager", level: "seniorEngineeringManager" }),
+      ],
+      activities,
+      { em: 40, sem: 12 },
+      [{ squadId: "south", squadName: "South", hoursByAccount: { em: 9 } }],
+    );
+    const [casey, harper] = managers.rows;
+    expect(casey).toMatchObject({ jiraHere: 0, jiraIgnored: true, lent: [] });
+    expect(casey.capacity).toMatchObject({ jira: 0 });
+    expect(harper).toMatchObject({ jiraHere: 0, jiraIgnored: true });
+    expect(harper.capacity).toMatchObject({ jira: 0 });
   });
 
   it("raises the flag at zero remaining and moves the rest to over capacity", () => {

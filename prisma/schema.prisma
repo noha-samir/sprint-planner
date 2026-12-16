@@ -32,6 +32,7 @@ enum CapacityLevel {
   senior
   staff
   engineeringManager
+  seniorEngineeringManager
 }
 
 enum OwnershipMode {
@@ -129,7 +130,7 @@ model BoardSettings {
 /// Capacity settings shared by every squad (one row, id 1). Only a super admin edits them.
 model CapacitySettings {
   id                 Int      @id @default(1)
-  /// Reserved activities: [{ id, name, group, appliesTo, when, notes, hours: { junior, senior, staff, engineeringManager } }].
+  /// Reserved activities: [{ id, name, group, appliesTo, when, notes, hours: { junior, senior, staff, engineeringManager, seniorEngineeringManager } }].
   /// Each level is { hours, per: sprint | workingDay | teamMember } or null. Shape and checks in src/lib/capacity/activities.ts.
   reservedActivities Json?
   createdAt          DateTime @default(now())

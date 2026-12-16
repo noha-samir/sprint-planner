@@ -68,7 +68,7 @@ export function CapacityView() {
             </button>
             <p className="text-[12px] text-slate-500">
               {jira?.hours
-                ? `Jira read ${formatTime(jira.hours.fetchedAt)} · ${jira.hours.subtaskCount} sub-tasks`
+                ? `Jira read ${formatTime(jira.hours.fetchedAt)} · ${jira.hours.subtaskCount} issues`
                 : refreshing
                   ? "Reading the open sprint…"
                   : "Jira not read yet"}
@@ -76,15 +76,15 @@ export function CapacityView() {
           </div>
         </div>
         <p className="text-[12px] text-slate-500">
-          Remaining = sprint hours − reserved activities − days off − Jira sub-task estimates (stories and technical
-          stories in the open sprint, here and on squads that borrow the person). It never goes below 0; anything beyond
-          is over capacity. 🚩 = nothing left.
+          Remaining = sprint hours − reserved activities − days off − Jira estimates of the open sprint (development
+          hours for the assignee, testing hours for the QC engineer; here and on squads that borrow the person; managers
+          count reserved activities only). It never goes below 0; anything beyond is over capacity. 🚩 = nothing left.
         </p>
         {jiraError ? <p className="text-sm text-rose-700">{jiraError}</p> : null}
         {settingsError ? <p className="text-sm text-rose-700">{settingsError}</p> : null}
         {jira?.warnings.length ? <p className="text-sm text-amber-700">Not read: {jira.warnings.join(" · ")}</p> : null}
         {jira?.hours?.truncated ? (
-          <p className="text-sm text-amber-700">The open sprint has more sub-tasks than one read takes; some hours are missing.</p>
+          <p className="text-sm text-amber-700">The open sprint has more issues than one read takes; some hours are missing.</p>
         ) : null}
 
         {capacity ? (
@@ -178,7 +178,9 @@ export function CapacityView() {
                       <td className="px-2 py-1.5 text-right">{row.vacationDays}</td>
                       <td className="px-2 py-1.5 text-right">{row.capacity ? formatHours(row.capacity.reserved) : "—"}</td>
                       <td className="px-2 py-1.5 text-right">{row.capacity ? formatHours(row.capacity.vacation) : "—"}</td>
-                      <td className="px-2 py-1.5 text-right">{formatHours(row.jiraHere)}</td>
+                      <td className="px-2 py-1.5 text-right" title={row.jiraIgnored ? "Managers count reserved activities only" : undefined}>
+                        {row.jiraIgnored ? <span className="text-slate-400">Not counted</span> : formatHours(row.jiraHere)}
+                      </td>
                       <td
                         className="px-2 py-1.5 text-right"
                         title={row.lent.map((item) => `${item.squadName}: ${formatHours(item.hours)}`).join("\n") || undefined}
@@ -217,7 +219,7 @@ export function CapacityView() {
         ) : null}
         {jira?.hours && jira.hours.unassignedHours > 0 ? (
           <p className="mt-1 text-[12px] text-slate-500">
-            {formatHours(jira.hours.unassignedHours)} of open-sprint sub-tasks have no assignee and are not counted.
+            {formatHours(jira.hours.unassignedHours)} in the open sprint have nobody to count them for (no assignee, or no QC engineer for testing hours).
           </p>
         ) : null}
       </section>

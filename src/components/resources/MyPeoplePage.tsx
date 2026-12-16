@@ -189,7 +189,7 @@ export function MyPeoplePage() {
     return <PersonCapacityBox row={row} onHow={() => setCalcInfoOpen(true)} />;
   };
 
-  const renderHeaderCard = (person: SquadPersonRecord, emphasized: boolean, allowDaysOff: boolean) => (
+  const renderHeaderCard = (person: SquadPersonRecord, emphasized: boolean, allowDaysOff: boolean, showCapacity = false) => (
     <div
       key={person.accountId}
       className={emphasized ? "people-role-card people-role-card-em" : "people-role-card people-role-header"}
@@ -203,7 +203,7 @@ export function MyPeoplePage() {
         <RemovedTag person={person} />
         {allowDaysOff && !person.headerOnly ? daysOffButton(person) : null}
       </div>
-      {emphasized && !person.headerOnly && !person.removed ? (
+      {showCapacity && !person.headerOnly && !person.removed ? (
         <div className="mt-1.5 rounded-lg border border-white/40 bg-white/50 p-1.5">
           {capacityBox(person)}
         </div>
@@ -337,8 +337,8 @@ export function MyPeoplePage() {
       ) : (
         <div className="min-h-0 flex-1 space-y-3 overflow-y-auto [scrollbar-width:thin]">
           <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
-            {leadPanel("Senior Engineering Manager", "phase-int", (person) => renderHeaderCard(person, false, false))}
-            {leadPanel("Engineering Manager", "phase-int", (person) => renderHeaderCard(person, true, true))}
+            {leadPanel("Senior Engineering Manager", "phase-int", (person) => renderHeaderCard(person, false, true, true))}
+            {leadPanel("Engineering Manager", "phase-int", (person) => renderHeaderCard(person, true, true, true))}
             {leadPanel("Product Manager", "phase-pm", (person) => renderHeaderCard(person, false, false))}
           </div>
           {TEAM_SECTIONS.map(({ title, phaseClass }) =>

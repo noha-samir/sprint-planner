@@ -113,7 +113,11 @@ export function PersonCapacityBox({ row, onHow }: { row: HomeCapacityRow | null 
       <div className="grid grid-cols-3 gap-1">
         <Stat label="Reserved" value={formatHours(capacity.reserved)} />
         <Stat label="Days off" value={formatHours(capacity.vacation)} />
-        <Stat label={lentTotal > 0 ? `Jira (lent ${formatHours(lentTotal)})` : "Jira"} value={formatHours(capacity.jira)} />
+        {row.jiraIgnored ? (
+          <Stat label="Jira" value="Not counted" />
+        ) : (
+          <Stat label={lentTotal > 0 ? `Jira (lent ${formatHours(lentTotal)})` : "Jira"} value={formatHours(capacity.jira)} />
+        )}
       </div>
     </div>
   );

@@ -6,7 +6,7 @@ import type { PersonTitle } from "@/lib/access/personTitle";
 import { expandDateRange } from "@/lib/planner/personCapacity";
 import { dateKey, effectiveHoursPerDay, getSprintSlotCalendarDays, isPlanningDay } from "@/lib/scheduler/calendar";
 import type { Config } from "@/lib/scheduler/types";
-import type { CapacityLevel, ReservedActivity } from "./activities";
+import { isManagerLevel, type CapacityLevel, type ReservedActivity } from "./activities";
 import {
   personCapacity,
   reservedHours,
@@ -54,8 +54,10 @@ export type HomeCapacityRow = {
   level: CapacityLevel | null;
   track: ReturnType<typeof trackFromTitle>;
   vacationDays: number;
-  /** Jira hours on this squad. */
+  /** Jira hours on this squad (0 for managers). */
   jiraHere: number;
+  /** True for engineering managers and senior EMs: only reserved activities count, not Jira estimates. */
+  jiraIgnored: boolean;
   /** Jira hours on other squads, per squad. */
   lent: Array<{ squadName: string; hours: number }>;
   /** Null when the person needs a level (not counted). */
@@ -110,22 +112,25 @@ export const buildSquadCapacity = (
   const home = people.filter(
     (person) => !person.borrowed && !person.headerOnly && !person.removed && !titleLeftOutOfCapacity(person.accessTitle),
   );
-  const teamMembers = home.filter((person) => person.level && person.level !== "engineeringManager").length;
+  const teamMembers = home.filter((person) => person.level && !isManagerLevel(person.level)).length;
 
   const rows: HomeCapacityRow[] = home
     .map((person) => {
       const level = person.level ?? null;
       const track = trackFromTitle(person.accessTitle);
       const vacationDays = vacationDaysInSprint(sprint, person.vacations);
-      const here = round2(jiraHere[person.accountId] ?? 0);
-      const lentRows = lent
-        .map((squad) => ({ squadName: squad.squadName, hours: round2(squad.hoursByAccount[person.accountId] ?? 0) }))
-        .filter((row) => row.hours > 0);
+      const jiraIgnored = isManagerLevel(level);
+      const here = jiraIgnored ? 0 : round2(jiraHere[person.accountId] ?? 0);
+      const lentRows = jiraIgnored
+        ? []
+        : lent
+            .map((squad) => ({ squadName: squad.squadName, hours: round2(squad.hoursByAccount[person.accountId] ?? 0) }))
+            .filter((row) => row.hours > 0);
       const lentTotal = lentRows.reduce((sum, row) => sum + row.hours, 0);
       const capacity = level
         ? personCapacity(sprint, reservedHours({ level, track }, activities, sprint, teamMembers), vacationDays, here + lentTotal)
         : null;
-      return { accountId: person.accountId, name: person.name, title: person.accessTitle, level, track, vacationDays, jiraHere: here, lent: lentRows, capacity };
+      return { accountId: person.accountId, name: person.name, title: person.accessTitle, level, track, vacationDays, jiraHere: here, jiraIgnored, lent: lentRows, capacity };
     })
     .sort((a, b) => a.name.localeCompare(b.name));
 
@@ -173,7 +178,7 @@ export const storyHoursByPerson = (
   const counted = (person: CapacityRosterPerson) =>
     !person.headerOnly && !person.removed && !titleLeftOutOfCapacity(person.accessTitle) && Boolean(person.level);
   const teamMembers = people.filter(
-    (person) => !person.borrowed && counted(person) && person.level !== "engineeringManager",
+    (person) => !person.borrowed && counted(person) && !isManagerLevel(person.level),
   ).length;
   const result: Record<string, Record<string, number>> = {};
   for (const person of people) {

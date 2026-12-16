@@ -28,8 +28,7 @@ export const trackFromTitle = (title: PersonTitle | null | undefined): Exclude<A
 };
 
 /** Titles the Capacity page leaves out (not planned by squad capacity). */
-export const titleLeftOutOfCapacity = (title: PersonTitle | null | undefined): boolean =>
-  title === "Product Manager" || title === "Senior Engineering Manager";
+export const titleLeftOutOfCapacity = (title: PersonTitle | null | undefined): boolean => title === "Product Manager";
 
 /** The sprint a calculation runs on. */
 export type CapacitySprint = {
@@ -165,7 +164,7 @@ export type PersonCapacity = {
 /**
  * Remaining = max(0, available − reserved − vacation − Jira); anything beyond goes to over capacity.
  * @param vacationDays - Days off inside the sprint's working days.
- * @param jiraHours - Estimates of the person's open-sprint sub-tasks.
+ * @param jiraHours - The person's open-sprint Jira estimates (development and testing hours).
  */
 export const personCapacity = (
   sprint: CapacitySprint,

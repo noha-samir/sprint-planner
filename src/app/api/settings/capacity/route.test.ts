@@ -35,6 +35,7 @@ const activity: ReservedActivity = {
     senior: { hours: 0.25, per: "workingDay" },
     staff: null,
     engineeringManager: { hours: 0.5, per: "teamMember" },
+    seniorEngineeringManager: null,
   },
 };
 const stored = { reservedActivities: [activity] };

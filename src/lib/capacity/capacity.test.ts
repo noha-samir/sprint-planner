@@ -50,7 +50,8 @@ describe("seeded activities", () => {
   it("reserve the sheet's hours per level for a 10-day sprint (all-track activities)", () => {
     const perLevel = reservedHoursPerLevel(seededActivities(), sprint, 10);
     // Refinement is Backend only, so it is not in the all-track numbers.
-    expect(perLevel).toEqual({ junior: 26, senior: 29, staff: 30, engineeringManager: 31.75 });
+    // Senior EMs start with the EM hours (the seed has no senior EM column).
+    expect(perLevel).toEqual({ junior: 26, senior: 29, staff: 30, engineeringManager: 31.75, seniorEngineeringManager: 31.75 });
   });
 
   it("add track-only activities for that track", () => {
@@ -117,6 +118,15 @@ describe("tracks and stored data", () => {
     expect(trackFromTitle("Engineering Manager")).toBeNull();
   });
 
+  it("keeps a saved senior EM column, and gives older lists the EM hours", () => {
+    const [older, newer] = normalizeReservedActivities([
+      { id: "a", name: "A", hours: { engineeringManager: { hours: 2, per: "sprint" } } },
+      { id: "b", name: "B", hours: { engineeringManager: { hours: 2, per: "sprint" }, seniorEngineeringManager: null } },
+    ]);
+    expect(older.hours.seniorEngineeringManager).toEqual({ hours: 2, per: "sprint" });
+    expect(newer.hours.seniorEngineeringManager).toBeNull();
+  });
+
   it("cleans unknown values and reports problems", () => {
     const [activity] = normalizeReservedActivities([
       { id: " x ", name: " Talk ", group: "odd", when: "never", hours: { junior: { hours: 1, per: "?" }, staff: 5 } },
@@ -127,6 +137,7 @@ describe("tracks and stored data", () => {
       senior: null,
       staff: null,
       engineeringManager: null,
+      seniorEngineeringManager: null,
     });
     expect(normalizeReservedActivities(null)).toEqual([]);
     expect(reservedActivitiesErrors([activity, { ...activity, id: "y" }])).toEqual(["Talk is listed twice."]);

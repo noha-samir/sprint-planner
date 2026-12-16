@@ -134,7 +134,7 @@ Prisma schema: [prisma/schema.prisma](prisma/schema.prisma). Migrations: [prisma
 | `CapacityJiraHours` | `squadId` | Last read of the squad's open-sprint Jira hours per Jira account (plus unassigned hours, sub-task count, time of the read). A cache: deleting it only means Jira is read again |
 | `PublicHoliday` | `date` | Company-wide public holidays (one calendar for all squads) |
 | `Squad` | `id` | A squad: name, EM email, PM emails, hidden flag. The id comes from the name when the squad is created (`Payment App` → `payment-app`, `-2` when taken; `src/lib/access/squadId.ts`) and never changes. Migration `20261214130000_squad_ids_from_names` gave the older `squad-N` squads ids from their names |
-| `User` | `id` | A person's profile: email, role, home squad, Jira account id and name, title, capacity level (Junior, Senior, Staff, Engineering manager; empty = needs a level), access on/off, soft delete |
+| `User` | `id` | A person's profile: email, role, home squad, Jira account id and name, title, capacity level (Junior, Senior, Staff, Engineering manager, Senior engineering manager; empty = needs a level), access on/off, soft delete |
 | `SquadAccount` | `id` | A person's role on a squad (one row per person per squad) |
 | `SessionVersion` | `email` | Bumped to sign a person out everywhere |
 | `JiraAccount` | `email` | Jira account id and the **encrypted** Jira API token |
@@ -277,7 +277,7 @@ flowchart LR
 | --- | --- | --- | --- |
 | Sign in | `/sign-in` | Email + Jira API key, then pick a squad | Everyone |
 | Dashboard | `/` | The story board (see below), sprint window summary, **Start New Sprint** | All view · edit: EM, editor, super admin · new sprint: EM, super admin |
-| Capacity | `/capacity` | Each home person's sprint hours: reserved (shared activities by level and track), days off (dated vacations), Jira sub-task estimates here and lent to borrowing squads; remaining, over capacity, 🚩 when nothing is left; squad totals; borrowed people's hours here; **Refresh from Jira**; **Days off** opens the vacation dialog. The planning day counts as a working day (sprint planning fills it). People without a level are listed but not counted; product managers and senior EMs are left out | All squad roles view · days off: as on My People |
+| Capacity | `/capacity` | Each home person's sprint hours: reserved (shared activities by level and track), days off (dated vacations), Jira estimates (development for the assignee, testing for the QC engineer; managers: none) here and lent to borrowing squads; remaining, over capacity, 🚩 when nothing is left; squad totals; borrowed people's hours here; **Refresh from Jira**; **Days off** opens the vacation dialog. The planning day counts as a working day (sprint planning fills it). People without a level are listed but not counted; product managers and senior EMs are left out | All squad roles view · days off: as on My People |
 | Timeline | `/timeline` | Gantt view of each story's phases: FE/BE/Mobile → Integration → QC → Buffer → UAT → Production | All |
 | History | `/history` | Archived sprints, recalculated; **Restore** one to the live board (the live board is archived first) | All view · restore: EM, super admin |
 | Delivery | `/delivery` | Jira-based delivery report for a date range, filters, **Export to Excel** | EM, super admin |
@@ -285,7 +285,7 @@ flowchart LR
 | Squad → Vacations | `/squad?tab=vacation` | Vacation calendar per person | EM and super admin edit anyone; editors edit their own |
 | Squad → Sprint | `/squad?tab=sprint` | This squad's sprint dates and release order; **shared** sprint settings (hours per day, development hours per day, start time, length, public holidays), mobile apps, story statuses and reserved activities | Squad sprint: EM · shared settings: super admin (others view) |
 | Squad → Jira fields | `/squad?tab=jira` | Jira site, project, field ids, issue types left out of Delivery | Super admin |
-| Squad → Access Control | `/squad?tab=access` | Squads, people, titles, roles, access on/off; capacity level per person ("Needs a level" until set; not shown for product managers and senior EMs) | Super admin · level: super admin, or the EM of the person's home squad |
+| Squad → Access Control | `/squad?tab=access` | Squads, people, titles, roles, access on/off; capacity level per person ("Needs a level" until set; not shown for product managers) | Super admin · level: super admin, or the EM of the person's home squad |
 | Help | `/docs` | In-app guide | All |
 
 Old routes `/config`, `/resources` and `/jira-settings` redirect to the matching Squad tab. `/user-management` still opens Access Control directly.
@@ -608,7 +608,7 @@ All Jira calls live in [src/lib/integrations/jira/](src/lib/integrations/jira/) 
 | Push | Create/update sub-tasks, estimates, transitions |
 | Sprints | Jira Agile: open sprint, move issues |
 | Comments, @mentions | Issue comments, user search |
-| Capacity page hours | One search per squad (`Tracker.capacity.openSprintHours`, read only): sub-tasks in the open sprint with the squad's Squad field, under a Story or Technical Story, not Discoped. Hours = Development Estimate field, else Original Estimate, added up per assignee. Saved in `CapacityJiraHours`; a refresh within a minute reuses the last read |
+| Capacity page hours | One search per squad (`Tracker.capacity.openSprintHours` → `loadOpenSprintHours`, read only): every issue in the open sprint with the squad's Squad field, epics left out; statuses filtered after the search (`CAPACITY_COUNTED_STATUSES`: Ready for Development, To Do, In Progress, Ready for Review, In/Initial/Final Review, Staging, Ready for Testing, Testing, UAT, Ready for Production, Production). Development hours (Development Estimate, else Original Estimate) → assignee; testing hours (Testing Estimate) → QC Engineer (user field). A parent is counted through its sub-tasks when they carry that kind of hours. Engineering managers and senior EMs: Jira ignored. Saved in `CapacityJiraHours` (`subtaskCount` = issues counted); a refresh within a minute reuses the last read |
 
 **The Tracker seam.** Jira is wrapped so it can be replaced:
 
@@ -739,6 +739,7 @@ Done: **Capacity page** (replaces the reserved-hours sheet).
 - ✅ Squad ids from squad names, with a one-time migration for the `squad-N` ones (14 Dec).
 - ✅ End-to-end tests (API + browser) and a load test on the staging database with Jira blocked (14 Dec).
 - ✅ Company data removed from code and migrations; no mobile apps built in (15 Dec).
+- ✅ Capacity: Senior engineering manager is a fifth level (migration `20261216100000` adds the enum value; lists saved before give senior EMs the EM hours until a super admin sets them); engineering managers and senior EMs count reserved activities only; Jira hours read every open-sprint issue of the squad in the counted statuses (development → assignee, testing → QC engineer, parents through their sub-tasks) (16 Dec).
 - ✅ A super admin lands on the squad picked at sign-in, not the one remembered from the last visit; the sidebar keeps its full menu height (scrolls instead of drawing the Appearance panel over the Squad menu) and its footer stays at the bottom when the Squad menu opens (16 Dec).
 
 ### Security

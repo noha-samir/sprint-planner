@@ -42,7 +42,7 @@ const ROLE_ROWS: Array<{ action: string; reviewer: string; editor: string; em: s
 /** Pages in the left banner and what each one is for. */
 const PAGES: Array<{ name: string; desc: string }> = [
   { name: "Dashboard", desc: "Stories, hours, assignees, status, dates, Jira push and pull, Start New Sprint." },
-  { name: "Capacity", desc: "Each home person's sprint hours: reserved activities by level, days off and Jira sub-task estimates of the open sprint (also on squads that borrow them). Remaining never goes below 0; the rest is over capacity, and 🚩 marks people with nothing left. Refresh from Jira reads the open sprint again; Days off opens the same dialog as My People. People need a level in Access Control to be counted." },
+  { name: "Capacity", desc: "Each home person's sprint hours: reserved activities by level, days off and Jira estimates of the open sprint (development hours for the assignee, testing hours for the QC engineer), also on squads that borrow them. Engineering managers and senior EMs count reserved activities only. Remaining never goes below 0; the rest is over capacity, and 🚩 marks people with nothing left. Refresh from Jira reads the open sprint again; Days off opens the same dialog as My People. People need a level in Access Control to be counted." },
   { name: "Timeline", desc: "Each story's phases on a calendar: FE/BE/Mobile → Integration → QC → Buffer → UAT → Production." },
   { name: "History", desc: "Every archived sprint, recalculated. An EM or super admin can Restore one; the live board is archived first." },
   { name: "Delivery", desc: "What the squad worked on and released in Jira for a date range, with Export to Excel. EM and super admin." },
@@ -210,7 +210,7 @@ export function HelpDocs() {
           <li>
             My People cards and the person dialog show the same numbers as the Capacity page: sprint hours (working days ×
             hours per day), minus <strong>reserved</strong> activities for the person&apos;s level, <strong>days off</strong>{" "}
-            and <strong>Jira</strong> sub-task estimates. What is left never goes below 0; anything beyond is over capacity,
+            and <strong>Jira</strong> estimates (managers: reserved activities only). What is left never goes below 0; anything beyond is over capacity,
             and 🚩 means nothing is left. People without a level are not counted. <strong>Refresh from Jira</strong> reads
             the open sprint again.
           </li>
@@ -260,13 +260,17 @@ export function HelpDocs() {
           </li>
           <li>
             <strong>Super admin or EM:</strong> set each person&apos;s level in Access Control (an EM for people of their
-            own squad). People without a level show <em>Needs a level</em> and are not counted. Product managers and senior
-            engineering managers are left out.
+            own squad). People without a level show <em>Needs a level</em> and are not counted. Levels are Junior, Senior, Staff,
+            Engineering manager and Senior engineering manager; product managers are left out.
           </li>
           <li>
-            Open <strong>Capacity</strong>. <strong>Refresh from Jira</strong> reads the open sprint: sub-task estimates
-            (Development Estimate, else Original Estimate) under stories and technical stories. The first visit of a squad
-            reads once by itself.
+            Open <strong>Capacity</strong>. <strong>Refresh from Jira</strong> reads every issue of the squad in the open
+            sprint (stories, technical tasks, spikes, sub-tasks and other types; not epics) in Ready for Development, To Do,
+            In Progress, Ready for Review, In Review (Initial and Final Review), Staging, Ready for Testing, Testing, UAT,
+            Ready for Production or Production. Development hours (Development Estimate, else Original Estimate) go to the
+            assignee, so a tester&apos;s automation or test-case task counts for the tester; testing hours (Testing Estimate)
+            go to the QC engineer. A story with estimated sub-tasks is counted through its sub-tasks. Engineering managers
+            and senior EMs count reserved activities only, not Jira. The first visit of a squad reads once by itself.
           </li>
           <li>
             Each row shows reserved hours, days off, Jira hours here and on squads that borrow the person, what is left and

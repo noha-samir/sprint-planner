@@ -1,6 +1,6 @@
 import "server-only";
 
-import type { loadOpenSprintSubtaskHours } from "@/lib/integrations/jira/capacityHours";
+import type { loadOpenSprintHours } from "@/lib/integrations/jira/capacityHours";
 import type { verifyJiraConnection } from "@/lib/integrations/jira/client";
 import type {
   addIssueComment,
@@ -96,7 +96,7 @@ export interface Tracker {
     buildWorkbook: typeof buildDeliveryWorkbook;
   };
   capacity: {
-    /** Estimate hours per assignee on the squad's open-sprint sub-tasks under stories (read only). */
-    openSprintHours: typeof loadOpenSprintSubtaskHours;
+    /** Development and testing hours per person on the squad's open-sprint issues (read only). */
+    openSprintHours: typeof loadOpenSprintHours;
   };
 }

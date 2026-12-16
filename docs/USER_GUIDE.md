@@ -78,7 +78,7 @@ Push writes real Jira tickets, including from the staging site.
 3. Use **Mark Progress Now** to freeze the Estimated dates for the sprint.
 4. To go back to an older sprint, open **History** and click **Restore**. The current board is archived first, so nothing is lost.
 
-**Capacity:** hours per day × working days, minus reserved activities (by level), days off and Jira sub-task estimates. The Capacity page, the My People cards and the person dialog all show the same numbers: what is left, anything over capacity, and 🚩 when nothing is left. People without a level (Access Control) are not counted. On the board the planning day is all meetings and is not a working day; on the Capacity page it counts and sprint planning fills it. The plan books each person's story work only in the hours left on each day after their reserved activities, and skips their days off; people without a level keep full days.
+**Capacity:** hours per day × working days, minus reserved activities (by level), days off and Jira estimates (engineering managers and senior EMs: reserved activities only). The Capacity page, the My People cards and the person dialog all show the same numbers: what is left, anything over capacity, and 🚩 when nothing is left. People without a level (Access Control) are not counted. On the board the planning day is all meetings and is not a working day; on the Capacity page it counts and sprint planning fills it. The plan books each person's story work only in the hours left on each day after their reserved activities, and skips their days off; people without a level keep full days.
 
 ---
 
@@ -96,8 +96,8 @@ Public holidays are one calendar for all squads. A sprint only counts the holida
 ## 8. Capacity
 
 1. **Super admin, once:** check the reserved activities under **Squad → Sprint** (one list for all squads: hours per level, which track, which days).
-2. **Super admin or EM:** set each person's **level** in **Access Control** (an EM for people of their own squad). People without a level show *Needs a level* and are not counted. Product managers and senior engineering managers are left out.
-3. Open **Capacity** and click **Refresh from Jira**. It reads the open sprint's sub-task estimates (Development Estimate, else Original Estimate) under stories and technical stories. The first visit of a squad reads once by itself.
+2. **Super admin or EM:** set each person's **level** in **Access Control** (an EM for people of their own squad). People without a level show *Needs a level* and are not counted. Levels: Junior, Senior, Staff, Engineering manager, Senior engineering manager; product managers are left out.
+3. Open **Capacity** and click **Refresh from Jira**. It reads every issue of the squad in the open sprint (stories, technical tasks, spikes, sub-tasks and other types; not epics) in Ready for Development, To Do, In Progress, Ready for Review, In Review (Initial and Final Review), Staging, Ready for Testing, Testing, UAT, Ready for Production or Production. Development hours (Development Estimate, else Original Estimate) go to the assignee, so a tester's automation or test-case task counts for the tester; testing hours (Testing Estimate) go to the QC engineer. A story with estimated sub-tasks is counted through its sub-tasks. Engineering managers and senior EMs count reserved activities only. The first visit of a squad reads once by itself.
 4. Each row shows reserved hours, days off, Jira hours (here and on squads that borrow the person), what is left and anything over capacity. 🚩 and a red row mean nothing is left. **Days off** opens the vacation dialog.
 5. Borrowed people count on their home squad: their reserved hours and days off are there, and their Jira hours on your squad show there as lent.
 

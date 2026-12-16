@@ -32,6 +32,8 @@ const settingsSchema = z.object({
           senior: levelHoursSchema,
           staff: levelHoursSchema,
           engineeringManager: levelHoursSchema,
+          /** Optional so an older open tab can still save (senior EMs then keep the EM hours). */
+          seniorEngineeringManager: levelHoursSchema.optional(),
         }),
       }),
     )
