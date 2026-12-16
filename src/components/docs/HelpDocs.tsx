@@ -47,7 +47,7 @@ const PAGES: Array<{ name: string; desc: string }> = [
   { name: "History", desc: "Every archived sprint, recalculated. An EM or super admin can Restore one; the live board is archived first." },
   { name: "Delivery", desc: "What the squad worked on and released in Jira for a date range, with Export to Excel. EM and super admin." },
   { name: "Squad → My People", desc: "Everyone on the squad by title, with each person's capacity (reserved, days off, Jira, hours left, 🚩). An EM can Borrow someone from another squad." },
-  { name: "Squad → Vacations", desc: "Vacation calendar. Editors edit their own days off; an EM or super admin edits anyone on the squad." },
+  { name: "Squad → Vacations", desc: "Month calendar: a colour per person, each vacation one connected bar, the current sprint highlighted, holidays and weekends shaded. Point at a name to see only their days off. Editors edit their own days off; an EM or super admin edits anyone on the squad." },
   {
     name: "Squad → Sprint",
     desc: "This squad's sprint dates and release order, and the shared settings: hours per day, development hours per day, workday start, sprint length, public holidays.",
