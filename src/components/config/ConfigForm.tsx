@@ -29,6 +29,7 @@ import {
 } from "@/lib/scheduler/sharedSprintSettings";
 import type { ReleaseStrategy } from "@/lib/scheduler/types";
 import { usePlannerStore } from "@/store/usePlannerStore";
+import { MessageToast } from "@/components/layout/FloatingToast";
 
 const RELEASE_OPTIONS: Array<{ value: ReleaseStrategy; label: string }> = [
   { value: "earliestStoriesFirst", label: "Earlier releases first (default)" },
@@ -299,7 +300,13 @@ export function ConfigForm() {
           </div>
         ) : null}
         {message ? (
-          <p className={message.tone === "error" ? "text-sm text-rose-700" : "text-sm text-emerald-700"}>{message.text}</p>
+          <MessageToast
+            key={message.text}
+            tone={message.tone === "error" ? "error" : "success"}
+            text={message.text}
+            onDismiss={() => setMessage(null)}
+            autoHideMs={message.tone === "error" ? undefined : 4000}
+          />
         ) : null}
       </section>
 

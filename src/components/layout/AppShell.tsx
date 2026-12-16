@@ -15,6 +15,7 @@ import { flushPlannerStateToServer, loadSquadBoard, reloadPlannerFromServer } fr
 import { useJiraSyncStore } from "@/store/useJiraSyncStore";
 import { usePlannerSaveStore } from "@/store/usePlannerSaveStore";
 import { usePlannerStore } from "@/store/usePlannerStore";
+import { FloatingToast, ToastHost } from "@/components/layout/FloatingToast";
 import {
   getActiveSquadSection,
   getActiveSquadSectionServer,
@@ -63,28 +64,30 @@ function PlannerSaveStatusChip() {
   };
 
   return (
-    <div
-      className={`planner-save-chip planner-save-chip-${status === "conflict" ? "error" : status}`}
-      role="status"
-      aria-live="polite"
-      aria-busy={status === "saving" || isReloading}
-    >
-      {status === "saving" || isReloading ? (
-        <span className="planner-save-chip-spinner" aria-hidden />
-      ) : null}
-      <span>{message}</span>
-      {status === "conflict" ? (
-        <button
-          type="button"
-          className="planner-save-chip-action"
-          disabled={isReloading}
-          title="Someone saved this planner after you opened it. Load their saved copy."
-          onClick={() => void reloadSavedPlanner()}
-        >
-          Reload
-        </button>
-      ) : null}
-    </div>
+    <FloatingToast>
+      <div
+        className={`planner-save-chip planner-save-chip-${status === "conflict" ? "error" : status}`}
+        role="status"
+        aria-live="polite"
+        aria-busy={status === "saving" || isReloading}
+      >
+        {status === "saving" || isReloading ? (
+          <span className="planner-save-chip-spinner" aria-hidden />
+        ) : null}
+        <span>{message}</span>
+        {status === "conflict" ? (
+          <button
+            type="button"
+            className="planner-save-chip-action"
+            disabled={isReloading}
+            title="Someone saved this planner after you opened it. Load their saved copy."
+            onClick={() => void reloadSavedPlanner()}
+          >
+            Reload
+          </button>
+        ) : null}
+      </div>
+    </FloatingToast>
   );
 }
 
@@ -251,12 +254,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   };
 
   if (pathname === "/sign-in") {
-    return <div className="h-full min-h-0 overflow-auto">{children}</div>;
+    return (
+      <div className="h-full min-h-0 overflow-auto">
+        <ToastHost />
+        {children}
+      </div>
+    );
   }
 
   return (
     <>
     <div className={`app-shell theme-${theme}`}>
+      <ToastHost />
       <aside className="app-sidebar">
         <div className="sidebar-brand">
           <h1 className="sidebar-title">Sprint Planner</h1>

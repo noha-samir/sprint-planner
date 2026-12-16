@@ -44,6 +44,8 @@ If you cannot sign in, ask the super admin to check that you are on a squad and 
 
 Changes save automatically. If someone else saved first, the board reloads with their changes.
 
+Messages (saving, Jira pull and push results, "Saved", errors) float in the bottom-right corner, so the page never moves. Close one with ×; success messages close on their own.
+
 ---
 
 ## 4. Working with Jira

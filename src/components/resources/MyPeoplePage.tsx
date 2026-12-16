@@ -29,6 +29,7 @@ import {
   type SectionKey,
 } from "@/components/resources/myPeople/grouping";
 import { CapacityCalcDialog, DuplicateHomesNotice, RemovedTag } from "@/components/resources/myPeople/parts";
+import { MessageToast } from "@/components/layout/FloatingToast";
 
 
 /**
@@ -312,24 +313,11 @@ export function MyPeoplePage() {
       </div>
 
       {banner ? (
-        <div
-          className={
-            banner.tone === "error"
-              ? "flex shrink-0 items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-900"
-              : "flex shrink-0 items-start gap-2 rounded-xl border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-blue-900"
-          }
-          role={banner.tone === "error" ? "alert" : "status"}
-        >
-          <p className="min-w-0 flex-1">{banner.text}</p>
-          <button
-            type="button"
-            className="shrink-0 rounded-md px-1.5 py-0.5 text-base leading-none hover:bg-black/5"
-            aria-label="Dismiss notification"
-            onClick={() => setBanner(null)}
-          >
-            ×
-          </button>
-        </div>
+        <MessageToast
+          tone={banner.tone === "error" ? "error" : "info"}
+          text={banner.text}
+          onDismiss={() => setBanner(null)}
+        />
       ) : null}
 
       {!peopleBody ? (

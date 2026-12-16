@@ -201,6 +201,10 @@ export function HelpDocs() {
           <li>
             <strong>Jira sprint actions.</strong> {JIRA_SPRINT_ACTION_HINT}
           </li>
+          <li>
+            <strong>Messages.</strong> Save status, pull and push results and other messages float in the
+            bottom-right corner, so the page never moves. Close one with ×; success messages close on their own.
+          </li>
         </ul>
       </section>
 

@@ -23,6 +23,7 @@ import {
 } from "@/lib/capacity/activities";
 import { reservedHoursPerLevel, type CapacitySprint } from "@/lib/capacity/capacity";
 import { saveReservedActivities, useCapacitySettingsState } from "@/lib/capacity/capacitySettingsClient";
+import { MessageToast } from "@/components/layout/FloatingToast";
 
 const PER_SHORT: Record<ActivityPer, string> = { sprint: "h / sprint", workingDay: "h / day", teamMember: "h / member" };
 
@@ -358,7 +359,13 @@ export function ReservedActivitiesForm({
         </div>
       ) : null}
       {message ? (
-        <p className={message.tone === "error" ? "text-sm text-rose-700" : "text-sm text-emerald-700"}>{message.text}</p>
+        <MessageToast
+          key={message.text}
+          tone={message.tone === "error" ? "error" : "success"}
+          text={message.text}
+          onDismiss={() => setMessage(null)}
+          autoHideMs={message.tone === "error" ? undefined : 4000}
+        />
       ) : null}
     </section>
   );

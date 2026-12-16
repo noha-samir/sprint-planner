@@ -102,6 +102,7 @@ import { useSelectionActions } from "./taskTable/selectionActions";
 import { TaskTableDialogs, type TaskTableDialogsContext } from "./taskTable/TaskTableDialogs";
 import { TaskTableHead, type TaskTableHeadContext } from "./taskTable/TaskTableHead";
 import type { TaskRowContext } from "./taskTable/rowContext";
+import { FloatingToast } from "@/components/layout/FloatingToast";
 
 /** Main sprint table on the dashboard. */
 export function TaskTable() {
@@ -2040,18 +2041,20 @@ export function TaskTable() {
         />
       ) : null}
       {actionFeedback ? (
-        <div className="task-action-feedback" role="status" aria-live="polite">
-          <span className="min-w-0">{actionFeedback}</span>
-          <button
-            type="button"
-            className="task-action-feedback-dismiss"
-            aria-label="Dismiss"
-            title="Dismiss this message"
-            onClick={() => setActionFeedback(null)}
-          >
-            ×
-          </button>
-        </div>
+        <FloatingToast>
+          <div className="task-action-feedback" role="status" aria-live="polite">
+            <span className="min-w-0">{actionFeedback}</span>
+            <button
+              type="button"
+              className="task-action-feedback-dismiss"
+              aria-label="Dismiss"
+              title="Dismiss this message"
+              onClick={() => setActionFeedback(null)}
+            >
+              ×
+            </button>
+          </div>
+        </FloatingToast>
       ) : null}
       <div ref={tableScrollRef} className="table-shell task-table-scroll">
         <table className="task-table-fit text-[13px]">

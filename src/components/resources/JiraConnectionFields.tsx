@@ -3,6 +3,7 @@
 /** Jira settings panel for a squad: site, project and field ids. */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { defaultSquadJiraConfig, type SquadJiraConfig } from "@/lib/tracker/shared";
+import { MessageToast } from "@/components/layout/FloatingToast";
 
 interface JiraStatus {
   configured: boolean;
@@ -149,11 +150,7 @@ export function JiraConnectionFields({ squadHeaders, readOnly = false, plain = f
           <p className="text-sm text-slate-500">Loading…</p>
         ) : (
           <fieldset disabled={readOnly} className="mx-auto max-w-5xl space-y-4 pb-6 disabled:opacity-80">
-            {message ? (
-              <p className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-blue-900">
-                {message}
-              </p>
-            ) : null}
+            {message ? <MessageToast key={message} tone="info" text={message} onDismiss={() => setMessage(null)} /> : null}
 
             <section className="squad-panel space-y-3 p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">

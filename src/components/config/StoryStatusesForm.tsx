@@ -8,6 +8,7 @@ import { useState } from "react";
 import { storyStatusesErrors, type StoryStatusEdit } from "@/lib/settings/boardSettings";
 import { saveBoardSettings, useBoardSettingsState } from "@/lib/settings/boardSettingsClient";
 import { BUILT_IN_STORY_STATUSES, FIXED_STORY_STATUSES } from "@/lib/scheduler/taskStatus";
+import { MessageToast } from "@/components/layout/FloatingToast";
 
 const isFixed = (row: StoryStatusEdit) => FIXED_STORY_STATUSES.includes(row.previousName ?? "");
 
@@ -192,7 +193,13 @@ export function StoryStatusesForm({ canEdit }: { canEdit: boolean }) {
         </div>
       ) : null}
       {message ? (
-        <p className={message.tone === "error" ? "text-sm text-rose-700" : "text-sm text-emerald-700"}>{message.text}</p>
+        <MessageToast
+          key={message.text}
+          tone={message.tone === "error" ? "error" : "success"}
+          text={message.text}
+          onDismiss={() => setMessage(null)}
+          autoHideMs={message.tone === "error" ? undefined : 4000}
+        />
       ) : null}
     </section>
   );

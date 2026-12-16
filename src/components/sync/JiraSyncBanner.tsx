@@ -4,6 +4,7 @@
 import { useEffect } from "react";
 import type { BulkNotificationSummary, NotificationGroup, TextSegment } from "@/lib/tracker/shared";
 import { useJiraSyncStore } from "@/store/useJiraSyncStore";
+import { FloatingToast } from "@/components/layout/FloatingToast";
 
 const SUCCESS_BANNER_DISMISS_MS = 10_000;
 
@@ -106,40 +107,42 @@ export function JiraSyncBanner() {
   const doneVerb = mode === "pull" ? "Pull" : "Push";
 
   return (
-    <div
-      className={`jira-sync-banner ${
-        summaryIsError
-          ? "jira-sync-banner-error"
-          : summaryIsWarning
-            ? "jira-sync-banner-warning"
-            : "jira-sync-banner-done"
-      }`}
-      role="status"
-      aria-live="polite"
-    >
-      <div className="jira-sync-banner-head">
-        <span className="jira-sync-banner-title">
-          {summaryIsError
-            ? `${doneVerb} finished with errors`
+    <FloatingToast>
+      <div
+        className={`jira-sync-banner ${
+          summaryIsError
+            ? "jira-sync-banner-error"
             : summaryIsWarning
-              ? `${doneVerb} finished with warnings`
-              : `${doneVerb} finished`}
-        </span>
-        <button
-          type="button"
-          className="jira-sync-banner-dismiss"
-          aria-label="Dismiss"
-          title="Dismiss this summary"
-          onClick={clearSummary}
-        >
-          ×
-        </button>
+              ? "jira-sync-banner-warning"
+              : "jira-sync-banner-done"
+        }`}
+        role="status"
+        aria-live="polite"
+      >
+        <div className="jira-sync-banner-head">
+          <span className="jira-sync-banner-title">
+            {summaryIsError
+              ? `${doneVerb} finished with errors`
+              : summaryIsWarning
+                ? `${doneVerb} finished with warnings`
+                : `${doneVerb} finished`}
+          </span>
+          <button
+            type="button"
+            className="jira-sync-banner-dismiss"
+            aria-label="Dismiss"
+            title="Dismiss this summary"
+            onClick={clearSummary}
+          >
+            ×
+          </button>
+        </div>
+        {summaryModel ? (
+          <SummaryGroups model={summaryModel} />
+        ) : (
+          <p className="jira-sync-banner-summary">{summary}</p>
+        )}
       </div>
-      {summaryModel ? (
-        <SummaryGroups model={summaryModel} />
-      ) : (
-        <p className="jira-sync-banner-summary">{summary}</p>
-      )}
-    </div>
+    </FloatingToast>
   );
 }

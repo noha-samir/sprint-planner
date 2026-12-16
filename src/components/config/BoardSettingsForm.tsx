@@ -4,6 +4,7 @@
 import { useState } from "react";
 import { mobileAppIdFromName, mobileAppsErrors, type BoardSettings, type MobileApp } from "@/lib/settings/boardSettings";
 import { saveBoardSettings, useBoardSettingsState } from "@/lib/settings/boardSettingsClient";
+import { MessageToast } from "@/components/layout/FloatingToast";
 
 const sameSettings = (a: BoardSettings, b: BoardSettings) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -136,7 +137,13 @@ export function BoardSettingsForm({ canEdit }: { canEdit: boolean }) {
         </div>
       ) : null}
       {message ? (
-        <p className={message.tone === "error" ? "text-sm text-rose-700" : "text-sm text-emerald-700"}>{message.text}</p>
+        <MessageToast
+          key={message.text}
+          tone={message.tone === "error" ? "error" : "success"}
+          text={message.text}
+          onDismiss={() => setMessage(null)}
+          autoHideMs={message.tone === "error" ? undefined : 4000}
+        />
       ) : null}
     </section>
   );

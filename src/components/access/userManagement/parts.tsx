@@ -5,6 +5,7 @@ import {
   type UserSquadFilter,
 } from "@/lib/access/userManagementScope";
 import type { StatusMessage } from "./helpers";
+import { MessageToast } from "@/components/layout/FloatingToast";
 
 /** Super-admin form for the allowed sign-in email domain. */
 export function SignInDomainForm({
@@ -54,22 +55,9 @@ export function SignInDomainForm({
   );
 }
 
-/** Success, error or info line shown above the panels. */
+/** Success, error or info message, shown as a floating toast. */
 export function StatusBanner({ statusMessage }: { statusMessage: StatusMessage }) {
-  return (
-    <div
-      className={`w-full rounded-xl border px-3 py-2 text-sm font-medium ${
-        statusMessage.tone === "success"
-          ? "border-emerald-300 bg-emerald-50 text-emerald-900"
-          : statusMessage.tone === "error"
-            ? "border-rose-300 bg-rose-50 text-rose-900"
-            : "border-slate-300 bg-slate-50 text-slate-800"
-      }`}
-      role="status"
-    >
-      {statusMessage.text}
-    </div>
-  );
+  return <MessageToast tone={statusMessage.tone} text={statusMessage.text} />;
 }
 
 /** Filter buttons above the people list: all squads, super admins, open squad, and removed. */
