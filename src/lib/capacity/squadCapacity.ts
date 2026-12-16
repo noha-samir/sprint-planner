@@ -90,10 +90,28 @@ export type SquadCapacity = {
 const round2 = (value: number) => Math.round(value * 100) / 100;
 
 /** Days off that fall on the sprint's working days (each day once). */
-const vacationDaysInSprint = (sprint: CapacitySprint, vacations: CapacityRosterPerson["vacations"]): number => {
+const vacationDaysInSprint = (sprint: CapacitySprint, vacations: CapacityRosterPerson["vacations"]): Set<string> => {
   const days = new Set(sprint.workingDays);
   const off = new Set(vacations.flatMap((range) => expandDateRange(range.startDate, range.endDate)));
-  return [...off].filter((day) => days.has(day)).length;
+  return new Set([...off].filter((day) => days.has(day)));
+};
+
+/**
+ * Reserved hours of one person on the days they work: a day off also drops that day's meetings, so a day off never
+ * costs more than one day.
+ */
+const reservedOnWorkedDays = (
+  person: { level: CapacityLevel; track: ReturnType<typeof trackFromTitle> },
+  activities: readonly ReservedActivity[],
+  sprint: CapacitySprint,
+  teamMembers: number,
+  daysOff: ReadonlySet<string>,
+): number => {
+  if (daysOff.size === 0) return reservedHours(person, activities, sprint, teamMembers);
+  const perDay = reservedHoursPerDay(person, activities, sprint, teamMembers, true);
+  const total = reservedHours(person, activities, sprint, teamMembers);
+  const dropped = [...daysOff].reduce((sum, day) => sum + (perDay[day] ?? 0), 0);
+  return Math.max(0, round2(total - dropped));
 };
 
 /**
@@ -118,7 +136,8 @@ export const buildSquadCapacity = (
     .map((person) => {
       const level = person.level ?? null;
       const track = trackFromTitle(person.accessTitle);
-      const vacationDays = vacationDaysInSprint(sprint, person.vacations);
+      const daysOff = vacationDaysInSprint(sprint, person.vacations);
+      const vacationDays = daysOff.size;
       const jiraIgnored = isManagerLevel(level);
       const here = jiraIgnored ? 0 : round2(jiraHere[person.accountId] ?? 0);
       const lentRows = jiraIgnored
@@ -128,7 +147,7 @@ export const buildSquadCapacity = (
             .filter((row) => row.hours > 0);
       const lentTotal = lentRows.reduce((sum, row) => sum + row.hours, 0);
       const capacity = level
-        ? personCapacity(sprint, reservedHours({ level, track }, activities, sprint, teamMembers), vacationDays, here + lentTotal)
+        ? personCapacity(sprint, reservedOnWorkedDays({ level, track }, activities, sprint, teamMembers, daysOff), vacationDays, here + lentTotal)
         : null;
       return { accountId: person.accountId, name: person.name, title: person.accessTitle, level, track, vacationDays, jiraHere: here, jiraIgnored, lent: lentRows, capacity };
     })

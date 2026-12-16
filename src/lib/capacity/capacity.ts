@@ -118,6 +118,8 @@ export const reservedHoursPerDay = (
   activities: readonly ReservedActivity[],
   sprint: CapacitySprint,
   teamMembers: number,
+  /** Keep exact values (for sums); days are rounded to 2 decimals otherwise. */
+  exact = false,
 ): Record<string, number> => {
   const perDay: Record<string, number> = Object.fromEntries(sprint.workingDays.map((day) => [day, 0]));
   if (sprint.workingDays.length === 0) return perDay;
@@ -143,7 +145,7 @@ export const reservedHoursPerDay = (
         addEvenly(spreadDays, hours);
     }
   }
-  for (const day of sprint.workingDays) perDay[day] = round2(perDay[day]);
+  if (!exact) for (const day of sprint.workingDays) perDay[day] = round2(perDay[day]);
   return perDay;
 };
 

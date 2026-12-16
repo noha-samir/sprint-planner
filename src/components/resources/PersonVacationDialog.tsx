@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { format, parseISO } from "date-fns";
-import { summarizeVacationRanges, type VacationSpan } from "@/lib/planner/personCapacity";
+import { summarizeVacationRanges, summarizeVacationTotal, type VacationSpan } from "@/lib/planner/personCapacity";
 import type { Config } from "@/lib/scheduler/types";
 
 type Props = {
@@ -43,6 +43,7 @@ export function PersonVacationDialog({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const summary = summarizeVacationRanges(config, vacations);
+  const total = summarizeVacationTotal(config, vacations);
   const ordered = [...vacations].sort((a, b) => a.startDate.localeCompare(b.startDate));
 
   const postJson = async (method: "POST" | "PATCH" | "DELETE", url: string, body?: object) => {
@@ -120,7 +121,14 @@ export function PersonVacationDialog({
           <p className="mt-0.5 text-sm text-slate-500">
             {summary.workingDayKeys.length === 0
               ? "No working days off in this sprint."
-              : `${summary.workingDayKeys.length} working ${summary.workingDayKeys.length === 1 ? "day" : "days"} off · ${summary.hoursOff}h`}
+              : `${summary.workingDayKeys.length} working ${summary.workingDayKeys.length === 1 ? "day" : "days"} off in this sprint · ${summary.hoursOff}h`}
+            {total.workingDayKeys.length > summary.workingDayKeys.length
+              ? ` · ${total.workingDayKeys.length} working days in total`
+              : ""}
+          </p>
+          <p className="mt-0.5 text-[12px] text-slate-400">
+            Weekends and public holidays are not counted; the planning day is. A day off also drops that day&apos;s meetings
+            on the Capacity page.
           </p>
         </header>
         <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-3">
@@ -132,6 +140,7 @@ export function PersonVacationDialog({
             <ul className="space-y-2">
               {ordered.map((row) => {
                 const rowSummary = summarizeVacationRanges(config, [row]);
+                const rowTotal = summarizeVacationTotal(config, [row]).workingDayKeys.length;
                 const editing = editingId === row.id;
                 return (
                   <li key={row.id} className="rounded-xl border border-slate-200 px-3 py-2">
@@ -178,9 +187,8 @@ export function PersonVacationDialog({
                             {formatDay(row.startDate)} – {formatDay(row.endDate)}
                           </p>
                           <p className="text-xs text-slate-500">
-                            {rowSummary.workingDayKeys.length} working{" "}
-                            {rowSummary.workingDayKeys.length === 1 ? "day" : "days"} in this sprint ·{" "}
-                            {rowSummary.hoursOff}h
+                            {rowTotal} working {rowTotal === 1 ? "day" : "days"} · {rowSummary.workingDayKeys.length} in this
+                            sprint ({rowSummary.hoursOff}h)
                           </p>
                         </div>
                         {canEdit ? (

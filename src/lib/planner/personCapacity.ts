@@ -1,11 +1,5 @@
 import { addDays, format, parseISO } from "date-fns";
-import {
-  dateKey,
-  effectiveHoursPerDay,
-  getSprintSlotCalendarDays,
-  isNonWorkingDay,
-  totalWorkingHoursForSprint,
-} from "@/lib/scheduler/calendar";
+import { dateKey, effectiveHoursPerDay, getSprintSlotCalendarDays, isSprintCalendarSlotDay } from "@/lib/scheduler/calendar";
 import { hoursForResourceOnTask } from "@/lib/planner/resourceInsightTasks";
 import type { Config, Resource, Task } from "@/lib/scheduler/types";
 
@@ -57,6 +51,18 @@ export const expandDateRange = (startDate: string, endDate: string): string[] =>
 };
 
 /**
+ * True when a day off costs working time: not a weekend day and not a public holiday. The planning day counts, as on
+ * the Capacity page (a day off there also drops that day's meetings).
+ * @param config - Squad calendar (weekend and holidays).
+ * @param day - yyyy-MM-dd.
+ */
+export const isVacationWorkingDay = (config: Config, day: string): boolean => {
+  const parsed = parseISO(day);
+  if (Number.isNaN(parsed.getTime())) return false;
+  return isSprintCalendarSlotDay(parsed, config) && !config.extraHolidays.includes(day);
+};
+
+/**
  * Vacation dates that fall on a working day inside this squad's sprint window.
  * Public holidays and weekends are already non-working, so they are not counted twice.
  * @param config - Open squad calendar.
@@ -64,22 +70,7 @@ export const expandDateRange = (startDate: string, endDate: string): string[] =>
  */
 export const vacationWorkingDayKeys = (config: Config, vacationDates: string[]): string[] => {
   const window = new Set(getSprintSlotCalendarDays(config).map((day) => dateKey(day)));
-  return vacationDates.filter((day) => {
-    if (!window.has(day)) return false;
-    const parsed = parseISO(day);
-    if (Number.isNaN(parsed.getTime())) return false;
-    return !isNonWorkingDay(parsed, config);
-  });
-};
-
-/**
- * Sprint capacity left after this person's full-day vacation.
- * @param config - Open squad calendar.
- * @param vacationDates - yyyy-MM-dd days off.
- */
-export const capacityHoursAfterVacation = (config: Config, vacationDates: string[]): number => {
-  const lost = vacationWorkingDayKeys(config, vacationDates).length * effectiveHoursPerDay(config);
-  return Math.max(0, totalWorkingHoursForSprint(config) - lost);
+  return vacationDates.filter((day) => window.has(day) && isVacationWorkingDay(config, day));
 };
 
 export type VacationSpan = { id: string; startDate: string; endDate: string };
@@ -105,7 +96,7 @@ export const summarizeVacationRanges = (config: Config, ranges: VacationSpan[]):
 
 /**
  * Working days and hours off between two dates, including days outside the sprint.
- * Each calendar day is counted once. Weekend days, planning days and public holidays are skipped.
+ * Each calendar day is counted once. Weekend days and public holidays are skipped.
  * @param config - Squad calendar (hours per day, holidays, weekend, planning day).
  * @param ranges - Full-day vacation ranges.
  * @param start - First day to include.
@@ -121,12 +112,23 @@ export const summarizeVacationRangesBetween = (
   const workingDayKeys = dates.filter((day) => {
     const parsed = parseISO(day);
     if (Number.isNaN(parsed.getTime()) || parsed < start || parsed > end) return false;
-    return !isNonWorkingDay(parsed, config);
+    return isVacationWorkingDay(config, day);
   });
   return {
     workingDayKeys,
     hoursOff: workingDayKeys.length * effectiveHoursPerDay(config),
   };
+};
+
+/**
+ * Working days and hours of the whole vacation, inside and outside the sprint (weekends and holidays skipped).
+ * @param config - Squad calendar.
+ * @param ranges - Full-day vacation ranges.
+ */
+export const summarizeVacationTotal = (config: Config, ranges: VacationSpan[]): VacationSummary => {
+  const dates = [...new Set(ranges.flatMap((range) => expandDateRange(range.startDate, range.endDate)))].sort();
+  const workingDayKeys = dates.filter((day) => isVacationWorkingDay(config, day));
+  return { workingDayKeys, hoursOff: workingDayKeys.length * effectiveHoursPerDay(config) };
 };
 
 /**

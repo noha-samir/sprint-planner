@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Config, Resource, Task } from "@/lib/scheduler/types";
 import {
-  capacityHoursAfterVacation,
   carriedHoursPatch,
   configForPerson,
   duplicateHomeAccounts,
@@ -9,6 +8,7 @@ import {
   hoursOnSquadStories,
   summarizeVacationRanges,
   summarizeVacationRangesBetween,
+  summarizeVacationTotal,
   vacationWorkingDayKeys,
 } from "./personCapacity";
 
@@ -65,8 +65,18 @@ describe("vacation capacity", () => {
       "2026-05-04",
       "2026-05-05",
     ]);
-    const full = capacityHoursAfterVacation(config, []);
-    expect(capacityHoursAfterVacation(config, ["2026-05-04"])).toBe(full - 6);
+  });
+
+  it("counts the planning day as a day off, like the Capacity page", () => {
+    const planning = { ...config, sprintStartDate: "2026-05-03", planningSunday: "2026-05-03" };
+    expect(vacationWorkingDayKeys(planning, ["2026-05-03", "2026-05-04"])).toEqual(["2026-05-03", "2026-05-04"]);
+  });
+
+  it("gives the whole vacation's working days, across sprints, without weekends and holidays", () => {
+    // Mon 4 May – Sun 17 May: weekends are Fri–Sat; 7 May is a holiday.
+    const total = summarizeVacationTotal(config, [{ id: "long", startDate: "2026-05-04", endDate: "2026-05-17" }]);
+    expect(total.workingDayKeys).toHaveLength(14 - 4 - 1);
+    expect(total.hoursOff).toBe(9 * 6);
   });
 
   it("counts each working day once when ranges overlap", () => {

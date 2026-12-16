@@ -211,8 +211,8 @@ export function HelpDocs() {
             My People cards and the person dialog show the same numbers as the Capacity page: sprint hours (working days ×
             hours per day), minus <strong>reserved</strong> activities for the person&apos;s level, <strong>days off</strong>{" "}
             and <strong>Jira</strong> estimates (managers: reserved activities only). What is left never goes below 0; anything beyond is over capacity,
-            and 🚩 means nothing is left. People without a level are not counted. <strong>Refresh from Jira</strong> reads
-            the open sprint again.
+            and 🚩 means nothing is left. People without a level are not counted. A day off also drops that day&apos;s
+            meetings, so it never costs more than one day. <strong>Refresh from Jira</strong> reads the open sprint again.
           </li>
           <li>
             On the board, the planning day that opens a sprint is all meetings, so it is not a working day. On the Capacity

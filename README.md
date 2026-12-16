@@ -740,6 +740,7 @@ Done: **Capacity page** (replaces the reserved-hours sheet).
 - ✅ End-to-end tests (API + browser) and a load test on the staging database with Jira blocked (14 Dec).
 - ✅ Company data removed from code and migrations; no mobile apps built in (15 Dec).
 - ✅ Capacity: Senior engineering manager is a fifth level (migration `20261216100000` adds the enum value; lists saved before give senior EMs the EM hours until a super admin sets them); engineering managers and senior EMs count reserved activities only; Jira hours read every open-sprint issue of the squad in the counted statuses (development → assignee, testing → QC engineer, parents through their sub-tasks) (16 Dec).
+- ✅ Capacity: a day off also drops that day's reserved activities (a day off on the planning day costs 8 h, not 16); the vacation dialog, My People and the person dialog count days off like the Capacity page (planning day counted) and show the whole vacation too (16 Dec).
 - ✅ A super admin lands on the squad picked at sign-in, not the one remembered from the last visit; the sidebar keeps its full menu height (scrolls instead of drawing the Appearance panel over the Squad menu) and its footer stays at the bottom when the Squad menu opens (16 Dec).
 
 ### Security

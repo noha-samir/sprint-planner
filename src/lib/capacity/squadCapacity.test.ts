@@ -74,8 +74,9 @@ describe("buildSquadCapacity", () => {
   it("works out each person's hours, with vacation in the sprint and lent hours", () => {
     const [avery, blake, casey, drew] = result.rows;
     // Avery: 8 + 1 + 2 (BE) reserved, 2 vacation days (16th and 17th; the 18th and 19th are not working days here).
+    // The 3 spread hours fall 1/9 on each day after planning, so the 2 days off also drop 2/9 of them: 11 − 0.67.
     expect(avery).toMatchObject({ vacationDays: 2, jiraHere: 50, lent: [] });
-    expect(avery.capacity).toMatchObject({ reserved: 11, vacation: 16, jira: 50, remaining: 3, overCapacity: 0, flagged: false });
+    expect(avery.capacity).toMatchObject({ reserved: 10.33, vacation: 16, jira: 50, remaining: 3.67, overCapacity: 0, flagged: false });
     // Blake: 9 reserved; 20 here + 15 lent to South.
     expect(blake.lent).toEqual([{ squadName: "South", hours: 15 }]);
     expect(blake.capacity).toMatchObject({ reserved: 9, jira: 35, remaining: 36 });
@@ -89,14 +90,26 @@ describe("buildSquadCapacity", () => {
     expect(result.totals).toEqual({
       members: 3,
       available: 240,
-      reserved: 30,
+      reserved: 29.33,
       vacation: 16,
       jira: 85,
-      remaining: 109,
+      remaining: 109.67,
       overCapacity: 0,
       flagged: 0,
       needsLevel: 1,
     });
+  });
+
+  it("drops the meetings of a day off, so a day off on the planning day costs one day, not two", () => {
+    const off = buildSquadCapacity(
+      sprint,
+      [person({ accountId: "be", name: "Avery", vacations: [{ id: "v", startDate: "2026-12-13", endDate: "2026-12-13" }] })],
+      activities,
+      {},
+      [],
+    );
+    // Without the day off: 8 planning + 3 spread = 11 reserved. Off on the planning day: only the 3 spread hours stay.
+    expect(off.rows[0].capacity).toMatchObject({ reserved: 3, vacation: 8, remaining: 69 });
   });
 
   it("counts reserved activities only for engineering managers and senior EMs, never Jira", () => {
