@@ -1,8 +1,9 @@
 "use client";
 
 /**
- * Keeps the open squad's plan in step with its people on every page: home people's days off, hours lent to other
- * squads, who is borrowed, and each leveled person's story hours per day after reserved activities.
+ * Keeps the open squad's plan in step with its people on every page: days off (borrowed people's from their home
+ * squad), hours lent to other squads, who is borrowed, and each leveled person's story hours per day after reserved
+ * activities, lent hours (home people) or the hours this squad was given (borrowed people).
  */
 import { useEffect, useMemo } from "react";
 import { useSquadPeople } from "@/components/resources/useSquadPeople";
@@ -37,6 +38,8 @@ export function PeopleScheduleSync() {
       if (person.headerOnly) continue;
       if (person.borrowed) {
         borrowedPeople.push(person.name);
+        // Their days off are kept on the home squad; the board here skips them too.
+        personOffDays[person.name] = (person.homeVacations ?? []).flatMap((row) => expandDateRange(row.startDate, row.endDate));
         continue;
       }
       personOffDays[person.name] = person.vacations.flatMap((row) => expandDateRange(row.startDate, row.endDate));

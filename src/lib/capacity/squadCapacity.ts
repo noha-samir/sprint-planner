@@ -9,6 +9,7 @@ import type { Config } from "@/lib/scheduler/types";
 import { isManagerLevel, type CapacityLevel, type ReservedActivity } from "./activities";
 import type { PlannerPersonHours, PlannerStoryHours } from "./plannerHours";
 import {
+  noTaskDaysOf,
   personCapacity,
   reservedActivitiesPerDay,
   reservedHours,
@@ -24,15 +25,17 @@ import {
 
 /**
  * The sprint as the Capacity page counts it: every weekday in the sprint window except public holidays.
- * The planning day is a working day here; sprint planning fills it.
+ * Planning days are working days here (sprint planning fills the first), but the board books no story work on them,
+ * so what their meetings leave is not free for tasks. A sprint longer than two weeks has a planning day every 14 days.
  */
 export const capacitySprintFromConfig = (config: Config): CapacitySprint => {
   const workingDays = getSprintSlotCalendarDays(config).filter((day) => !config.extraHolidays.includes(dateKey(day)));
-  const planning = workingDays.find((day) => isPlanningDay(day, config));
+  const planningDays = workingDays.filter((day) => isPlanningDay(day, config)).map((day) => dateKey(day));
   return {
     workingDays: workingDays.map((day) => dateKey(day)),
-    planningDay: planning ? dateKey(planning) : "",
+    planningDay: planningDays[0] ?? "",
     hoursPerDay: effectiveHoursPerDay(config),
+    noTaskDays: planningDays,
   };
 };
 
@@ -47,6 +50,12 @@ export type CapacityRosterPerson = {
   accessTitle: PersonTitle | null;
   level?: CapacityLevel | null;
   vacations: Array<{ id: string; startDate: string; endDate: string }>;
+  /** Home people: hours given to squads that borrow them (taken off their story hours on the board here). */
+  lentHours?: number;
+  /** Borrowed people: their home squad's days off. */
+  homeVacations?: Array<{ startDate: string; endDate: string }>;
+  /** Borrowed people: the hours this squad was given (0 = not set: full days). */
+  joinedHours?: number;
 };
 
 /** Hours a squad's home person has on a squad that borrows them. */
@@ -84,12 +93,14 @@ export type CapacityDay = {
   hours: number;
   off: boolean;
   planning: boolean;
+  /** A planning day: no story work on the board (what meetings leave is not free for tasks). */
+  noTask: boolean;
   last: boolean;
   /** Activities that day, rounded (empty on a day off). */
   activities: DayActivity[];
   /** Activity hours that day (0 on a day off); exact, so the days add up (round for display). */
   meetings: number;
-  /** Hours left for tasks that day (0 on a day off, never below 0); exact, so the days add up to the hours left. */
+  /** Hours left for tasks that day (0 on a day off or a planning day, never below 0); exact. */
   free: number;
 };
 
@@ -102,6 +113,7 @@ export type SquadCapacityTotals = {
   vacation: number;
   jira: number;
   planner: number;
+  noTask: number;
   remaining: number;
   overCapacity: number;
   flagged: number;
@@ -152,8 +164,10 @@ const capacityDays = (
 ): CapacityDay[] => {
   const byDay = reservedActivitiesPerDay(person, activities, sprint, teamMembers);
   const lastDay = sprint.workingDays[sprint.workingDays.length - 1];
+  const noTaskDays = new Set(noTaskDaysOf(sprint));
   return sprint.workingDays.map((date) => {
     const off = daysOff.has(date);
+    const noTask = noTaskDays.has(date);
     const dayActivities = off ? [] : byDay[date];
     const meetings = dayActivities.reduce((sum, item) => sum + item.hours, 0);
     return {
@@ -161,10 +175,11 @@ const capacityDays = (
       hours: sprint.hoursPerDay,
       off,
       planning: date === sprint.planningDay,
+      noTask,
       last: date === lastDay,
       activities: dayActivities.map((item) => ({ ...item, hours: round2(item.hours) })),
       meetings,
-      free: off ? 0 : Math.max(0, sprint.hoursPerDay - meetings),
+      free: off || noTask ? 0 : Math.max(0, sprint.hoursPerDay - meetings),
     };
   });
 };
@@ -214,13 +229,24 @@ export const buildSquadCapacity = (
       const lentTotal = lentRows.reduce((sum, row) => sum + row.hours, 0);
       const plannerRow = jiraIgnored ? undefined : planner[person.name];
       const plannerHere = round2(plannerRow?.hours ?? 0);
+      const days = level ? capacityDays({ level, track }, activities, sprint, teamMembers, daysOff) : [];
+      // What meetings leave on a worked planning day is not free for tasks (the board books no story work there).
+      const noTaskHours = days
+        .filter((day) => day.noTask && !day.off)
+        .reduce((sum, day) => sum + Math.max(0, day.hours - day.meetings), 0);
       const capacity = level
-        ? personCapacity(sprint, reservedOnWorkedDays({ level, track }, activities, sprint, teamMembers, daysOff), vacationDays, here + lentTotal, plannerHere)
+        ? personCapacity(
+            sprint,
+            reservedOnWorkedDays({ level, track }, activities, sprint, teamMembers, daysOff),
+            vacationDays,
+            here + lentTotal,
+            plannerHere,
+            noTaskHours,
+          )
         : null;
       const breakdown = level
         ? reservedBreakdown(reservedSharesOnWorkedDays({ level, track }, activities, sprint, teamMembers, daysOff))
         : [];
-      const days = level ? capacityDays({ level, track }, activities, sprint, teamMembers, daysOff) : [];
       return { accountId: person.accountId, name: person.name, title: person.accessTitle, level, track, vacationDays, jiraHere: here, jiraIgnored, plannerHere, plannerStories: plannerRow?.stories ?? [], lent: lentRows, capacity, reservedBreakdown: breakdown, days };
     })
     .sort((a, b) => a.name.localeCompare(b.name));
@@ -250,6 +276,7 @@ export const buildSquadCapacity = (
       vacation: sum((row) => row.vacation),
       jira: sum((row) => row.jira),
       planner: sum((row) => row.planner),
+      noTask: sum((row) => row.noTask),
       remaining: sum((row) => row.remaining),
       overCapacity: sum((row) => row.overCapacity),
       flagged: counted.filter((row) => row.flagged).length,
@@ -261,7 +288,9 @@ export const buildSquadCapacity = (
 /**
  * Story-work hours each person has on each sprint day: the day's hours minus their reserved activities on that day,
  * keyed by roster name. Only people with a level (home or borrowed) get a calendar; the rest keep full days.
- * The planning day is left out: the board treats it as all meetings (no story work).
+ * Planning days are left out: the board treats them as all meetings (no story work).
+ * Home people lent to other squads lose the lent hours, and borrowed people get only the hours this squad was given
+ * (when set), both shared over their working days in proportion to each day's free hours.
  */
 export const storyHoursByPerson = (
   sprint: CapacitySprint,
@@ -273,16 +302,26 @@ export const storyHoursByPerson = (
   const teamMembers = people.filter(
     (person) => !person.borrowed && counted(person) && !isManagerLevel(person.level),
   ).length;
+  const noTask = new Set(noTaskDaysOf(sprint));
   const result: Record<string, Record<string, number>> = {};
   for (const person of people) {
     if (!counted(person) || !person.level) continue;
-    const reserved = reservedHoursPerDay({ level: person.level, track: trackFromTitle(person.accessTitle) }, activities, sprint, teamMembers);
-    const days: Record<string, number> = {};
+    const reserved = reservedHoursPerDay({ level: person.level, track: trackFromTitle(person.accessTitle) }, activities, sprint, teamMembers, true);
+    const ranges = person.borrowed ? (person.homeVacations ?? []) : person.vacations;
+    const off = new Set(ranges.flatMap((range) => expandDateRange(range.startDate, range.endDate)));
+    const free: Record<string, number> = {};
     for (const day of sprint.workingDays) {
-      if (day === sprint.planningDay) continue;
-      days[day] = Math.max(0, round2(sprint.hoursPerDay - (reserved[day] ?? 0)));
+      if (noTask.has(day)) continue;
+      free[day] = Math.max(0, sprint.hoursPerDay - (reserved[day] ?? 0));
     }
-    result[person.name] = days;
+    const workedTotal = Object.entries(free).reduce((sum, [day, hours]) => sum + (off.has(day) ? 0 : hours), 0);
+    const target = person.borrowed
+      ? (person.joinedHours ?? 0) > 0
+        ? Math.min(workedTotal, person.joinedHours ?? 0)
+        : workedTotal
+      : Math.max(0, workedTotal - (person.lentHours ?? 0));
+    const scale = workedTotal > 0 ? target / workedTotal : 0;
+    result[person.name] = Object.fromEntries(Object.entries(free).map(([day, hours]) => [day, round2(hours * scale)]));
   }
   return result;
 };

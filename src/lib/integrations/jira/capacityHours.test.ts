@@ -45,6 +45,11 @@ describe("buildCapacityIssueJql", () => {
     );
   });
 
+  it("reads only the squad's current sprint when it is known", () => {
+    expect(buildCapacityIssueJql(config, 42)).toBe('project = "ABC" AND sprint = 42 AND issuetype != Epic AND cf[10050] = "321"');
+    expect(buildCapacityIssueJql(config, null)).toContain("sprint in openSprints()");
+  });
+
   it("is null without a project or Squad field", () => {
     expect(buildCapacityIssueJql({ ...config, projectKey: "" })).toBeNull();
     expect(buildCapacityIssueJql({ ...config, subtaskSquadOptionId: " " })).toBeNull();

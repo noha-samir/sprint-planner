@@ -2,13 +2,14 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getTracker, readSquadJiraConfig } from "@/lib/tracker";
 import { readSquadJiraHours, saveSquadJiraHours } from "./jiraHoursStore";
-import { loadCapacityJiraHours, refreshCapacityJiraHours } from "./jiraHoursService";
+import { currentJiraSprintId, loadCapacityJiraHours, refreshCapacityJiraHours } from "./jiraHoursService";
 
 const db = vi.hoisted(() => ({
   prisma: {
     personHome: { findMany: vi.fn() },
     personBorrow: { findMany: vi.fn() },
     squad: { findMany: vi.fn() },
+    task: { groupBy: vi.fn() },
   },
 }));
 vi.mock("@/lib/db/prisma", () => ({ prisma: db.prisma }));
@@ -35,6 +36,7 @@ beforeEach(() => {
   db.prisma.personHome.findMany.mockResolvedValue([{ jiraAccountId: "home-1" }, { jiraAccountId: "home-2" }]);
   db.prisma.personBorrow.findMany.mockResolvedValue([{ borrowingSquadId: "south" }, { borrowingSquadId: "south" }]);
   db.prisma.squad.findMany.mockResolvedValue([{ id: "south", name: "South" }]);
+  db.prisma.task.groupBy.mockResolvedValue([]);
   vi.mocked(readSquadJiraConfig).mockResolvedValue({} as never);
   openSprintHours.mockResolvedValue({ hoursByAccount: {}, unassignedHours: 0, subtaskCount: 0, truncated: false, storyKeys: { development: [], testing: [] } });
 });
@@ -74,5 +76,25 @@ describe("refreshCapacityJiraHours", () => {
 
     openSprintHours.mockReset().mockRejectedValue(new Error("down"));
     await expect(refreshCapacityJiraHours("north", {} as never, NOW)).rejects.toThrow("down");
+  });
+});
+
+describe("currentJiraSprintId", () => {
+  it("picks the active sprint most of the board's stories are in, and none without one", async () => {
+    db.prisma.task.groupBy.mockResolvedValue([
+      { jiraSprintId: 7, _count: { _all: 2 } },
+      { jiraSprintId: 9, _count: { _all: 5 } },
+    ]);
+    expect(await currentJiraSprintId("north")).toBe(9);
+    db.prisma.task.groupBy.mockResolvedValue([]);
+    expect(await currentJiraSprintId("north")).toBeNull();
+  });
+
+  it("reads Jira for that sprint only", async () => {
+    vi.mocked(readSquadJiraHours).mockResolvedValue([]);
+    db.prisma.personBorrow.findMany.mockResolvedValue([]);
+    db.prisma.task.groupBy.mockResolvedValue([{ jiraSprintId: 9, _count: { _all: 3 } }]);
+    await refreshCapacityJiraHours("north", {} as never, NOW);
+    expect(openSprintHours).toHaveBeenCalledWith({}, {}, 9);
   });
 });

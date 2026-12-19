@@ -31,6 +31,10 @@ const states = new Map<string, CapacityJiraState>();
 const loading = new Map<string, Promise<void>>();
 /** Squads read from Jira automatically once in this tab (first visit with nothing saved). */
 const autoRead = new Set<string>();
+/** Squad and sprint pairs read again automatically because the saved read was older than the sprint. */
+const staleRead = new Set<string>();
+/** Refreshes started per squad: a load that began before a refresh must not overwrite its newer result. */
+const refreshCount = new Map<string, number>();
 const listeners = new Set<() => void>();
 
 const emit = () => listeners.forEach((listener) => listener());
@@ -59,6 +63,7 @@ export const getCapacityJiraState = (squadId: string | null): CapacityJiraState 
 /** Read fresh hours from Jira for a squad and save them (POST). */
 export const refreshCapacityJiraFromJira = async (squadId: string): Promise<void> => {
   if (states.get(squadId)?.refreshing) return;
+  refreshCount.set(squadId, (refreshCount.get(squadId) ?? 0) + 1);
   setState(squadId, { refreshing: true, error: null });
   try {
     const response = await fetch("/api/capacity/jira-hours", { method: "POST", headers: { "x-squad-id": squadId } });
@@ -73,26 +78,58 @@ export const refreshCapacityJiraFromJira = async (squadId: string): Promise<void
 };
 
 /**
- * Load the saved hours for a squad (GET), once per tab unless forced. When nothing was ever read, read Jira once.
- * @param force - Load again even when cached.
+ * True when the saved read is from before the sprint started (Start New Sprint since): it may hold the old sprint.
+ * @param sprintStart - The sprint's start date (yyyy-MM-dd).
  */
-export const loadCapacityJira = (squadId: string, force = false): Promise<void> => {
-  if (!force && states.get(squadId)?.body) return Promise.resolve();
+export const isReadBeforeSprint = (fetchedAt: string, sprintStart: string | null | undefined): boolean => {
+  if (!sprintStart) return false;
+  const start = new Date(`${sprintStart}T00:00:00`).getTime();
+  const read = Date.parse(fetchedAt);
+  return Number.isFinite(start) && Number.isFinite(read) && read < start;
+};
+
+/** Read Jira once by itself when nothing was ever read, or the saved read is older than the sprint. */
+const readAgainIfNeeded = (squadId: string, body: CapacityJiraBody, sprintStart: string | null | undefined) => {
+  if (!body.hours) {
+    if (autoRead.has(squadId)) return;
+    autoRead.add(squadId);
+    void refreshCapacityJiraFromJira(squadId);
+    return;
+  }
+  const key = `${squadId}\0${sprintStart ?? ""}`;
+  if (!isReadBeforeSprint(body.hours.fetchedAt, sprintStart) || staleRead.has(key)) return;
+  staleRead.add(key);
+  void refreshCapacityJiraFromJira(squadId);
+};
+
+/**
+ * Load the saved hours for a squad (GET), once per tab unless forced. Reads Jira once by itself when nothing was ever
+ * read, or when the saved read is from before the sprint started.
+ * @param force - Load again even when cached.
+ * @param sprintStart - The open sprint's start date (yyyy-MM-dd).
+ */
+export const loadCapacityJira = (squadId: string, force = false, sprintStart?: string | null): Promise<void> => {
+  const cached = states.get(squadId)?.body;
+  if (!force && cached) {
+    readAgainIfNeeded(squadId, cached, sprintStart);
+    return Promise.resolve();
+  }
   const pending = loading.get(squadId);
   if (pending) return pending;
+  const refreshesBefore = refreshCount.get(squadId) ?? 0;
   const promise = (async () => {
     try {
       const response = await fetch("/api/capacity/jira-hours", { headers: { "x-squad-id": squadId }, cache: "no-store" });
+      // A refresh started meanwhile: its result is newer than this saved read.
+      if ((refreshCount.get(squadId) ?? 0) !== refreshesBefore) return;
       if (!response.ok) {
         setState(squadId, { error: await readError(response, "Could not load the Jira hours.") });
         return;
       }
       const body = (await response.json()) as CapacityJiraBody;
+      if ((refreshCount.get(squadId) ?? 0) !== refreshesBefore) return;
       setState(squadId, { body, error: null });
-      if (!body.hours && !autoRead.has(squadId)) {
-        autoRead.add(squadId);
-        void refreshCapacityJiraFromJira(squadId);
-      }
+      readAgainIfNeeded(squadId, body, sprintStart);
     } catch {
       setState(squadId, { error: "Could not load the Jira hours." });
     } finally {

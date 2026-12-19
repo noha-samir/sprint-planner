@@ -216,7 +216,9 @@ export function HelpDocs() {
             hours per day), minus <strong>reserved</strong> activities for the person&apos;s level, <strong>days off</strong>,{" "}
             <strong>planner</strong> estimates of stories Jira does not count yet and <strong>Jira</strong> estimates (managers: reserved activities only; a story is never counted from both). What is left never goes below 0; anything beyond is over capacity,
             and 🚩 means nothing is left. People without a level are not counted. A day off also drops that day&apos;s
-            meetings, so it never costs more than one day. <strong>Refresh from Jira</strong> reads the open sprint again.
+            meetings, so it never costs more than one day. Planning days have no story work, so what their meetings leave is
+            not free for tasks. <strong>Refresh from Jira</strong> reads the squad&apos;s current sprint again (and it is read
+            again by itself after a new sprint starts).
           </li>
           <li>
             On the board, the planning day that opens a sprint is all meetings, so it is not a working day. On the Capacity

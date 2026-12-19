@@ -27,6 +27,10 @@ export type SquadPersonRecord = {
   level?: CapacityLevel | null;
   lentHours: number;
   vacations: Array<{ id: string; startDate: string; endDate: string }>;
+  /** Borrowed people only: their days off on the home squad (read only; the board here skips them). */
+  homeVacations?: Array<{ startDate: string; endDate: string }>;
+  /** Borrowed people only: the hours this squad was given of them (0 = not set: full days). */
+  joinedHours?: number;
 };
 
 export type SquadPeopleBody = {

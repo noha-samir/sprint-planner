@@ -280,7 +280,7 @@ export function ResourceInsightModal({ resourceName = null, accountId = null, on
                 <p className="mb-2 text-[10px] text-slate-600">
                   {linksOnly
                     ? "Stories linked to this person as Jira assignee or on a related task. Open a link to view it in Jira."
-                    : "Includes Technical Tasks where this person is the Jira assignee or on a dev subtask. UAT, STAGING and Ready for Production stories are listed under Past development with no hours; Production stories are not listed."}
+                    : "Includes Technical Tasks where this person is the Jira assignee or on a dev subtask. UAT, STAGING and Ready for Production stories are under Past development: their development is done, so the plan books no more hours for them (Production stories are not listed). The capacity numbers above still count their Jira estimate, because that work was done in this sprint."}
                 </p>
                 <div className="max-h-72 space-y-2.5 overflow-y-auto pr-1">
                   {assignedTasks.length === 0 ? (
@@ -303,7 +303,7 @@ export function ResourceInsightModal({ resourceName = null, accountId = null, on
                             : undefined,
                       })}
                       {renderTaskSection(
-                        linksOnly ? "Past development" : "Past development — no hours",
+                        linksOnly ? "Past development" : "Past development — no hours left to plan",
                         pastDevTasks,
                         { linksOnly },
                       )}

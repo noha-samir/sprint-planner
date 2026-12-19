@@ -29,9 +29,12 @@ export const useSquadCapacity = () => {
     () => getCapacityJiraState(null),
   );
 
+  const hasHydrated = usePlannerStore((state) => state.hasHydrated);
+  // Only the loaded sprint's start (not the default before the board loads) decides whether a saved read is stale.
+  const sprintStart = hasHydrated ? config.sprintStartDate : null;
   useEffect(() => {
-    if (activeSquadId) void loadCapacityJira(activeSquadId);
-  }, [activeSquadId]);
+    if (activeSquadId) void loadCapacityJira(activeSquadId, false, sprintStart);
+  }, [activeSquadId, sprintStart]);
 
   const refresh = useCallback(async () => {
     if (activeSquadId) await refreshCapacityJiraFromJira(activeSquadId);

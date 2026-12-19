@@ -60,7 +60,11 @@ export function CapacityView() {
               {firstDay && lastDay ? `${formatDay(firstDay)} – ${formatDay(lastDay)} · ` : ""}
               {sprint.workingDays.length} working days × {sprint.hoursPerDay} h ={" "}
               {sprint.workingDays.length * sprint.hoursPerDay} h per person
-              {sprint.planningDay ? ` · planning on ${formatDay(sprint.planningDay)}` : ""}
+              {sprint.noTaskDays && sprint.noTaskDays.length > 0
+                ? ` · planning on ${sprint.noTaskDays.map((day) => formatDay(day)).join(" and ")}`
+                : sprint.planningDay
+                  ? ` · planning on ${formatDay(sprint.planningDay)}`
+                  : ""}
             </p>
           </div>
           <div className="flex flex-col items-end gap-1">
@@ -74,13 +78,22 @@ export function CapacityView() {
                   ? "Reading the open sprint…"
                   : "Jira not read yet"}
             </p>
+            {jira?.lent.length ? (
+              <p className="text-[12px] text-slate-500" title={jira.lent.map((squad) => `${squad.squadName}: ${squad.fetchedAt ? formatTime(squad.fetchedAt) : "not read yet"}`).join("\n")}>
+                Lent hours read{" "}
+                {jira.lent.some((squad) => !squad.fetchedAt)
+                  ? "partly (some squads not read yet)"
+                  : formatTime(jira.lent.map((squad) => squad.fetchedAt as string).sort()[0])}
+              </p>
+            ) : null}
           </div>
         </div>
         <p className="text-[12px] text-slate-500">
           Remaining = sprint hours − reserved activities − days off − planner estimates of stories not in Jira yet − Jira
           estimates of the open sprint (development hours for the assignee, testing hours for the QC engineer; here and on
-          squads that borrow the person). A story counts from Jira once Jira has its hours, never from both. Managers count
-          reserved activities only. It never goes below 0; anything beyond is over capacity. 🚩 = nothing left.
+          squads that borrow the person). A story counts from Jira once Jira has its hours, never from both. What meetings
+          leave on a planning day is not free either (the board books no story work there). Managers count reserved
+          activities only. It never goes below 0; anything beyond is over capacity. 🚩 = nothing left.
         </p>
         {jiraError ? <p className="text-sm text-rose-700">{jiraError}</p> : null}
         {settingsError ? <p className="text-sm text-rose-700">{settingsError}</p> : null}

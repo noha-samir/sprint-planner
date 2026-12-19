@@ -97,8 +97,8 @@ export function CapacityCalcDialog({ sprint, onClose }: { sprint: CapacitySprint
         <ul className="mt-2 list-disc space-y-1 pl-4 text-[12px] text-slate-700">
           <li>
             <span className="font-semibold">Sprint hours:</span> {days} working days × {sprint.hoursPerDay} h ={" "}
-            <span className="font-bold">{days * sprint.hoursPerDay} h</span>. Public holidays are left out; the planning
-            day counts.
+            <span className="font-bold">{days * sprint.hoursPerDay} h</span>. Public holidays are left out; planning
+            days count, but what their meetings leave is not free for tasks (the board books no story work on them).
           </li>
           <li>
             <span className="font-semibold">Reserved:</span> meetings and other shared activities for the person&apos;s
@@ -124,8 +124,10 @@ export function CapacityCalcDialog({ sprint, onClose }: { sprint: CapacitySprint
             activities only, not planner or Jira hours.
           </li>
           <li>
-            <span className="font-semibold">Left:</span> sprint hours − reserved − days off − planner − Jira, never below 0.
-            Anything beyond is <span className="font-semibold">over capacity</span>; 🚩 means nothing is left.
+            <span className="font-semibold">Left:</span> sprint hours − reserved − days off − planning-day hours − planner −
+            Jira, never below 0.
+            Anything beyond is <span className="font-semibold">over capacity</span>; 🚩 means nothing is left (not shown
+            for someone off the whole sprint).
           </li>
           <li>People without a level in Access Control are not counted.</li>
         </ul>

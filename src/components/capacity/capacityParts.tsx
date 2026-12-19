@@ -6,7 +6,11 @@ import type { ReservedActivityShare } from "@/lib/capacity/capacity";
 import { PLANNER_ROLE_LABELS } from "@/lib/capacity/plannerHours";
 import type { CapacityDay, HomeCapacityRow } from "@/lib/capacity/squadCapacity";
 
-export const formatHours = (hours: number) => `${Number.isInteger(hours) ? hours : hours.toFixed(1)} h`;
+/** Hours to one decimal ("2.5 h", "8 h"); anything under 0.05 h shows as "0 h". */
+export const formatHours = (hours: number) => {
+  const rounded = Math.round(hours * 10) / 10;
+  return `${Number.isInteger(rounded) ? rounded : rounded.toFixed(1)} h`;
+};
 
 /** One bar: reserved, days off and Jira hours against the sprint's available hours; green is what is left, labelled above. */
 export function UsageBar({ row }: { row: HomeCapacityRow }) {
@@ -14,6 +18,7 @@ export function UsageBar({ row }: { row: HomeCapacityRow }) {
   if (!capacity || capacity.available <= 0) return null;
   const parts = [
     { key: "reserved", hours: capacity.reserved, className: "bg-slate-400", label: "Reserved" },
+    { key: "noTask", hours: capacity.noTask, className: "bg-slate-300", label: "Planning day, no story work" },
     { key: "vacation", hours: capacity.vacation, className: "bg-amber-400", label: "Days off" },
     { key: "planner", hours: capacity.planner, className: "bg-violet-400", label: "Planner" },
     { key: "jira", hours: capacity.jira, className: "bg-sky-500", label: "Jira" },
@@ -23,16 +28,18 @@ export function UsageBar({ row }: { row: HomeCapacityRow }) {
   const free =
     capacity.overCapacity > 0
       ? { text: `${formatHours(capacity.overCapacity)} over`, className: "text-rose-700" }
-      : capacity.remaining > 0
-        ? { text: `${formatHours(capacity.remaining)} free`, className: "text-emerald-700" }
-        : { text: "No time free", className: "text-rose-700" };
+      : capacity.vacation >= capacity.available
+        ? { text: "Off the whole sprint", className: "text-amber-700" }
+        : capacity.remaining >= 0.05
+          ? { text: `${formatHours(capacity.remaining)} free`, className: "text-emerald-700" }
+          : { text: "No time free", className: "text-rose-700" };
   return (
     <div className="flex w-full flex-col gap-0.5">
       <span className={`self-end text-[11px] font-semibold leading-none ${free.className}`}>{free.text}</span>
       <div
         className="flex h-2 w-full overflow-hidden rounded-full bg-emerald-100"
         role="img"
-        aria-label={`Reserved ${capacity.reserved} h, days off ${capacity.vacation} h, planner ${capacity.planner} h, Jira ${capacity.jira} h, left ${capacity.remaining} h of ${capacity.available} h`}
+        aria-label={`Reserved ${capacity.reserved} h, planning day with no story work ${capacity.noTask} h, days off ${capacity.vacation} h, planner ${capacity.planner} h, Jira ${capacity.jira} h, left ${capacity.remaining} h of ${capacity.available} h`}
       >
         {parts.map((part) =>
           part.hours > 0 ? (
@@ -54,6 +61,7 @@ export function UsageLegend() {
   return (
     <span className="flex flex-wrap items-center gap-3 text-[12px] text-slate-500">
       <span className="inline-flex items-center gap-1"><span className="h-2 w-3 rounded bg-slate-400" /> Reserved</span>
+      <span className="inline-flex items-center gap-1"><span className="h-2 w-3 rounded bg-slate-300" /> Planning day</span>
       <span className="inline-flex items-center gap-1"><span className="h-2 w-3 rounded bg-amber-400" /> Days off</span>
       <span className="inline-flex items-center gap-1"><span className="h-2 w-3 rounded bg-violet-400" /> Planner</span>
       <span className="inline-flex items-center gap-1"><span className="h-2 w-3 rounded bg-sky-500" /> Jira</span>
@@ -89,14 +97,15 @@ const activityTiming = (share: ReservedActivityShare): string => {
 
 /** What a day holds, in words: its own activities (planning day, last day) and the daily meetings. */
 const dayContents = (day: CapacityDay): string => {
-  if (day.off) return day.planning ? "Day off (planning day)" : day.last ? "Day off (last day)" : "Day off";
+  if (day.off) return day.planning || day.noTask ? "Day off (planning day)" : day.last ? "Day off (last day)" : "Day off";
   // Only the planning day and the last day name their own activities; the rest is the daily share of meetings.
   const own = day.activities.filter(
     (item) => (item.when === "planningDay" && day.planning) || (item.when === "lastDay" && day.last),
   );
   const daily = day.activities.length > own.length;
   const parts = [...own.map((item) => item.name), ...(daily ? [own.length > 0 ? "daily meetings" : "Daily meetings"] : [])];
-  return parts.length > 0 ? parts.join(", ") : "No meetings";
+  const text = parts.length > 0 ? parts.join(", ") : "No meetings";
+  return day.noTask ? `${text} · planning day, no story work` : text;
 };
 
 /** One line of the step-by-step list: label, detail, a dotted leader, and the hours. */
@@ -141,8 +150,9 @@ export function CapacityBreakdown({ row }: { row: HomeCapacityRow }) {
   const worked = row.days.length - daysOff.length;
   const hoursPerDay = row.days[0]?.hours ?? 0;
   const lentTotal = row.lent.reduce((sum, item) => sum + item.hours, 0);
-  // Free for tasks = days worked minus meetings (a day whose meetings overrun it takes from the others).
-  const freeTotal = capacity.available - capacity.vacation - capacity.reserved;
+  // Free for tasks = days worked minus meetings and the planning days (a day whose meetings overrun it takes from
+  // the others).
+  const freeTotal = capacity.available - capacity.vacation - capacity.reserved - capacity.noTask;
   const tasksTotal = capacity.planner + capacity.jira;
   const over = capacity.overCapacity > 0;
   return (
@@ -177,6 +187,14 @@ export function CapacityBreakdown({ row }: { row: HomeCapacityRow }) {
                 );
               })}
             </ul>
+          ) : null}
+          {capacity.noTask > 0 ? (
+            <StepLine
+              label="Planning day, no story work"
+              detail="what meetings leave on it"
+              value={formatDuration(capacity.noTask)}
+              valueClass="text-slate-600"
+            />
           ) : null}
           <StepLine
             label="Tasks from the planner"
@@ -242,8 +260,8 @@ export function CapacityBreakdown({ row }: { row: HomeCapacityRow }) {
                     {day.off || day.meetings <= 0 ? "—" : formatDuration(day.meetings)}
                   </td>
                   <td className="py-0.5 text-right">
-                    {day.off ? (
-                      "—"
+                    {day.off || day.noTask ? (
+                      <span className="text-slate-400">{day.noTask && !day.off ? "no tasks" : "—"}</span>
                     ) : (
                       <span className="inline-flex items-center justify-end gap-1.5">
                         <span className="flex h-1.5 w-10 overflow-hidden rounded-full bg-emerald-400" aria-hidden>

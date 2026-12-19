@@ -188,13 +188,13 @@ export interface Config {
    */
   releaseStrategy?: ReleaseStrategy;
   /**
-   * Home-squad vacation dates (yyyy-MM-dd) keyed by roster name.
-   * Kept off the saved sprint calendar. Borrowed people are not included.
+   * Vacation dates (yyyy-MM-dd) keyed by roster name (borrowed people: their home squad's).
+   * Kept off the saved sprint calendar.
    */
   personOffDays?: Record<string, string[]>;
   /** Hours of home people assigned on other squads. Not saved with the sprint calendar. */
   personLentHours?: Record<string, number>;
-  /** Roster names borrowed from another squad. Their days off are not applied here. */
+  /** Roster names borrowed from another squad. Their home squad's days off are applied here too. */
   borrowedPeople?: string[];
   /**
    * Story-work hours per sprint day (yyyy-MM-dd) keyed by roster name: the day's hours minus that person's reserved

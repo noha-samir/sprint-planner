@@ -49,12 +49,15 @@ export type CapacityFieldIds = {
 };
 
 /**
- * JQL for the squad's issues in an open sprint (the Squad field, as Delivery uses it), epics left out.
+ * JQL for the squad's issues in its sprint (the Squad field, as Delivery uses it), epics left out.
  * Statuses are filtered after the search, so a status name the site does not use cannot break the query.
+ * @param sprintId - The squad's current Jira sprint (the one most of its board's stories are in); without it, every
+ *   open sprint is read.
  * @returns The JQL, or null when the project or Squad field is not set up.
  */
 export const buildCapacityIssueJql = (
   config: Pick<SquadJiraConfig, "projectKey" | "subtaskSquadFieldId" | "subtaskSquadOptionId">,
+  sprintId?: number | null,
 ): string | null => {
   const projectKey = config.projectKey.trim().toUpperCase();
   const squadField = jqlFieldRef(config.subtaskSquadFieldId);
@@ -62,7 +65,7 @@ export const buildCapacityIssueJql = (
   if (!/^[A-Z][A-Z0-9]+$/.test(projectKey) || !squadField || !squadOptionId) return null;
   return [
     `project = ${quoteJql(projectKey)}`,
-    "sprint in openSprints()",
+    typeof sprintId === "number" && Number.isInteger(sprintId) && sprintId > 0 ? `sprint = ${sprintId}` : "sprint in openSprints()",
     "issuetype != Epic",
     `${squadField} = ${quoteJql(squadOptionId)}`,
   ].join(" AND ");
@@ -169,8 +172,13 @@ export const sumOpenSprintHours = (
  * Read the squad's open-sprint hours from Jira (one paged search, read only).
  * @throws JiraApiError 400 when the squad's Jira project or Squad field is not set up, 502 when the search fails.
  */
-export const loadOpenSprintHours = async (credentials: JiraApiCredentials, config: SquadJiraConfig): Promise<OpenSprintHours> => {
-  const jql = buildCapacityIssueJql(config);
+export const loadOpenSprintHours = async (
+  credentials: JiraApiCredentials,
+  config: SquadJiraConfig,
+  /** The squad's current Jira sprint; null reads every open sprint. */
+  sprintId: number | null = null,
+): Promise<OpenSprintHours> => {
+  const jql = buildCapacityIssueJql(config, sprintId);
   if (!jql) {
     throw new JiraApiError("Set the Jira project, Squad field and Squad option under People & Jira first.", 400);
   }

@@ -191,7 +191,7 @@ export const loadSquadPeople = async (squadId: string, options?: { includeDuplic
     }),
     prisma.personBorrow.findMany({
       where: { borrowingSquadId: safe },
-      include: { home: { include: { squad: { select: { id: true, name: true } } } } },
+      include: { home: { include: { squad: { select: { id: true, name: true } }, vacations: true } } },
     }),
     options?.includeDuplicates ? listDuplicateHomes() : Promise.resolve([]),
   ]);
@@ -223,6 +223,15 @@ export const loadSquadPeople = async (squadId: string, options?: { includeDuplic
     const hours = joinHoursByBorrow.get(`${borrow.borrowingSquadId}\0${borrow.resourceName}`) ?? 0;
     lentByAccount.set(borrow.homeAccountId, (lentByAccount.get(borrow.homeAccountId) ?? 0) + hours);
   }
+  // Hours this squad was given of each borrowed person (their resource's "our squad hours" here).
+  const joinedResources =
+    borrows.length === 0
+      ? []
+      : await prisma.resource.findMany({
+          where: { squadId: safe, name: { in: borrows.map((borrow) => borrow.resourceName) } },
+          select: { name: true, ourSquadHours: true },
+        });
+  const joinedByName = new Map(joinedResources.map((row) => [row.name, Math.max(0, row.ourSquadHours ?? 0)]));
 
   const people = [
     ...homes.map((home) => ({
@@ -246,6 +255,9 @@ export const loadSquadPeople = async (squadId: string, options?: { includeDuplic
       homeSquadName: borrowedHomeSquadLabel(borrow.home.squad?.name),
       lentHours: 0,
       vacations: [] as Array<{ id: string; startDate: string; endDate: string }>,
+      // Read only: the home squad owns these days off; the board here only skips them.
+      homeVacations: (borrow.home.vacations ?? []).map((row) => ({ startDate: row.startDate, endDate: row.endDate })),
+      joinedHours: joinedByName.get(borrow.resourceName) ?? 0,
     })),
   ];
 

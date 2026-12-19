@@ -48,6 +48,22 @@ const lendingPlan = async (squadId: string) => {
   return { homeAccounts: new Set(homeAccounts), lentSquadIds, names };
 };
 
+/**
+ * The squad's current Jira sprint: the active sprint most of its board's stories are in (as the dashboard shows it),
+ * so a second open sprint is not counted. Null when the board has no story in an active sprint.
+ */
+export const currentJiraSprintId = async (squadId: string): Promise<number | null> => {
+  const groups = await prisma.task.groupBy({
+    by: ["jiraSprintId"],
+    where: { squadId, jiraSprintState: "active", jiraSprintId: { not: null } },
+    _count: { _all: true },
+  });
+  const ranked = groups
+    .filter((group): group is typeof group & { jiraSprintId: number } => typeof group.jiraSprintId === "number")
+    .sort((left, right) => right._count._all - left._count._all || left.jiraSprintId - right.jiraSprintId);
+  return ranked[0]?.jiraSprintId ?? null;
+};
+
 const assemble = async (
   squadId: string,
   plan: Awaited<ReturnType<typeof lendingPlan>>,
@@ -87,7 +103,7 @@ export const refreshCapacityJiraHours = async (
     const previous = saved.get(id);
     if (previous && now - Date.parse(previous.fetchedAt) < JIRA_HOURS_REUSE_MS) return;
     const config = await readSquadJiraConfig(id);
-    const read = await getTracker().capacity.openSprintHours(credentials, config);
+    const read = await getTracker().capacity.openSprintHours(credentials, config, await currentJiraSprintId(id));
     await saveSquadJiraHours({ squadId: id, ...read });
   };
   await readSquad(squadId);

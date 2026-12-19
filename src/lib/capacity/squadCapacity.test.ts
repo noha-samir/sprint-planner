@@ -94,6 +94,7 @@ describe("buildSquadCapacity", () => {
       vacation: 16,
       jira: 85,
       planner: 0,
+      noTask: 0,
       remaining: 109.67,
       overCapacity: 0,
       flagged: 0,
@@ -189,6 +190,22 @@ describe("capacitySprintFromConfig", () => {
     expect(result.workingDays).toHaveLength(9);
     expect(result.workingDays).not.toContain("2026-12-15");
     expect(result.hoursPerDay).toBe(8);
+    expect(result.noTaskDays).toEqual(["2026-12-13"]);
+  });
+
+  it("finds every planning day of a sprint longer than two weeks", () => {
+    const config = {
+      sprintStartDate: "2026-12-13",
+      sprintEndDate: "",
+      sprintWorkingDays: 20,
+      planningSunday: "2026-12-13",
+      weekendDays: [5, 6],
+      extraHolidays: [],
+      hoursPerDay: 8,
+    } as unknown as Config;
+    const result = capacitySprintFromConfig(config);
+    expect(result.planningDay).toBe("2026-12-13");
+    expect(result.noTaskDays).toEqual(["2026-12-13", "2026-12-27"]);
   });
 });
 
@@ -219,5 +236,64 @@ describe("storyHoursByPerson", () => {
   it("leaves people without a level and left-out titles on full days", () => {
     expect(result.Drew).toBeUndefined();
     expect(result.Emery).toBeUndefined();
+  });
+
+  it("takes lent hours off a home person and gives a borrowed person only the hours this squad was given", () => {
+    const shared = storyHoursByPerson(
+      sprint,
+      [
+        person({ accountId: "be", name: "Avery", lentHours: 34 }),
+        person({
+          accountId: "lend",
+          name: "Finley",
+          borrowed: true,
+          accessTitle: "Frontend",
+          level: "staff",
+          joinedHours: 20,
+          homeVacations: [{ startDate: "2026-12-14", endDate: "2026-12-14" }],
+        }),
+      ],
+      activities,
+    );
+    const sum = (days: Record<string, number>, skip: string[] = []) =>
+      Object.entries(days).reduce((total, [day, hours]) => total + (skip.includes(day) ? 0 : hours), 0);
+    // Avery: 9 days × 8 h − 3 h reserved = 69 h free, minus 34 h lent = 35 h.
+    expect(sum(shared.Avery)).toBeCloseTo(35, 1);
+    // Finley: 20 h here, over the days they work (their home day off is skipped by the board).
+    expect(sum(shared.Finley, ["2026-12-14"])).toBeCloseTo(20, 1);
+  });
+});
+
+describe("planning days and whole-sprint days off", () => {
+  const shortPlanning: ReservedActivity[] = activities.map((activity) =>
+    activity.id === "planning" ? { ...activity, hours: { ...activity.hours, junior: all(3) } } : activity,
+  );
+
+  it("does not count what meetings leave on the planning day as free for tasks", () => {
+    const result = buildSquadCapacity(sprint, [person({ accountId: "be", name: "Avery" })], shortPlanning, {}, []);
+    const [avery] = result.rows;
+    // Planning 3 h + 1-1 1 h + monitor 2 h = 6 h reserved; the planning day's other 5 h have no story work.
+    expect(avery.capacity).toMatchObject({ reserved: 6, noTask: 5, remaining: 69 });
+    expect(avery.days[0]).toMatchObject({ noTask: true, free: 0, meetings: 3 });
+    expect(avery.days.reduce((total, day) => total + day.free, 0)).toBeCloseTo(69, 1);
+    expect(result.totals.noTask).toBe(5);
+  });
+
+  it("does not flag someone off the whole sprint", () => {
+    const result = buildSquadCapacity(
+      sprint,
+      [person({ accountId: "be", name: "Avery", vacations: [{ id: "v", startDate: "2026-12-13", endDate: "2026-12-24" }] })],
+      activities,
+      {},
+      [],
+    );
+    expect(result.rows[0].capacity).toMatchObject({ vacation: 80, reserved: 0, noTask: 0, remaining: 0, flagged: false });
+    expect(result.totals.flagged).toBe(0);
+  });
+
+  it("counts no meetings in a sprint with no working days", () => {
+    const empty = { ...sprint, workingDays: [], planningDay: "" };
+    const result = buildSquadCapacity(empty, [person({ accountId: "be", name: "Avery" })], activities, {}, []);
+    expect(result.rows[0].capacity).toMatchObject({ available: 0, reserved: 0, overCapacity: 0 });
   });
 });

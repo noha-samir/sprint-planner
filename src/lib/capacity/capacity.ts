@@ -39,9 +39,19 @@ export type CapacitySprint = {
   planningDay: string;
   /** Working hours per person per day (shared sprint rule). */
   hoursPerDay: number;
+  /**
+   * Working days with no story work: every planning day of the sprint (a sprint longer than two weeks has more
+   * than one). The board books no tasks on them, so their hours not taken by meetings are not free for tasks.
+   * Left out: just the planning day.
+   */
+  noTaskDays?: readonly string[];
 };
 
 const round2 = (value: number): number => Math.round(value * 100) / 100;
+
+/** The sprint's working days with no story work (the planning days). */
+export const noTaskDaysOf = (sprint: CapacitySprint): readonly string[] =>
+  sprint.noTaskDays ?? (sprint.workingDays.includes(sprint.planningDay) ? [sprint.planningDay] : []);
 
 /** Working days other than the planning day. */
 const daysExceptPlanning = (sprint: CapacitySprint): string[] =>
@@ -78,13 +88,16 @@ export const reservedHoursByActivity = (
   activities: readonly ReservedActivity[],
   sprint: CapacitySprint,
   teamMembers: number,
-): { activity: ReservedActivity; hours: number }[] =>
-  activities.flatMap((activity) => {
+): { activity: ReservedActivity; hours: number }[] => {
+  // A sprint with no working days (all holidays) has no meetings either.
+  if (sprint.workingDays.length === 0) return [];
+  return activities.flatMap((activity) => {
     const cell = activity.hours[person.level];
     if (!cell || !appliesToTrack(activity, person.track)) return [];
     const hours = cellHours(cell, sprint, teamMembers);
     return hours > 0 ? [{ activity, hours }] : [];
   });
+};
 
 /** Total reserved hours of one person this sprint. */
 export const reservedHours = (
@@ -218,6 +231,8 @@ export type PersonCapacity = {
   jira: number;
   /** Planner estimates of stories Jira does not count yet. */
   planner: number;
+  /** Hours of the planning days (worked) not taken by meetings: the board books no story work on them. */
+  noTask: number;
   /** What is left for story work; never below 0. */
   remaining: number;
   /** Reserved + vacation + planner + Jira hours above what is available. */
@@ -227,7 +242,8 @@ export type PersonCapacity = {
 };
 
 /**
- * Remaining = max(0, available − reserved − vacation − planner − Jira); anything beyond goes to over capacity.
+ * Remaining = max(0, available − reserved − vacation − planning-day hours with no story work − planner − Jira);
+ * anything beyond goes to over capacity. Someone off the whole sprint is not flagged (they have nothing to plan).
  * @param vacationDays - Days off inside the sprint's working days.
  * @param jiraHours - The person's open-sprint Jira estimates (development and testing hours).
  */
@@ -238,12 +254,15 @@ export const personCapacity = (
   jiraHours: number,
   /** Planner estimates of stories Jira does not count yet (never the same story twice). */
   plannerHours = 0,
+  /** Hours of the worked planning days not taken by meetings (no story work on those days). */
+  noTaskHours = 0,
 ): PersonCapacity => {
   const available = round2(sprint.hoursPerDay * sprint.workingDays.length);
   const vacation = round2(vacationDays * sprint.hoursPerDay);
   const jira = round2(jiraHours);
   const planner = round2(plannerHours);
-  const used = reserved + vacation + jira + planner;
+  const noTask = round2(noTaskHours);
+  const used = reserved + vacation + noTask + jira + planner;
   const remaining = round2(Math.max(0, available - used));
   return {
     available,
@@ -251,8 +270,10 @@ export const personCapacity = (
     vacation,
     jira,
     planner,
+    noTask,
     remaining,
     overCapacity: round2(Math.max(0, used - available)),
-    flagged: remaining <= 0,
+    // Under 3 minutes left counts as nothing left; a person off the whole sprint is not flagged.
+    flagged: remaining < 0.05 && vacation < available,
   };
 };
