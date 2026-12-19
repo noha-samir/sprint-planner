@@ -148,6 +148,8 @@ model CapacityJiraHours {
   subtaskCount    Int      @default(0)
   /// True when the squad had more sub-tasks than one read takes.
   truncated       Boolean  @default(false)
+  /// Stories whose hours Jira counted: { development: [keys], testing: [keys] }; null for older reads.
+  storyKeys       Json?
   fetchedAt       DateTime
 }
 

@@ -29,7 +29,7 @@ vi.mock("@/lib/authz/sessionJiraCredentials", () => ({ requireJiraApiCredentials
 vi.mock("@/lib/capacity/jiraHoursService", () => ({ loadCapacityJiraHours: vi.fn(), refreshCapacityJiraHours: vi.fn() }));
 
 const result = {
-  hours: { squadId: HOME_SQUAD, hoursByAccount: { "acc-1": 12 }, unassignedHours: 0, subtaskCount: 3, truncated: false, fetchedAt: "2026-12-15T10:00:00.000Z" },
+  hours: { squadId: HOME_SQUAD, hoursByAccount: { "acc-1": 12 }, unassignedHours: 0, subtaskCount: 3, truncated: false, storyKeys: null, fetchedAt: "2026-12-15T10:00:00.000Z" },
   lent: [],
   warnings: [],
 };

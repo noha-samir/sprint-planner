@@ -99,6 +99,7 @@ describe("personCapacity", () => {
       reserved: 30,
       vacation: 56,
       jira: 0,
+      planner: 0,
       remaining: 0,
       overCapacity: 6,
       flagged: true,

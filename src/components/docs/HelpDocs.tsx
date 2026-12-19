@@ -42,7 +42,7 @@ const ROLE_ROWS: Array<{ action: string; reviewer: string; editor: string; em: s
 /** Pages in the left banner and what each one is for. */
 const PAGES: Array<{ name: string; desc: string }> = [
   { name: "Dashboard", desc: "Stories, hours, assignees, status, dates, Jira push and pull, Start New Sprint." },
-  { name: "Capacity", desc: "Each home person's sprint hours: reserved activities by level, days off and Jira estimates of the open sprint (development hours for the assignee, testing hours for the QC engineer), also on squads that borrow them. Engineering managers and senior EMs count reserved activities only. Remaining never goes below 0; the rest is over capacity, and 🚩 marks people with nothing left. Refresh from Jira reads the open sprint again; Days off opens the same dialog as My People. People need a level in Access Control to be counted." },
+  { name: "Capacity", desc: "Each home person's sprint hours: reserved activities by level, days off, planner estimates of stories not in Jira yet, and Jira estimates of the open sprint (development hours for the assignee, testing hours for the QC engineer), also on squads that borrow them. Engineering managers and senior EMs count reserved activities only. Remaining never goes below 0; the rest is over capacity, and 🚩 marks people with nothing left. Refresh from Jira reads the open sprint again; Days off opens the same dialog as My People. People need a level in Access Control to be counted." },
   { name: "Timeline", desc: "Each story's phases on a calendar: FE/BE/Mobile → Integration → QC → Buffer → UAT → Production." },
   { name: "History", desc: "Every archived sprint, recalculated. An EM or super admin can Restore one; the live board is archived first." },
   { name: "Delivery", desc: "What the squad worked on and released in Jira for a date range, with Export to Excel. EM and super admin." },
@@ -213,8 +213,8 @@ export function HelpDocs() {
         <ul className="list-disc space-y-2 pl-5 text-sm text-slate-700">
           <li>
             My People cards and the person dialog show the same numbers as the Capacity page: sprint hours (working days ×
-            hours per day), minus <strong>reserved</strong> activities for the person&apos;s level, <strong>days off</strong>{" "}
-            and <strong>Jira</strong> estimates (managers: reserved activities only). What is left never goes below 0; anything beyond is over capacity,
+            hours per day), minus <strong>reserved</strong> activities for the person&apos;s level, <strong>days off</strong>,{" "}
+            <strong>planner</strong> estimates of stories Jira does not count yet and <strong>Jira</strong> estimates (managers: reserved activities only; a story is never counted from both). What is left never goes below 0; anything beyond is over capacity,
             and 🚩 means nothing is left. People without a level are not counted. A day off also drops that day&apos;s
             meetings, so it never costs more than one day. <strong>Refresh from Jira</strong> reads the open sprint again.
           </li>
@@ -277,8 +277,8 @@ export function HelpDocs() {
             and senior EMs count reserved activities only, not Jira. The first visit of a squad reads once by itself.
           </li>
           <li>
-            Each row shows reserved hours, days off, Jira hours here and on squads that borrow the person, what is left and
-            anything over capacity. Above each bar is the time still free (or how far over). Click a person&apos;s Reserved hours to see each activity and what a day off removes. A 🚩 and a red row mean nothing is left. <strong>Days off</strong> opens the person&apos;s
+            Each row shows reserved hours, days off, planner hours, Jira hours here and on squads that borrow the person, what is left and
+            anything over capacity. Above each bar is the time still free (or how far over). Click a person&apos;s Reserved hours to see their hours step by step (sprint, days off, meetings, tasks from the planner and from Jira, hours left) and day by day (each day&apos;s meetings and the hours free for tasks). A 🚩 and a red row mean nothing is left. <strong>Days off</strong> opens the person&apos;s
             vacation dialog.
           </li>
           <li>

@@ -7,14 +7,17 @@ import { expandDateRange } from "@/lib/planner/personCapacity";
 import { dateKey, effectiveHoursPerDay, getSprintSlotCalendarDays, isPlanningDay } from "@/lib/scheduler/calendar";
 import type { Config } from "@/lib/scheduler/types";
 import { isManagerLevel, type CapacityLevel, type ReservedActivity } from "./activities";
+import type { PlannerPersonHours, PlannerStoryHours } from "./plannerHours";
 import {
   personCapacity,
+  reservedActivitiesPerDay,
   reservedHours,
   reservedHoursPerDay,
   reservedSharesOnWorkedDays,
   titleLeftOutOfCapacity,
   trackFromTitle,
   type CapacitySprint,
+  type DayActivity,
   type PersonCapacity,
   type ReservedActivityShare,
 } from "./capacity";
@@ -58,17 +61,39 @@ export type HomeCapacityRow = {
   vacationDays: number;
   /** Jira hours on this squad (0 for managers). */
   jiraHere: number;
-  /** True for engineering managers and senior EMs: only reserved activities count, not Jira estimates. */
+  /** True for engineering managers and senior EMs: only reserved activities count, not Jira or planner estimates. */
   jiraIgnored: boolean;
+  /** Planner estimates on this squad's board for stories Jira does not count yet (0 for managers). */
+  plannerHere: number;
+  /** The stories behind plannerHere. */
+  plannerStories: PlannerStoryHours[];
   /** Jira hours on other squads, per squad. */
   lent: Array<{ squadName: string; hours: number }>;
   /** Null when the person needs a level (not counted). */
   capacity: PersonCapacity | null;
   /** Each reserved activity's hours for this person (empty without a level). */
   reservedBreakdown: ReservedActivityShare[];
+  /** Each working day of the sprint for this person: meetings and free hours (empty without a level). */
+  days: CapacityDay[];
 };
 
-export type BorrowedCapacityRow = { accountId: string; name: string; homeSquadName: string; jiraHere: number };
+/** One working day of one person: their activities that day and the hours left for tasks. */
+export type CapacityDay = {
+  date: string;
+  /** The day's working hours. */
+  hours: number;
+  off: boolean;
+  planning: boolean;
+  last: boolean;
+  /** Activities that day, rounded (empty on a day off). */
+  activities: DayActivity[];
+  /** Activity hours that day (0 on a day off); exact, so the days add up (round for display). */
+  meetings: number;
+  /** Hours left for tasks that day (0 on a day off, never below 0); exact, so the days add up to the hours left. */
+  free: number;
+};
+
+export type BorrowedCapacityRow = { accountId: string; name: string; homeSquadName: string; jiraHere: number; plannerHere: number };
 
 export type SquadCapacityTotals = {
   members: number;
@@ -76,6 +101,7 @@ export type SquadCapacityTotals = {
   reserved: number;
   vacation: number;
   jira: number;
+  planner: number;
   remaining: number;
   overCapacity: number;
   flagged: number;
@@ -116,6 +142,33 @@ const reservedOnWorkedDays = (
   return Math.max(0, round2(shares.reduce((sum, share) => sum + share.counted, 0)));
 };
 
+/** Each working day of one person: their activities and what is left for tasks. */
+const capacityDays = (
+  person: { level: CapacityLevel; track: ReturnType<typeof trackFromTitle> },
+  activities: readonly ReservedActivity[],
+  sprint: CapacitySprint,
+  teamMembers: number,
+  daysOff: ReadonlySet<string>,
+): CapacityDay[] => {
+  const byDay = reservedActivitiesPerDay(person, activities, sprint, teamMembers);
+  const lastDay = sprint.workingDays[sprint.workingDays.length - 1];
+  return sprint.workingDays.map((date) => {
+    const off = daysOff.has(date);
+    const dayActivities = off ? [] : byDay[date];
+    const meetings = dayActivities.reduce((sum, item) => sum + item.hours, 0);
+    return {
+      date,
+      hours: sprint.hoursPerDay,
+      off,
+      planning: date === sprint.planningDay,
+      last: date === lastDay,
+      activities: dayActivities.map((item) => ({ ...item, hours: round2(item.hours) })),
+      meetings,
+      free: off ? 0 : Math.max(0, sprint.hoursPerDay - meetings),
+    };
+  });
+};
+
 /** The breakdown shown under a person's reserved hours, rounded for display. */
 const reservedBreakdown = (shares: ReservedActivityShare[]): ReservedActivityShare[] =>
   shares.map((share) => ({
@@ -130,6 +183,7 @@ const reservedBreakdown = (shares: ReservedActivityShare[]): ReservedActivitySha
  * @param people - The squad roster (home and borrowed people).
  * @param jiraHere - This squad's Jira hours per account (empty before the first read).
  * @param lent - Home people's Jira hours on the squads that borrow them.
+ * @param planner - Planner estimates per roster name (stories Jira does not count yet); see plannerHoursByPerson.
  */
 export const buildSquadCapacity = (
   sprint: CapacitySprint,
@@ -137,6 +191,7 @@ export const buildSquadCapacity = (
   activities: readonly ReservedActivity[],
   jiraHere: Readonly<Record<string, number>>,
   lent: readonly LentHours[],
+  planner: Readonly<Record<string, PlannerPersonHours>> = {},
 ): SquadCapacity => {
   const home = people.filter(
     (person) => !person.borrowed && !person.headerOnly && !person.removed && !titleLeftOutOfCapacity(person.accessTitle),
@@ -157,13 +212,16 @@ export const buildSquadCapacity = (
             .map((squad) => ({ squadName: squad.squadName, hours: round2(squad.hoursByAccount[person.accountId] ?? 0) }))
             .filter((row) => row.hours > 0);
       const lentTotal = lentRows.reduce((sum, row) => sum + row.hours, 0);
+      const plannerRow = jiraIgnored ? undefined : planner[person.name];
+      const plannerHere = round2(plannerRow?.hours ?? 0);
       const capacity = level
-        ? personCapacity(sprint, reservedOnWorkedDays({ level, track }, activities, sprint, teamMembers, daysOff), vacationDays, here + lentTotal)
+        ? personCapacity(sprint, reservedOnWorkedDays({ level, track }, activities, sprint, teamMembers, daysOff), vacationDays, here + lentTotal, plannerHere)
         : null;
       const breakdown = level
         ? reservedBreakdown(reservedSharesOnWorkedDays({ level, track }, activities, sprint, teamMembers, daysOff))
         : [];
-      return { accountId: person.accountId, name: person.name, title: person.accessTitle, level, track, vacationDays, jiraHere: here, jiraIgnored, lent: lentRows, capacity, reservedBreakdown: breakdown };
+      const days = level ? capacityDays({ level, track }, activities, sprint, teamMembers, daysOff) : [];
+      return { accountId: person.accountId, name: person.name, title: person.accessTitle, level, track, vacationDays, jiraHere: here, jiraIgnored, plannerHere, plannerStories: plannerRow?.stories ?? [], lent: lentRows, capacity, reservedBreakdown: breakdown, days };
     })
     .sort((a, b) => a.name.localeCompare(b.name));
 
@@ -174,6 +232,7 @@ export const buildSquadCapacity = (
       name: person.name,
       homeSquadName: person.homeSquadName,
       jiraHere: round2(jiraHere[person.accountId] ?? 0),
+      plannerHere: round2(planner[person.name]?.hours ?? 0),
     }))
     .sort((a, b) => a.name.localeCompare(b.name));
 
@@ -190,6 +249,7 @@ export const buildSquadCapacity = (
       reserved: sum((row) => row.reserved),
       vacation: sum((row) => row.vacation),
       jira: sum((row) => row.jira),
+      planner: sum((row) => row.planner),
       remaining: sum((row) => row.remaining),
       overCapacity: sum((row) => row.overCapacity),
       flagged: counted.filter((row) => row.flagged).length,

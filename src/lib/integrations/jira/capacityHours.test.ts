@@ -78,6 +78,7 @@ describe("sumOpenSprintHours", () => {
       hoursByAccount: { "dev-1": 8, "dev-2": 2.5, "qc-1": 8 },
       unassignedHours: 0,
       subtaskCount: 4,
+      storyKeys: { development: ["ABC-1", "ABC-2", "ABC-3", "ABC-4"], testing: ["ABC-1", "ABC-4"] },
     });
   });
 
@@ -92,6 +93,8 @@ describe("sumOpenSprintHours", () => {
     );
     // The story's development hours come from its sub-tasks (3 + 5); its testing hours stay with the QC engineer.
     expect(result.hoursByAccount).toEqual({ "dev-1": 3, "dev-2": 5, "qc-1": 4 });
+    // Sub-task hours count for their story, so the planner knows Jira covers it.
+    expect(result.storyKeys).toEqual({ development: ["ABC-10"], testing: ["ABC-10"] });
   });
 
   it("leaves out statuses that do not count and keeps hours nobody can take as unassigned", () => {
@@ -104,7 +107,12 @@ describe("sumOpenSprintHours", () => {
       ],
       ids,
     );
-    expect(result).toEqual({ hoursByAccount: {}, unassignedHours: 3, subtaskCount: 1 });
+    expect(result).toEqual({
+      hoursByAccount: {},
+      unassignedHours: 3,
+      subtaskCount: 1,
+      storyKeys: { development: ["ABC-22"], testing: ["ABC-22"] },
+    });
   });
 
   it("cannot match a QC engineer written as plain text", () => {
@@ -112,6 +120,11 @@ describe("sumOpenSprintHours", () => {
       ...ids,
       qcEngineerIsUser: false,
     });
-    expect(result).toEqual({ hoursByAccount: { "dev-1": 1 }, unassignedHours: 2, subtaskCount: 1 });
+    expect(result).toEqual({
+      hoursByAccount: { "dev-1": 1 },
+      unassignedHours: 2,
+      subtaskCount: 1,
+      storyKeys: { development: ["ABC-30"], testing: ["ABC-30"] },
+    });
   });
 });

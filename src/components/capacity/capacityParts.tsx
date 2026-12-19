@@ -1,9 +1,10 @@
-/** Shared capacity pieces: hour formatting, the usage bar, its legend, the reserved breakdown, and one person's capacity box. */
+/** Shared capacity pieces: hour formatting, the usage bar, its legend, the step-by-step and day-by-day breakdown, and one person's capacity box. */
 "use client";
 
 import { useState } from "react";
-import { ACTIVITY_WHEN_LABELS } from "@/lib/capacity/activities";
-import type { HomeCapacityRow } from "@/lib/capacity/squadCapacity";
+import type { ReservedActivityShare } from "@/lib/capacity/capacity";
+import { PLANNER_ROLE_LABELS } from "@/lib/capacity/plannerHours";
+import type { CapacityDay, HomeCapacityRow } from "@/lib/capacity/squadCapacity";
 
 export const formatHours = (hours: number) => `${Number.isInteger(hours) ? hours : hours.toFixed(1)} h`;
 
@@ -14,6 +15,7 @@ export function UsageBar({ row }: { row: HomeCapacityRow }) {
   const parts = [
     { key: "reserved", hours: capacity.reserved, className: "bg-slate-400", label: "Reserved" },
     { key: "vacation", hours: capacity.vacation, className: "bg-amber-400", label: "Days off" },
+    { key: "planner", hours: capacity.planner, className: "bg-violet-400", label: "Planner" },
     { key: "jira", hours: capacity.jira, className: "bg-sky-500", label: "Jira" },
   ];
   const used = parts.reduce((sum, part) => sum + part.hours, 0);
@@ -30,7 +32,7 @@ export function UsageBar({ row }: { row: HomeCapacityRow }) {
       <div
         className="flex h-2 w-full overflow-hidden rounded-full bg-emerald-100"
         role="img"
-        aria-label={`Reserved ${capacity.reserved} h, days off ${capacity.vacation} h, Jira ${capacity.jira} h, left ${capacity.remaining} h of ${capacity.available} h`}
+        aria-label={`Reserved ${capacity.reserved} h, days off ${capacity.vacation} h, planner ${capacity.planner} h, Jira ${capacity.jira} h, left ${capacity.remaining} h of ${capacity.available} h`}
       >
         {parts.map((part) =>
           part.hours > 0 ? (
@@ -53,65 +55,230 @@ export function UsageLegend() {
     <span className="flex flex-wrap items-center gap-3 text-[12px] text-slate-500">
       <span className="inline-flex items-center gap-1"><span className="h-2 w-3 rounded bg-slate-400" /> Reserved</span>
       <span className="inline-flex items-center gap-1"><span className="h-2 w-3 rounded bg-amber-400" /> Days off</span>
+      <span className="inline-flex items-center gap-1"><span className="h-2 w-3 rounded bg-violet-400" /> Planner</span>
       <span className="inline-flex items-center gap-1"><span className="h-2 w-3 rounded bg-sky-500" /> Jira</span>
       <span className="inline-flex items-center gap-1"><span className="h-2 w-3 rounded bg-emerald-100 ring-1 ring-emerald-300" /> Left</span>
     </span>
   );
 }
 
-/**
- * Which activities make up a person's reserved hours this sprint. A day off drops that day's meetings, so those
- * hours show under "Day off" and are not counted (the day itself counts once, under Days off).
- */
-export function ReservedBreakdown({ row }: { row: HomeCapacityRow }) {
-  const shares = row.reservedBreakdown;
-  if (shares.length === 0) {
-    return <p className="text-[11px] text-slate-500">No reserved activities for this level and track.</p>;
-  }
-  const anyDropped = shares.some((share) => share.droppedForDaysOff > 0);
-  const total = shares.reduce((sum, share) => sum + share.counted, 0);
+/** Hours as "2 h 15 m", "45 m" or "8 h" (to the minute). */
+export const formatDuration = (hours: number) => {
+  const minutes = Math.round(hours * 60);
+  const whole = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  if (whole === 0) return rest === 0 ? "0 h" : `${rest} m`;
+  return rest === 0 ? `${whole} h` : `${whole} h ${rest} m`;
+};
+
+/** A date key (yyyy-MM-dd) as "Sun 13 Dec". */
+const dayLabel = (day: string) =>
+  new Date(`${day}T00:00:00`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
+
+const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
+
+/** When an activity happens for this person, in words. */
+const activityTiming = (share: ReservedActivityShare): string => {
+  if (share.daysWorked === 0) return share.days === 1 ? "off that day" : "off all those days";
+  if (share.when === "lastDay") return "last day";
+  if (share.when === "planningDay" && share.days === 1) return "planning day";
+  return share.when === "dailyExceptPlanning"
+    ? `every day · ${plural(share.daysWorked, "day")}`
+    : `spread over ${plural(share.daysWorked, "day")}`;
+};
+
+/** What a day holds, in words: its own activities (planning day, last day) and the daily meetings. */
+const dayContents = (day: CapacityDay): string => {
+  if (day.off) return day.planning ? "Day off (planning day)" : day.last ? "Day off (last day)" : "Day off";
+  // Only the planning day and the last day name their own activities; the rest is the daily share of meetings.
+  const own = day.activities.filter(
+    (item) => (item.when === "planningDay" && day.planning) || (item.when === "lastDay" && day.last),
+  );
+  const daily = day.activities.length > own.length;
+  const parts = [...own.map((item) => item.name), ...(daily ? [own.length > 0 ? "daily meetings" : "Daily meetings"] : [])];
+  return parts.length > 0 ? parts.join(", ") : "No meetings";
+};
+
+/** One line of the step-by-step list: label, detail, a dotted leader, and the hours. */
+function StepLine({
+  label,
+  detail,
+  value,
+  valueClass = "text-slate-900",
+  strong = false,
+}: {
+  label: string;
+  detail?: string;
+  value: string;
+  valueClass?: string;
+  strong?: boolean;
+}) {
   return (
-    <table className="w-full text-[11px]" aria-label={`Reserved hours of ${row.name}`}>
-      <thead className="text-slate-500">
-        <tr>
-          <th className="py-0.5 pr-2 text-left font-medium">Activity</th>
-          <th className="py-0.5 pr-2 text-left font-medium">When</th>
-          <th className="py-0.5 pr-2 text-right font-medium">Sprint</th>
-          {anyDropped ? <th className="py-0.5 pr-2 text-right font-medium">On days off</th> : null}
-          <th className="py-0.5 text-right font-medium">Counted</th>
-        </tr>
-      </thead>
-      <tbody>
-        {shares.map((share) => (
-          <tr key={share.name} className="border-t border-slate-100">
-            <td className="py-0.5 pr-2 text-slate-800">{share.name}</td>
-            <td className="py-0.5 pr-2 text-slate-500">{ACTIVITY_WHEN_LABELS[share.when]}</td>
-            <td className="py-0.5 pr-2 text-right tabular-nums">{formatHours(share.hours)}</td>
-            {anyDropped ? (
-              <td className="py-0.5 pr-2 text-right tabular-nums text-amber-700">
-                {share.droppedForDaysOff > 0 ? `−${formatHours(share.droppedForDaysOff)}` : ""}
-              </td>
-            ) : null}
-            <td className="py-0.5 text-right font-semibold tabular-nums">{formatHours(share.counted)}</td>
-          </tr>
-        ))}
-      </tbody>
-      <tfoot>
-        <tr className="border-t border-slate-300">
-          <td className="py-0.5 pr-2 font-semibold" colSpan={anyDropped ? 4 : 3}>
-            Reserved
-          </td>
-          <td className="py-0.5 text-right font-bold tabular-nums">{formatHours(Math.round(total * 100) / 100)}</td>
-        </tr>
-      </tfoot>
-    </table>
+    <div className={`flex items-baseline gap-2 py-0.5 ${strong ? "mt-0.5 border-t border-slate-300 pt-1 text-[12px]" : ""}`}>
+      <span className={`shrink-0 text-slate-800 ${strong ? "font-bold" : "font-semibold"}`}>{label}</span>
+      {detail ? (
+        <span className="min-w-0 truncate text-slate-500" title={detail}>
+          {detail}
+        </span>
+      ) : null}
+      <span className="min-w-4 flex-1 border-b border-dotted border-slate-300" aria-hidden />
+      <span className={`shrink-0 tabular-nums ${strong ? "font-bold" : "font-semibold"} ${valueClass}`}>{value}</span>
+    </div>
   );
 }
 
-function Stat({ label, value, tone = "plain" }: { label: string; value: string; tone?: "plain" | "good" | "danger" }) {
+/**
+ * One person's sprint, step by step (sprint → days off → days worked → meetings → Jira → hours left) and day by day
+ * (each working day's meetings and the hours left for tasks). Meetings on a day off are not counted: the day
+ * itself counts once, under Days off.
+ */
+export function CapacityBreakdown({ row }: { row: HomeCapacityRow }) {
+  const capacity = row.capacity;
+  if (!capacity) {
+    return <p className="text-[11px] text-slate-500">Set a level in Access Control to see this person&apos;s hours.</p>;
+  }
+  const daysOff = row.days.filter((day) => day.off);
+  const worked = row.days.length - daysOff.length;
+  const hoursPerDay = row.days[0]?.hours ?? 0;
+  const lentTotal = row.lent.reduce((sum, item) => sum + item.hours, 0);
+  // Free for tasks = days worked minus meetings (a day whose meetings overrun it takes from the others).
+  const freeTotal = capacity.available - capacity.vacation - capacity.reserved;
+  const tasksTotal = capacity.planner + capacity.jira;
+  const over = capacity.overCapacity > 0;
+  return (
+    <div className="@container text-[11px]" aria-label={`Hours of ${row.name}`}>
+      <div className="grid gap-x-6 gap-y-3 @2xl:grid-cols-2">
+        <section className="min-w-0" aria-label="Step by step">
+          <h4 className="mb-0.5 text-[10px] font-bold uppercase tracking-wide text-slate-500">Step by step</h4>
+          <StepLine
+            label="Sprint"
+            detail={`${plural(row.days.length, "working day")} × ${formatDuration(hoursPerDay)}`}
+            value={formatDuration(capacity.available)}
+          />
+          <StepLine
+            label="Days off"
+            detail={daysOff.length > 0 ? `${plural(daysOff.length, "day")}: ${daysOff.map((day) => dayLabel(day.date)).join(", ")}` : "none"}
+            value={formatDuration(capacity.vacation)}
+            valueClass="text-amber-700"
+          />
+          <StepLine label="Works" detail={plural(worked, "day")} value={formatDuration(capacity.available - capacity.vacation)} />
+          <StepLine label="Meetings & rituals" value={formatDuration(capacity.reserved)} valueClass="text-slate-600" />
+          {row.reservedBreakdown.length > 0 ? (
+            <ul className="mb-0.5 ml-1 border-l-2 border-slate-200 pl-2" aria-label="Meetings and rituals">
+              {row.reservedBreakdown.map((share) => {
+                const skipped = share.daysWorked === 0;
+                return (
+                  <li key={share.name} className={`flex items-baseline gap-2 ${skipped ? "text-slate-400" : "text-slate-700"}`}>
+                    <span className={`shrink-0 ${skipped ? "line-through" : ""}`}>{share.name}</span>
+                    <span className="min-w-0 truncate text-slate-400">{activityTiming(share)}</span>
+                    <span className="flex-1" aria-hidden />
+                    <span className="shrink-0 tabular-nums">{skipped ? "—" : formatDuration(share.counted)}</span>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : null}
+          <StepLine
+            label="Tasks from the planner"
+            detail={row.jiraIgnored ? "not counted for managers" : "stories not in Jira yet"}
+            value={row.jiraIgnored ? "—" : formatDuration(capacity.planner)}
+            valueClass="text-violet-700"
+          />
+          {row.plannerStories.length > 0 ? (
+            <ul className="mb-0.5 ml-1 border-l-2 border-violet-200 pl-2" aria-label="Stories from the planner">
+              {row.plannerStories.map((story) => (
+                <li key={`${story.taskId}-${story.role}`} className="flex items-baseline gap-2 text-slate-700">
+                  <span className="min-w-0 truncate" title={story.storyName}>
+                    {story.storyKey ? <span className="text-slate-400">{story.storyKey} </span> : null}
+                    {story.storyName || "Untitled story"}
+                  </span>
+                  <span className="shrink-0 text-slate-400">{PLANNER_ROLE_LABELS[story.role]}</span>
+                  <span className="flex-1" aria-hidden />
+                  <span className="shrink-0 tabular-nums">{formatDuration(story.hours)}</span>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          <StepLine
+            label="Tasks from Jira"
+            detail={
+              row.jiraIgnored
+                ? "not counted for managers"
+                : lentTotal > 0
+                  ? `last Jira read, incl. ${formatDuration(lentTotal)} on other squads`
+                  : "last Jira read"
+            }
+            value={row.jiraIgnored ? "—" : formatDuration(capacity.jira)}
+            valueClass="text-sky-700"
+          />
+          <StepLine
+            strong
+            label={over ? "Over by" : "Hours left"}
+            value={formatDuration(over ? capacity.overCapacity : capacity.remaining)}
+            valueClass={over || capacity.remaining <= 0 ? "text-rose-700" : "text-emerald-700"}
+          />
+        </section>
+        <section className="min-w-0" aria-label="Day by day">
+          <h4 className="mb-0.5 text-[10px] font-bold uppercase tracking-wide text-slate-500">Day by day</h4>
+          <table className="w-full">
+            <thead className="text-slate-500">
+              <tr>
+                <th className="py-0.5 pr-2 text-left font-medium">Day</th>
+                <th className="hidden py-0.5 pr-2 text-left font-medium @md:table-cell">What&apos;s on</th>
+                <th className="py-0.5 pr-2 text-right font-medium">Meetings</th>
+                <th className="py-0.5 text-right font-medium">Free for tasks</th>
+              </tr>
+            </thead>
+            <tbody>
+              {row.days.map((day) => (
+                <tr
+                  key={day.date}
+                  className={`border-t border-slate-100 ${day.off ? "bg-amber-500/10 text-amber-800" : ""}`}
+                  title={[dayContents(day), ...day.activities.map((item) => `${item.name}: ${formatDuration(item.hours)}`)].join("\n")}
+                >
+                  <td className="whitespace-nowrap py-0.5 pr-2 font-medium">{dayLabel(day.date)}</td>
+                  <td className={`hidden py-0.5 pr-2 @md:table-cell ${day.off ? "" : "text-slate-600"}`}>{dayContents(day)}</td>
+                  <td className="py-0.5 pr-2 text-right tabular-nums text-slate-600">
+                    {day.off || day.meetings <= 0 ? "—" : formatDuration(day.meetings)}
+                  </td>
+                  <td className="py-0.5 text-right">
+                    {day.off ? (
+                      "—"
+                    ) : (
+                      <span className="inline-flex items-center justify-end gap-1.5">
+                        <span className="flex h-1.5 w-10 overflow-hidden rounded-full bg-emerald-400" aria-hidden>
+                          <span className="bg-slate-400" style={{ width: `${Math.min(100, (day.meetings / (day.hours || 1)) * 100)}%` }} />
+                        </span>
+                        <span className={`w-14 font-semibold tabular-nums ${day.free > 0 ? "text-emerald-700" : "text-rose-700"}`}>
+                          {formatDuration(day.free)}
+                        </span>
+                      </span>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <StepLine strong label="Free for tasks in the sprint" value={formatDuration(freeTotal)} valueClass="text-emerald-700" />
+          <p className="mt-0.5 text-slate-500">
+            {row.jiraIgnored
+              ? "Task hours aren't counted for managers, so these free hours stay free."
+              : `Tasks (planner ${formatDuration(capacity.planner)} + Jira ${formatDuration(capacity.jira)} = ${formatDuration(tasksTotal)}) ${
+                  over
+                    ? `need more than these free hours: over by ${formatDuration(capacity.overCapacity)}.`
+                    : `are worked in these free hours, leaving ${formatDuration(capacity.remaining)}.`
+                }`}
+          </p>
+        </section>
+      </div>
+    </div>
+  );
+}
+
+function Stat({ label, value, tone = "plain", title }: { label: string; value: string; tone?: "plain" | "good" | "danger"; title?: string }) {
   const valueClass = tone === "good" ? "text-emerald-700" : tone === "danger" ? "text-rose-700" : "text-slate-900";
   return (
-    <div className="min-w-0 rounded-md border border-white/50 bg-white/70 px-1.5 py-1">
+    <div className="min-w-0 rounded-md border border-white/50 bg-white/70 px-1.5 py-1" title={title}>
       <div className="truncate text-[9px] font-semibold text-slate-600">{label}</div>
       <div className={`text-[12px] font-bold tabular-nums ${valueClass}`}>{value}</div>
     </div>
@@ -173,12 +340,12 @@ export function PersonCapacityBox({ row, onHow }: { row: HomeCapacityRow | null 
         </span>
       </div>
       <UsageBar row={row} />
-      <div className="grid grid-cols-3 gap-1">
+      <div className="grid grid-cols-4 gap-1">
         <button
           type="button"
           className="min-w-0 rounded-md text-left hover:ring-2 hover:ring-blue-200"
           aria-expanded={showReserved}
-          title="Show which activities make up the reserved hours"
+          title="Show the hours step by step and day by day"
           onClick={(event) => {
             event.stopPropagation();
             setShowReserved((open) => !open);
@@ -188,14 +355,24 @@ export function PersonCapacityBox({ row, onHow }: { row: HomeCapacityRow | null 
         </button>
         <Stat label="Days off" value={formatHours(capacity.vacation)} />
         {row.jiraIgnored ? (
-          <Stat label="Jira" value="Not counted" />
+          <>
+            <Stat label="Planner" value="—" title="Not counted for managers" />
+            <Stat label="Jira" value="—" title="Not counted for managers" />
+          </>
         ) : (
-          <Stat label={lentTotal > 0 ? `Jira (lent ${formatHours(lentTotal)})` : "Jira"} value={formatHours(capacity.jira)} />
+          <>
+            <Stat label="Planner" value={formatHours(capacity.planner)} title="Planner estimates of stories not in Jira yet" />
+            <Stat
+              label={lentTotal > 0 ? `Jira (lent ${formatHours(lentTotal)})` : "Jira"}
+              value={formatHours(capacity.jira)}
+              title={lentTotal > 0 ? `Includes ${formatHours(lentTotal)} on squads that borrow this person` : "From the last Jira read"}
+            />
+          </>
         )}
       </div>
       {showReserved ? (
         <div className="rounded-md border border-slate-200 bg-white px-2 py-1" onClick={(event) => event.stopPropagation()}>
-          <ReservedBreakdown row={row} />
+          <CapacityBreakdown row={row} />
         </div>
       ) : null}
     </div>

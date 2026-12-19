@@ -123,31 +123,46 @@ export const reservedHoursPerDay = (
   exact = false,
 ): Record<string, number> => {
   const perDay: Record<string, number> = Object.fromEntries(sprint.workingDays.map((day) => [day, 0]));
-  if (sprint.workingDays.length === 0) return perDay;
-  const others = daysExceptPlanning(sprint);
-  const spreadDays = others.length > 0 ? others : [...sprint.workingDays];
-  const hasPlanningDay = sprint.workingDays.includes(sprint.planningDay);
-  const lastDay = sprint.workingDays[sprint.workingDays.length - 1];
-
-  const addEvenly = (days: readonly string[], hours: number) => {
-    for (const day of days) perDay[day] += hours / days.length;
-  };
-
-  for (const { activity, hours } of reservedHoursByActivity(person, activities, sprint, teamMembers)) {
-    switch (activity.when) {
-      case "planningDay":
-        if (hasPlanningDay) perDay[sprint.planningDay] += hours;
-        else addEvenly(spreadDays, hours);
-        break;
-      case "lastDay":
-        perDay[lastDay] += hours;
-        break;
-      default:
-        addEvenly(spreadDays, hours);
-    }
+  const byDay = reservedActivitiesPerDay(person, activities, sprint, teamMembers);
+  for (const day of sprint.workingDays) {
+    for (const item of byDay[day]) perDay[day] += item.hours;
+    if (!exact) perDay[day] = round2(perDay[day]);
   }
-  if (!exact) for (const day of sprint.workingDays) perDay[day] = round2(perDay[day]);
   return perDay;
+};
+
+/**
+ * The working days an activity falls on: the planning day, the last day, or (daily and spread activities, and
+ * planning-day ones in a sprint without a planning day) every working day except the planning day.
+ */
+const activityDays = (when: ActivityWhen, sprint: CapacitySprint): readonly string[] => {
+  if (sprint.workingDays.length === 0) return [];
+  if (when === "planningDay" && sprint.workingDays.includes(sprint.planningDay)) return [sprint.planningDay];
+  if (when === "lastDay") return [sprint.workingDays[sprint.workingDays.length - 1]];
+  const others = daysExceptPlanning(sprint);
+  return others.length > 0 ? others : sprint.workingDays;
+};
+
+/** One activity's hours on one working day. */
+export type DayActivity = { name: string; when: ActivityWhen; hours: number };
+
+/**
+ * Which activities fall on each working day and for how long (the activity's sprint hours split evenly over its
+ * days). Values are exact; the hours of a day add up to that day in reservedHoursPerDay.
+ * @returns The activities of each working day, keyed by date, in the order of the activity list.
+ */
+export const reservedActivitiesPerDay = (
+  person: CapacityPerson,
+  activities: readonly ReservedActivity[],
+  sprint: CapacitySprint,
+  teamMembers: number,
+): Record<string, DayActivity[]> => {
+  const byDay: Record<string, DayActivity[]> = Object.fromEntries(sprint.workingDays.map((day) => [day, []]));
+  for (const { activity, hours } of reservedHoursByActivity(person, activities, sprint, teamMembers)) {
+    const days = activityDays(activity.when, sprint);
+    for (const day of days) byDay[day].push({ name: activity.name, when: activity.when, hours: hours / days.length });
+  }
+  return byDay;
 };
 
 /** One activity's share of a person's reserved hours this sprint. */
@@ -160,6 +175,10 @@ export type ReservedActivityShare = {
   droppedForDaysOff: number;
   /** hours − droppedForDaysOff: what counts as reserved. */
   counted: number;
+  /** Working days the activity falls on this sprint. */
+  days: number;
+  /** Of those, the days the person works (not off). */
+  daysWorked: number;
 };
 
 /**
@@ -175,24 +194,19 @@ export const reservedSharesOnWorkedDays = (
   daysOff: ReadonlySet<string>,
 ): ReservedActivityShare[] => {
   if (sprint.workingDays.length === 0) return [];
-  const others = daysExceptPlanning(sprint);
-  const spreadDays = others.length > 0 ? others : [...sprint.workingDays];
-  const hasPlanningDay = sprint.workingDays.includes(sprint.planningDay);
-  const lastDay = sprint.workingDays[sprint.workingDays.length - 1];
-  const offShare = (days: readonly string[]) => days.filter((day) => daysOff.has(day)).length / days.length;
   return reservedHoursByActivity(person, activities, sprint, teamMembers).map(({ activity, hours }) => {
-    const share =
-      activity.when === "planningDay" && hasPlanningDay
-        ? daysOff.has(sprint.planningDay)
-          ? 1
-          : 0
-        : activity.when === "lastDay"
-          ? daysOff.has(lastDay)
-            ? 1
-            : 0
-          : offShare(spreadDays);
-    const droppedForDaysOff = hours * share;
-    return { name: activity.name, when: activity.when, hours, droppedForDaysOff, counted: hours - droppedForDaysOff };
+    const days = activityDays(activity.when, sprint);
+    const daysWorked = days.filter((day) => !daysOff.has(day)).length;
+    const droppedForDaysOff = hours * ((days.length - daysWorked) / days.length);
+    return {
+      name: activity.name,
+      when: activity.when,
+      hours,
+      droppedForDaysOff,
+      counted: hours - droppedForDaysOff,
+      days: days.length,
+      daysWorked,
+    };
   });
 };
 
@@ -202,16 +216,18 @@ export type PersonCapacity = {
   reserved: number;
   vacation: number;
   jira: number;
+  /** Planner estimates of stories Jira does not count yet. */
+  planner: number;
   /** What is left for story work; never below 0. */
   remaining: number;
-  /** Reserved + vacation + Jira hours above what is available. */
+  /** Reserved + vacation + planner + Jira hours above what is available. */
   overCapacity: number;
   /** Raised when nothing is left (remaining is 0). */
   flagged: boolean;
 };
 
 /**
- * Remaining = max(0, available − reserved − vacation − Jira); anything beyond goes to over capacity.
+ * Remaining = max(0, available − reserved − vacation − planner − Jira); anything beyond goes to over capacity.
  * @param vacationDays - Days off inside the sprint's working days.
  * @param jiraHours - The person's open-sprint Jira estimates (development and testing hours).
  */
@@ -220,17 +236,21 @@ export const personCapacity = (
   reserved: number,
   vacationDays: number,
   jiraHours: number,
+  /** Planner estimates of stories Jira does not count yet (never the same story twice). */
+  plannerHours = 0,
 ): PersonCapacity => {
   const available = round2(sprint.hoursPerDay * sprint.workingDays.length);
   const vacation = round2(vacationDays * sprint.hoursPerDay);
   const jira = round2(jiraHours);
-  const used = reserved + vacation + jira;
+  const planner = round2(plannerHours);
+  const used = reserved + vacation + jira + planner;
   const remaining = round2(Math.max(0, available - used));
   return {
     available,
     reserved: round2(reserved),
     vacation,
     jira,
+    planner,
     remaining,
     overCapacity: round2(Math.max(0, used - available)),
     flagged: remaining <= 0,

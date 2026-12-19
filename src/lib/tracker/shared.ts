@@ -12,6 +12,8 @@ export { bulkSyncHasActionErrors, formatBulkSyncConfirmMessage, formatBulkSyncSu
 export type { BulkSyncTaskResult } from "@/lib/integrations/jira/bulkSyncMessages";
 export type { JiraIssueComment, JiraIssueCommentList } from "@/lib/integrations/jira/comments";
 export { JIRA_COMMENT_MAX_CHARS, JIRA_COMMENT_MAX_MENTIONS, findActiveMentionQuery, formatCommentTime, mentionsUsedInText, splitTextByMentions, uniqueMentions } from "@/lib/integrations/jira/commentText";
+export { CAPACITY_COUNTED_STATUSES, isCountedCapacityStatus } from "@/lib/integrations/jira/capacityStatuses";
+export type { JiraStoryKeys } from "@/lib/integrations/jira/capacityStatuses";
 export type { JiraApiCredentials } from "@/lib/integrations/jira/credentials";
 export { DELIVERY_DURATION_NOTE, DELIVERY_ESTIMATE_NOTE, PRODUCTION_ROLLOUT_LABEL, addHours, applyDeliveryDetails, compareDeliveryList, compareDeliveryRecords, formatDeliveryReleaseDate, scheduleShareCounts, settleDeliveryRows, shareOfTotal, sprintScheduleLabel, summarizeDeliveryRecords } from "@/lib/integrations/jira/deliveryReport";
 export type { DeliveryDetailPatch, DeliveryMode, DeliveryPreset, DeliveryRecord, DeliveryReport } from "@/lib/integrations/jira/deliveryReport";

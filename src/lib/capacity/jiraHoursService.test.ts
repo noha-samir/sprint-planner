@@ -26,6 +26,7 @@ const read = (squadId: string, hoursByAccount: Record<string, number>, ageMs: nu
   unassignedHours: 0,
   subtaskCount: 1,
   truncated: false,
+  storyKeys: null,
   fetchedAt: new Date(NOW - ageMs).toISOString(),
 });
 
@@ -35,7 +36,7 @@ beforeEach(() => {
   db.prisma.personBorrow.findMany.mockResolvedValue([{ borrowingSquadId: "south" }, { borrowingSquadId: "south" }]);
   db.prisma.squad.findMany.mockResolvedValue([{ id: "south", name: "South" }]);
   vi.mocked(readSquadJiraConfig).mockResolvedValue({} as never);
-  openSprintHours.mockResolvedValue({ hoursByAccount: {}, unassignedHours: 0, subtaskCount: 0, truncated: false });
+  openSprintHours.mockResolvedValue({ hoursByAccount: {}, unassignedHours: 0, subtaskCount: 0, truncated: false, storyKeys: { development: [], testing: [] } });
 });
 
 describe("loadCapacityJiraHours", () => {
@@ -66,7 +67,7 @@ describe("refreshCapacityJiraHours", () => {
   it("turns a borrowing squad's failure into a warning, but throws the squad's own failure", async () => {
     vi.mocked(readSquadJiraHours).mockResolvedValue([]);
     openSprintHours
-      .mockResolvedValueOnce({ hoursByAccount: {}, unassignedHours: 0, subtaskCount: 0, truncated: false })
+      .mockResolvedValueOnce({ hoursByAccount: {}, unassignedHours: 0, subtaskCount: 0, truncated: false, storyKeys: { development: [], testing: [] } })
       .mockRejectedValueOnce(Object.assign(new Error("Set the Jira project first."), { status: 400 }));
     const result = await refreshCapacityJiraHours("north", {} as never, NOW);
     expect(result.warnings).toEqual(["South: Set the Jira project first."]);

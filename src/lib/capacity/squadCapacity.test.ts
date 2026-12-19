@@ -86,13 +86,14 @@ describe("buildSquadCapacity", () => {
   });
 
   it("lists borrowed people with their hours here, and adds up the squad", () => {
-    expect(result.borrowed).toEqual([{ accountId: "guest", name: "Gray", homeSquadName: "South", jiraHere: 7 }]);
+    expect(result.borrowed).toEqual([{ accountId: "guest", name: "Gray", homeSquadName: "South", jiraHere: 7, plannerHere: 0 }]);
     expect(result.totals).toEqual({
       members: 3,
       available: 240,
       reserved: 29.33,
       vacation: 16,
       jira: 85,
+      planner: 0,
       remaining: 109.67,
       overCapacity: 0,
       flagged: 0,
@@ -114,6 +115,37 @@ describe("buildSquadCapacity", () => {
     const breakdown = off.rows[0].reservedBreakdown;
     expect(breakdown.find((share) => share.when === "planningDay")).toMatchObject({ droppedForDaysOff: 8, counted: 0 });
     expect(breakdown.reduce((sum, share) => sum + share.counted, 0)).toBeCloseTo(3, 2);
+    expect(breakdown.find((share) => share.when === "planningDay")).toMatchObject({ days: 1, daysWorked: 0 });
+    // Day by day: the planning day is off (no meetings, nothing free) and the free hours add up to what is left.
+    const days = off.rows[0].days;
+    expect(days).toHaveLength(sprint.workingDays.length);
+    expect(days[0]).toMatchObject({ date: "2026-12-13", off: true, planning: true, meetings: 0, free: 0, activities: [] });
+    expect(days.at(-1)).toMatchObject({ last: true, off: false });
+    expect(days.reduce((sum, day) => sum + day.free, 0)).toBeCloseTo(69, 1);
+    expect(days.reduce((sum, day) => sum + day.meetings, 0)).toBeCloseTo(3, 1);
+  });
+
+  it("takes planner estimates off what is left, apart from Jira hours, and never for managers", () => {
+    const planned = buildSquadCapacity(
+      sprint,
+      [
+        person({ accountId: "be", name: "Avery" }),
+        person({ accountId: "em", name: "Casey", accessTitle: "Engineering Manager", level: "engineeringManager" }),
+      ],
+      activities,
+      { be: 10 },
+      [],
+      {
+        Avery: { hours: 12, stories: [{ taskId: "s1", storyName: "Sample", storyKey: null, role: "be", hours: 12 }] },
+        Casey: { hours: 5, stories: [] },
+      },
+    );
+    const [avery, casey] = planned.rows;
+    expect(avery).toMatchObject({ jiraHere: 10, plannerHere: 12 });
+    // 80 available − 11 reserved − 10 Jira − 12 planner.
+    expect(avery.capacity).toMatchObject({ jira: 10, planner: 12, remaining: 47 });
+    expect(casey).toMatchObject({ plannerHere: 0, plannerStories: [] });
+    expect(planned.totals.planner).toBe(12);
   });
 
   it("counts reserved activities only for engineering managers and senior EMs, never Jira", () => {

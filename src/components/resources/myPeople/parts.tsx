@@ -105,15 +105,26 @@ export function CapacityCalcDialog({ sprint, onClose }: { sprint: CapacitySprint
             level and track (set by a super admin under Config).
           </li>
           <li>
-            <span className="font-semibold">Days off:</span> working days off in the sprint × {sprint.hoursPerDay} h.
+            <span className="font-semibold">Days off:</span> working days off in the sprint × {sprint.hoursPerDay} h. A day
+            off also drops that day&apos;s meetings, so the day counts once.
           </li>
           <li>
-            <span className="font-semibold">Jira:</span> sub-task estimates (Development Estimate, else Original
-            Estimate) on stories and technical stories in the open sprint, on this squad and on squads that borrow the
-            person.
+            <span className="font-semibold">Planner:</span> the hours estimated in the planner for stories Jira does not
+            count yet: each part&apos;s hours shared by its developers, QC hours by the QC engineers (remaining hours after
+            Mark progress). Integration and buffer hours are not counted.
           </li>
           <li>
-            <span className="font-semibold">Left:</span> sprint hours − reserved − days off − Jira, never below 0.
+            <span className="font-semibold">Jira:</span> development estimates (else Original Estimate) for the assignee and
+            testing estimates for the QC engineer, on every issue in the open sprint except epics, on this squad and on
+            squads that borrow the person. Once a story has Jira hours of a kind, those come from Jira, not the planner,
+            so a story is never counted twice.
+          </li>
+          <li>
+            <span className="font-semibold">Managers:</span> engineering managers and senior EMs count reserved
+            activities only, not planner or Jira hours.
+          </li>
+          <li>
+            <span className="font-semibold">Left:</span> sprint hours − reserved − days off − planner − Jira, never below 0.
             Anything beyond is <span className="font-semibold">over capacity</span>; 🚩 means nothing is left.
           </li>
           <li>People without a level in Access Control are not counted.</li>

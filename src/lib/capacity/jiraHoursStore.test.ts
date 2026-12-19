@@ -18,18 +18,19 @@ describe("jira hours store", () => {
         unassignedHours: 1,
         subtaskCount: 2,
         truncated: false,
+        storyKeys: { development: ["P-1", 5, ""], testing: "x" },
         fetchedAt: new Date("2026-12-15T10:00:00.000Z"),
       },
     ]);
     expect(await readSquadJiraHours(["north"])).toEqual([
-      { squadId: "north", hoursByAccount: { a: 3 }, unassignedHours: 1, subtaskCount: 2, truncated: false, fetchedAt: "2026-12-15T10:00:00.000Z" },
+      { squadId: "north", hoursByAccount: { a: 3 }, unassignedHours: 1, subtaskCount: 2, truncated: false, storyKeys: { development: ["P-1"], testing: [] }, fetchedAt: "2026-12-15T10:00:00.000Z" },
     ]);
   });
 
   it("saves one row per squad", async () => {
     const at = new Date("2026-12-15T11:00:00.000Z");
     const result = await saveSquadJiraHours(
-      { squadId: "north", hoursByAccount: { a: 4 }, unassignedHours: 0, subtaskCount: 1, truncated: false },
+      { squadId: "north", hoursByAccount: { a: 4 }, unassignedHours: 0, subtaskCount: 1, truncated: false, storyKeys: null },
       at,
     );
     expect(result.fetchedAt).toBe(at.toISOString());

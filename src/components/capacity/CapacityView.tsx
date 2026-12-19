@@ -10,7 +10,7 @@ import { PersonTitleTag } from "@/components/common/PersonTitleTag";
 import { PersonVacationDialog } from "@/components/resources/PersonVacationDialog";
 import { useCanEditVacation } from "@/components/resources/useCanEditVacation";
 import { ACTIVITY_TRACK_LABELS, CAPACITY_LEVEL_LABELS } from "@/lib/capacity/activities";
-import { formatHours, ReservedBreakdown, UsageBar, UsageLegend } from "@/components/capacity/capacityParts";
+import { formatHours, CapacityBreakdown, UsageBar, UsageLegend } from "@/components/capacity/capacityParts";
 import { useSquadCapacity } from "@/components/capacity/useSquadCapacity";
 import { refreshSquadPeople } from "@/lib/planner/squadPeopleClient";
 
@@ -89,11 +89,12 @@ export function CapacityView() {
         ) : null}
 
         {capacity ? (
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-8" aria-label="Squad totals">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-9" aria-label="Squad totals">
             <Tile label="People counted" value={String(capacity.totals.members)} hint="Home people with a level" />
             <Tile label="Sprint hours" value={formatHours(capacity.totals.available)} />
             <Tile label="Reserved" value={formatHours(capacity.totals.reserved)} />
             <Tile label="Days off" value={formatHours(capacity.totals.vacation)} />
+            <Tile label="Planner" value={formatHours(capacity.totals.planner)} hint="Planner estimates of stories not in Jira yet" />
             <Tile label="Jira" value={formatHours(capacity.totals.jira)} />
             <Tile label="Remaining" value={formatHours(capacity.totals.remaining)} />
             <Tile
@@ -133,6 +134,9 @@ export function CapacityView() {
                   <th className="px-2 py-1 text-right font-medium">Days off</th>
                   <th className="px-2 py-1 text-right font-medium">Reserved</th>
                   <th className="px-2 py-1 text-right font-medium">Days off h</th>
+                  <th className="px-2 py-1 text-right font-medium" title="Planner estimates of stories Jira does not count yet">
+                    Planner
+                  </th>
                   <th className="px-2 py-1 text-right font-medium">Jira here</th>
                   <th className="px-2 py-1 text-right font-medium">Lent</th>
                   <th className="px-2 py-1 text-right font-medium">Remaining</th>
@@ -183,7 +187,7 @@ export function CapacityView() {
                               type="button"
                               className="font-medium text-blue-800 underline decoration-dotted underline-offset-2"
                               aria-expanded={openReservedId === row.accountId}
-                              title="Show which activities make up the reserved hours"
+                              title="Show the hours step by step and day by day"
                               onClick={() => setOpenReservedId((open) => (open === row.accountId ? null : row.accountId))}
                             >
                               {formatHours(row.capacity.reserved)} {openReservedId === row.accountId ? "▴" : "▾"}
@@ -193,6 +197,16 @@ export function CapacityView() {
                           )}
                         </td>
                         <td className="px-2 py-1.5 text-right">{row.capacity ? formatHours(row.capacity.vacation) : "—"}</td>
+                        <td
+                          className="px-2 py-1.5 text-right"
+                          title={
+                            row.jiraIgnored
+                              ? "Managers count reserved activities only"
+                              : row.plannerStories.map((story) => `${story.storyName}: ${formatHours(story.hours)}`).join("\n") || undefined
+                          }
+                        >
+                          {row.jiraIgnored ? <span className="text-slate-400">Not counted</span> : formatHours(row.plannerHere)}
+                        </td>
                         <td className="px-2 py-1.5 text-right" title={row.jiraIgnored ? "Managers count reserved activities only" : undefined}>
                           {row.jiraIgnored ? <span className="text-slate-400">Not counted</span> : formatHours(row.jiraHere)}
                         </td>
@@ -223,8 +237,8 @@ export function CapacityView() {
                       {openReservedId === row.accountId ? (
                         <tr className="bg-slate-50">
                           <td />
-                          <td className="px-2 pb-2 pt-1" colSpan={10}>
-                            <ReservedBreakdown row={row} />
+                          <td className="px-2 pb-2 pt-1" colSpan={11}>
+                            <CapacityBreakdown row={row} />
                           </td>
                         </tr>
                       ) : null}
@@ -263,7 +277,10 @@ export function CapacityView() {
                   <span className="font-medium text-slate-900">{row.name}</span>
                   <span className="text-slate-500"> · {row.homeSquadName}</span>
                 </span>
-                <span className="text-slate-700">{formatHours(row.jiraHere)} in Jira here</span>
+                <span className="text-slate-700">
+                  {formatHours(row.jiraHere)} in Jira here
+                  {row.plannerHere > 0 ? ` · ${formatHours(row.plannerHere)} in the planner` : ""}
+                </span>
               </li>
             ))}
           </ul>

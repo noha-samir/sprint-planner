@@ -9,6 +9,7 @@ import {
   refreshCapacityJiraFromJira,
   subscribeCapacityJira,
 } from "@/lib/capacity/capacityJiraClient";
+import { plannerHoursByPerson } from "@/lib/capacity/plannerHours";
 import { buildSquadCapacity, capacitySprintFromConfig } from "@/lib/capacity/squadCapacity";
 import { usePlannerStore } from "@/store/usePlannerStore";
 
@@ -19,6 +20,7 @@ import { usePlannerStore } from "@/store/usePlannerStore";
 export const useSquadCapacity = () => {
   const activeSquadId = usePlannerStore((state) => state.activeSquadId);
   const config = usePlannerStore((state) => state.config);
+  const tasks = usePlannerStore((state) => state.tasks);
   const peopleBody = useSquadPeople();
   const { settings, error: settingsError } = useCapacitySettingsState();
   const jira = useSyncExternalStore(
@@ -37,6 +39,11 @@ export const useSquadCapacity = () => {
 
   const sprint = useMemo(() => capacitySprintFromConfig(config), [config]);
   const body = jira.squadId === activeSquadId ? jira.body : null;
+  // Planner estimates for stories Jira does not count yet (all stories before the first Jira read).
+  const planner = useMemo(
+    () => plannerHoursByPerson(tasks, body?.hours ? { storyKeys: body.hours.storyKeys ?? null } : null),
+    [tasks, body],
+  );
   const capacity = useMemo(() => {
     if (!peopleBody || !settings) return null;
     return buildSquadCapacity(
@@ -45,8 +52,9 @@ export const useSquadCapacity = () => {
       settings.reservedActivities,
       body?.hours?.hoursByAccount ?? {},
       body?.lent ?? [],
+      planner,
     );
-  }, [sprint, peopleBody, settings, body]);
+  }, [sprint, peopleBody, settings, body, planner]);
 
   return {
     activeSquadId,

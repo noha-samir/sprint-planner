@@ -2,6 +2,7 @@
  * Browser cache of each squad's open-sprint Jira hours (GET /api/capacity/jira-hours), shared by the Capacity page,
  * My People and the person dialog so they show the same numbers and read Jira only when asked.
  */
+import type { JiraStoryKeys } from "@/lib/tracker/shared";
 import type { LentHours } from "./squadCapacity";
 
 export type CapacityJiraBody = {
@@ -10,6 +11,8 @@ export type CapacityJiraBody = {
     unassignedHours: number;
     subtaskCount: number;
     truncated: boolean;
+    /** Stories whose hours Jira counted; null for reads saved before story keys were kept. */
+    storyKeys?: JiraStoryKeys | null;
     fetchedAt: string;
   } | null;
   lent: Array<LentHours & { fetchedAt: string | null }>;

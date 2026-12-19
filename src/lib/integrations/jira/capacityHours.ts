@@ -12,23 +12,10 @@ import { hoursFromJiraNumberField } from "./hours";
 import { publicJiraErrorMessage } from "./jiraErrors";
 import { jqlFieldRef, quoteJql, searchJqlIssues, type SearchJqlIssue } from "./jiraSearch";
 import type { SquadJiraConfig } from "./types";
+import { isCountedCapacityStatus, type JiraStoryKeys } from "./capacityStatuses";
 
-/** Statuses whose issues count (compared without case, spaces or dashes). */
-export const CAPACITY_COUNTED_STATUSES = [
-  "Ready for Development",
-  "To Do",
-  "In Progress",
-  "Ready for Review",
-  "In Review",
-  "Initial Review",
-  "Final Review",
-  "Staging",
-  "Ready for Testing",
-  "Testing",
-  "UAT",
-  "Ready for Production",
-  "Production",
-] as const;
+export { CAPACITY_COUNTED_STATUSES, isCountedCapacityStatus } from "./capacityStatuses";
+export type { JiraStoryKeys } from "./capacityStatuses";
 
 /** Most issues read for one squad; more than this marks the result as cut short. */
 export const CAPACITY_ISSUE_LIMIT = 2000;
@@ -45,6 +32,8 @@ export type OpenSprintHours = {
   subtaskCount: number;
   /** True when the squad had more issues than were read. */
   truncated: boolean;
+  /** Stories (top-level issue keys) whose hours Jira counted, per kind, so the planner does not count them again. */
+  storyKeys: JiraStoryKeys;
 };
 
 /** The fields the hours are read from. */
@@ -78,12 +67,6 @@ export const buildCapacityIssueJql = (
     `${squadField} = ${quoteJql(squadOptionId)}`,
   ].join(" AND ");
 };
-
-const statusKey = (name: string) => name.toLowerCase().replace(/[\s_-]+/g, "");
-const COUNTED = new Set<string>(CAPACITY_COUNTED_STATUSES.map(statusKey));
-
-/** True when the status name is one of the counted statuses. */
-export const isCountedCapacityStatus = (name: string | null | undefined): boolean => COUNTED.has(statusKey(name ?? ""));
 
 type Fields = NonNullable<SearchJqlIssue["fields"]>;
 
@@ -159,17 +142,27 @@ export const sumOpenSprintHours = (
 
   const hoursByAccount: Record<string, number> = {};
   let unassignedHours = 0;
+  const developmentStories = new Set<string>();
+  const testingStories = new Set<string>();
+  const storyOf = (row: Counted) => (row.isSubtask && row.parentKey ? row.parentKey : row.key);
   const add = (accountId: string | null, hours: number) => {
     if (hours <= 0) return;
     if (accountId) hoursByAccount[accountId] = (hoursByAccount[accountId] ?? 0) + hours;
     else unassignedHours += hours;
   };
   for (const row of counted) {
+    if (row.development > 0) developmentStories.add(storyOf(row));
+    if (row.testing > 0) testingStories.add(storyOf(row));
     if (row.isSubtask || !parentsWithDevelopment.has(row.key)) add(row.assignee, row.development);
     if (row.isSubtask || !parentsWithTesting.has(row.key)) add(row.qcEngineer, row.testing);
   }
   for (const accountId of Object.keys(hoursByAccount)) hoursByAccount[accountId] = round2(hoursByAccount[accountId]);
-  return { hoursByAccount, unassignedHours: round2(unassignedHours), subtaskCount: counted.length };
+  return {
+    hoursByAccount,
+    unassignedHours: round2(unassignedHours),
+    subtaskCount: counted.length,
+    storyKeys: { development: [...developmentStories].sort(), testing: [...testingStories].sort() },
+  };
 };
 
 /**
