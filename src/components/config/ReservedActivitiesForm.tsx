@@ -4,9 +4,11 @@
  * Squad → Sprint: the reserved activities every squad shares (meetings and recurring work taken from each
  * person's sprint hours before story work). Everyone sees them; a super admin edits.
  */
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import {
   ACTIVITY_GROUP_LABELS,
+  ACTIVITY_MAX_DAY,
+  ACTIVITY_WHEN_GROUP_TITLES,
   ACTIVITY_GROUPS,
   ACTIVITY_PER,
   ACTIVITY_TRACK_LABELS,
@@ -17,7 +19,9 @@ import {
   CAPACITY_LEVELS,
   activityIdFromName,
   reservedActivitiesErrors,
+  sortActivitiesByWhen,
   type ActivityPer,
+  type ActivityWhen,
   type CapacityLevel,
   type ReservedActivity,
 } from "@/lib/capacity/activities";
@@ -30,6 +34,18 @@ const PER_SHORT: Record<ActivityPer, string> = { sprint: "h / sprint", workingDa
 const same = (a: readonly ReservedActivity[], b: readonly ReservedActivity[]) => JSON.stringify(a) === JSON.stringify(b);
 
 const formatHours = (hours: number) => `${Number.isInteger(hours) ? hours : hours.toFixed(2)} h`;
+
+/** Hours under one hour in minutes ("30 min"), for short daily items such as a break. */
+const minutesHint = (hours: number) => (hours > 0 && hours < 1 ? `${Math.round(hours * 60)} min` : null);
+
+/** What each "When" choice means, shown under the dropdown. */
+const WHEN_HINTS: Record<ActivityWhen, string> = {
+  lastDay: "All of it on the sprint's last working day.",
+  planningDay: "All of it on the planning day.",
+  oneDay: "All of it on the day you pick (day 1 = first working day).",
+  dailyExceptPlanning: "A share on every working day except the planning day.",
+  spread: "Shared evenly over the working days except the planning day.",
+};
 
 /** A normal sprint of `days` working days, planning on the first one (for the per-level totals). */
 const normalSprint = (days: number, hoursPerDay: number): CapacitySprint => {
@@ -92,12 +108,19 @@ export function ReservedActivitiesForm({
     update(activity.id, { hours: { ...activity.hours, [level]: next } });
   };
 
-  const move = (index: number, by: -1 | 1) => {
+  /** The list as shown: grouped by when (last day, planning day, one day, daily, spread). */
+  const shown = useMemo(() => (draft ? sortActivitiesByWhen(draft) : []), [draft]);
+
+  /** Moves an activity up or down among the activities with the same "When". */
+  const move = (activity: ReservedActivity, by: -1 | 1) => {
     if (!draft) return;
-    const target = index + by;
-    if (target < 0 || target >= draft.length) return;
+    const siblings = shown.filter((item) => item.when === activity.when);
+    const neighbour = siblings[siblings.indexOf(activity) + by];
+    if (!neighbour) return;
+    const from = draft.indexOf(activity);
+    const to = draft.indexOf(neighbour);
     const next = [...draft];
-    [next[index], next[target]] = [next[target], next[index]];
+    [next[from], next[to]] = [next[to], next[from]];
     setEdits(next);
   };
 
@@ -133,7 +156,7 @@ export function ReservedActivitiesForm({
         </h3>
         <p className="text-[13px] text-slate-500">
           {canEdit
-            ? "Hours each level spends on meetings and recurring work, taken from the sprint before story work. Leave a level empty when it does not take part. Per day = every working day except the planning day; per member = for each leveled team member (EM 1-1s)."
+            ? "Hours each level spends on meetings and recurring work, taken from the sprint before story work, grouped by when they happen. Leave a level empty when it does not take part. Per day = every working day except the planning day (0.5 h = 30 min); per member = for each leveled team member (EM 1-1s)."
             : "Set by a super admin. These hours come out of each person's sprint before story work."}
         </p>
       </div>
@@ -147,7 +170,10 @@ export function ReservedActivitiesForm({
               <p className="text-base font-semibold text-slate-900">
                 {formatHours(row.hours)}
                 {row.perMember > 0 ? (
-                  <span className="text-[12px] font-normal text-slate-500"> + {formatHours(row.perMember)} × members</span>
+                  <span className="text-[12px] font-normal text-slate-500">
+                    {" "}
+                    + {formatHours(row.perMember)} × members
+                  </span>
                 ) : null}
               </p>
               <p className="text-[12px] text-slate-500">
@@ -177,143 +203,208 @@ export function ReservedActivitiesForm({
               </tr>
             </thead>
             <tbody>
-              {draft.map((activity, index) => (
-                <tr key={activity.id} className="border-t border-slate-100 align-top">
-                  <td className="px-1 py-1">
-                    <input
-                      className="field-input w-44"
-                      aria-label={`Name of ${activity.name || "activity"}`}
-                      disabled={!canEdit}
-                      maxLength={80}
-                      value={activity.name}
-                      onChange={(event) => update(activity.id, { name: event.target.value })}
-                    />
-                  </td>
-                  <td className="px-1 py-1">
-                    <select
-                      className="field-input w-36"
-                      aria-label={`Group of ${activity.name}`}
-                      disabled={!canEdit}
-                      value={activity.group}
-                      onChange={(event) => update(activity.id, { group: event.target.value as ReservedActivity["group"] })}
-                    >
-                      {ACTIVITY_GROUPS.map((group) => (
-                        <option key={group} value={group}>
-                          {ACTIVITY_GROUP_LABELS[group]}
-                        </option>
-                      ))}
-                    </select>
-                  </td>
-                  <td className="px-1 py-1">
-                    <select
-                      className="field-input w-24"
-                      aria-label={`${activity.name} applies to`}
-                      disabled={!canEdit}
-                      value={activity.appliesTo}
-                      onChange={(event) =>
-                        update(activity.id, { appliesTo: event.target.value as ReservedActivity["appliesTo"] })
-                      }
-                    >
-                      {ACTIVITY_TRACKS.map((track) => (
-                        <option key={track} value={track}>
-                          {ACTIVITY_TRACK_LABELS[track]}
-                        </option>
-                      ))}
-                    </select>
-                  </td>
-                  <td className="px-1 py-1">
-                    <select
-                      className="field-input w-48"
-                      aria-label={`When ${activity.name} happens`}
-                      disabled={!canEdit}
-                      value={activity.when}
-                      onChange={(event) => update(activity.id, { when: event.target.value as ReservedActivity["when"] })}
-                    >
-                      {ACTIVITY_WHEN.map((when) => (
-                        <option key={when} value={when}>
-                          {ACTIVITY_WHEN_LABELS[when]}
-                        </option>
-                      ))}
-                    </select>
-                  </td>
-                  {CAPACITY_LEVELS.map((level) => {
-                    const cell = activity.hours[level];
-                    return (
-                      <td key={level} className="px-1 py-1">
-                        <div className="flex flex-col gap-1">
-                          <input
-                            type="number"
-                            min={0}
-                            max={200}
-                            step="any"
-                            className="field-input w-24"
-                            aria-label={`${activity.name}: ${CAPACITY_LEVEL_LABELS[level]} hours`}
-                            placeholder="—"
-                            disabled={!canEdit}
-                            value={cell ? cell.hours : ""}
-                            onChange={(event) => updateLevel(activity, level, { hours: event.target.value })}
-                          />
+              {shown.map((activity, index) => {
+                const siblings = shown.filter((item) => item.when === activity.when);
+                const position = siblings.indexOf(activity);
+                const newGroup = index === 0 || shown[index - 1].when !== activity.when;
+                return (
+                  <Fragment key={activity.id}>
+                    {newGroup ? (
+                      <tr className="border-t-2 border-slate-200 bg-slate-50">
+                        <th
+                          scope="rowgroup"
+                          colSpan={4 + CAPACITY_LEVELS.length + 1 + (canEdit ? 1 : 0)}
+                          className="px-2 py-1.5 text-left text-[12px] font-semibold text-slate-700"
+                        >
+                          {ACTIVITY_WHEN_GROUP_TITLES[activity.when]}
+                          <span className="ml-2 font-normal text-slate-500">
+                            {siblings.length} {siblings.length === 1 ? "activity" : "activities"} ·{" "}
+                            {WHEN_HINTS[activity.when]}
+                          </span>
+                        </th>
+                      </tr>
+                    ) : null}
+                    <tr className="border-t border-slate-100 align-top">
+                      <td className="px-1 py-1">
+                        <input
+                          className="field-input w-44"
+                          aria-label={`Name of ${activity.name || "activity"}`}
+                          disabled={!canEdit}
+                          maxLength={80}
+                          value={activity.name}
+                          onChange={(event) => update(activity.id, { name: event.target.value })}
+                        />
+                      </td>
+                      <td className="px-1 py-1">
+                        <select
+                          className="field-input w-36"
+                          aria-label={`Group of ${activity.name}`}
+                          disabled={!canEdit}
+                          value={activity.group}
+                          onChange={(event) =>
+                            update(activity.id, { group: event.target.value as ReservedActivity["group"] })
+                          }
+                        >
+                          {ACTIVITY_GROUPS.map((group) => (
+                            <option key={group} value={group}>
+                              {ACTIVITY_GROUP_LABELS[group]}
+                            </option>
+                          ))}
+                        </select>
+                      </td>
+                      <td className="px-1 py-1">
+                        <select
+                          className="field-input w-24"
+                          aria-label={`${activity.name} applies to`}
+                          disabled={!canEdit}
+                          value={activity.appliesTo}
+                          onChange={(event) =>
+                            update(activity.id, { appliesTo: event.target.value as ReservedActivity["appliesTo"] })
+                          }
+                        >
+                          {ACTIVITY_TRACKS.map((track) => (
+                            <option key={track} value={track}>
+                              {ACTIVITY_TRACK_LABELS[track]}
+                            </option>
+                          ))}
+                        </select>
+                      </td>
+                      <td className="px-1 py-1">
+                        <div className="flex w-56 flex-col gap-1">
                           <select
-                            className="field-input w-24 text-[12px]"
-                            aria-label={`${activity.name}: ${CAPACITY_LEVEL_LABELS[level]} hours counted`}
-                            disabled={!canEdit || !cell}
-                            value={cell?.per ?? "sprint"}
-                            onChange={(event) => updateLevel(activity, level, { per: event.target.value as ActivityPer })}
+                            className="field-input w-full"
+                            aria-label={`When ${activity.name} happens`}
+                            disabled={!canEdit}
+                            value={activity.when}
+                            onChange={(event) => {
+                              const when = event.target.value as ActivityWhen;
+                              update(
+                                activity.id,
+                                when === "oneDay" ? { when, day: activity.day ?? 1 } : { when, day: undefined },
+                              );
+                            }}
                           >
-                            {ACTIVITY_PER.map((per) => (
-                              <option key={per} value={per}>
-                                {PER_SHORT[per]}
+                            {ACTIVITY_WHEN.map((when) => (
+                              <option key={when} value={when}>
+                                {ACTIVITY_WHEN_LABELS[when]}
                               </option>
                             ))}
                           </select>
+                          {activity.when === "oneDay" ? (
+                            <label className="flex items-center gap-1.5 text-[12px] text-slate-600">
+                              Day
+                              <input
+                                type="number"
+                                min={1}
+                                max={ACTIVITY_MAX_DAY}
+                                step={1}
+                                className="field-input w-16"
+                                aria-label={`Day of the sprint for ${activity.name}`}
+                                disabled={!canEdit}
+                                value={activity.day ?? 1}
+                                onChange={(event) => {
+                                  const value = Math.round(Number(event.target.value));
+                                  if (Number.isFinite(value)) {
+                                    update(activity.id, { day: Math.min(ACTIVITY_MAX_DAY, Math.max(1, value)) });
+                                  }
+                                }}
+                              />
+                              <span className="text-slate-400">
+                                of {normalWorkingDays}
+                                {(activity.day ?? 1) > normalWorkingDays ? " (the last day)" : ""}
+                              </span>
+                            </label>
+                          ) : null}
                         </div>
                       </td>
-                    );
-                  })}
-                  <td className="px-1 py-1">
-                    <input
-                      className="field-input w-56"
-                      aria-label={`Notes for ${activity.name}`}
-                      disabled={!canEdit}
-                      maxLength={300}
-                      value={activity.notes}
-                      onChange={(event) => update(activity.id, { notes: event.target.value })}
-                    />
-                  </td>
-                  {canEdit ? (
-                    <td className="px-1 py-1">
-                      <div className="flex gap-1">
-                        <button
-                          type="button"
-                          className="btn-secondary px-2 py-1 text-[12px]"
-                          aria-label={`Move ${activity.name} up`}
-                          disabled={index === 0}
-                          onClick={() => move(index, -1)}
-                        >
-                          ↑
-                        </button>
-                        <button
-                          type="button"
-                          className="btn-secondary px-2 py-1 text-[12px]"
-                          aria-label={`Move ${activity.name} down`}
-                          disabled={index === draft.length - 1}
-                          onClick={() => move(index, 1)}
-                        >
-                          ↓
-                        </button>
-                        <button
-                          type="button"
-                          className="btn-secondary px-2 py-1 text-[12px]"
-                          aria-label={`Remove ${activity.name}`}
-                          onClick={() => remove(activity.id)}
-                        >
-                          Remove
-                        </button>
-                      </div>
-                    </td>
-                  ) : null}
-                </tr>
-              ))}
+                      {CAPACITY_LEVELS.map((level) => {
+                        const cell = activity.hours[level];
+                        return (
+                          <td key={level} className="px-1 py-1">
+                            <div className="flex flex-col gap-1">
+                              <input
+                                type="number"
+                                min={0}
+                                max={200}
+                                step="any"
+                                className="field-input w-24"
+                                aria-label={`${activity.name}: ${CAPACITY_LEVEL_LABELS[level]} hours`}
+                                placeholder="—"
+                                disabled={!canEdit}
+                                value={cell ? cell.hours : ""}
+                                onChange={(event) => updateLevel(activity, level, { hours: event.target.value })}
+                              />
+                              <select
+                                className="field-input w-24 text-[12px]"
+                                aria-label={`${activity.name}: ${CAPACITY_LEVEL_LABELS[level]} hours counted`}
+                                disabled={!canEdit || !cell}
+                                value={cell?.per ?? "sprint"}
+                                onChange={(event) =>
+                                  updateLevel(activity, level, { per: event.target.value as ActivityPer })
+                                }
+                              >
+                                {ACTIVITY_PER.map((per) => (
+                                  <option key={per} value={per}>
+                                    {PER_SHORT[per]}
+                                  </option>
+                                ))}
+                              </select>
+                              {cell && minutesHint(cell.hours) ? (
+                                <span className="text-[11px] text-slate-500">
+                                  = {minutesHint(cell.hours)}
+                                  {cell.per === "workingDay" ? " a day" : cell.per === "teamMember" ? " a member" : ""}
+                                </span>
+                              ) : null}
+                            </div>
+                          </td>
+                        );
+                      })}
+                      <td className="px-1 py-1">
+                        <input
+                          className="field-input w-56"
+                          aria-label={`Notes for ${activity.name}`}
+                          disabled={!canEdit}
+                          maxLength={300}
+                          value={activity.notes}
+                          onChange={(event) => update(activity.id, { notes: event.target.value })}
+                        />
+                      </td>
+                      {canEdit ? (
+                        <td className="px-1 py-1">
+                          <div className="flex gap-1">
+                            <button
+                              type="button"
+                              className="btn-secondary px-2 py-1 text-[12px]"
+                              aria-label={`Move ${activity.name} up`}
+                              disabled={position === 0}
+                              onClick={() => move(activity, -1)}
+                            >
+                              ↑
+                            </button>
+                            <button
+                              type="button"
+                              className="btn-secondary px-2 py-1 text-[12px]"
+                              aria-label={`Move ${activity.name} down`}
+                              disabled={position === siblings.length - 1}
+                              onClick={() => move(activity, 1)}
+                            >
+                              ↓
+                            </button>
+                            <button
+                              type="button"
+                              className="btn-secondary px-2 py-1 text-[12px]"
+                              aria-label={`Remove ${activity.name}`}
+                              onClick={() => remove(activity.id)}
+                            >
+                              Remove
+                            </button>
+                          </div>
+                        </td>
+                      ) : null}
+                    </tr>
+                  </Fragment>
+                );
+              })}
             </tbody>
           </table>
           {draft.length === 0 ? <p className="py-2 text-sm text-slate-500">No reserved activities yet.</p> : null}

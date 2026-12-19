@@ -5,6 +5,7 @@
 import type { PersonTitle } from "@/lib/access/personTitle";
 import {
   CAPACITY_LEVELS,
+  sortActivitiesByWhen,
   type ActivityTrack,
   type ActivityWhen,
   type CapacityLevel,
@@ -91,7 +92,7 @@ export const reservedHoursByActivity = (
 ): { activity: ReservedActivity; hours: number }[] => {
   // A sprint with no working days (all holidays) has no meetings either.
   if (sprint.workingDays.length === 0) return [];
-  return activities.flatMap((activity) => {
+  return sortActivitiesByWhen(activities).flatMap((activity) => {
     const cell = activity.hours[person.level];
     if (!cell || !appliesToTrack(activity, person.track)) return [];
     const hours = cellHours(cell, sprint, teamMembers);
@@ -145,13 +146,15 @@ export const reservedHoursPerDay = (
 };
 
 /**
- * The working days an activity falls on: the planning day, the last day, or (daily and spread activities, and
- * planning-day ones in a sprint without a planning day) every working day except the planning day.
+ * The working days an activity falls on: the planning day, the last day, its chosen day (a day past the sprint
+ * end becomes the last day), or (daily and spread activities, and planning-day ones in a sprint without a planning
+ * day) every working day except the planning day.
  */
-const activityDays = (when: ActivityWhen, sprint: CapacitySprint): readonly string[] => {
+const activityDays = ({ when, day }: Pick<ReservedActivity, "when" | "day">, sprint: CapacitySprint): readonly string[] => {
   if (sprint.workingDays.length === 0) return [];
   if (when === "planningDay" && sprint.workingDays.includes(sprint.planningDay)) return [sprint.planningDay];
   if (when === "lastDay") return [sprint.workingDays[sprint.workingDays.length - 1]];
+  if (when === "oneDay") return [sprint.workingDays[Math.min(Math.max(1, day ?? 1), sprint.workingDays.length) - 1]];
   const others = daysExceptPlanning(sprint);
   return others.length > 0 ? others : sprint.workingDays;
 };
@@ -172,7 +175,7 @@ export const reservedActivitiesPerDay = (
 ): Record<string, DayActivity[]> => {
   const byDay: Record<string, DayActivity[]> = Object.fromEntries(sprint.workingDays.map((day) => [day, []]));
   for (const { activity, hours } of reservedHoursByActivity(person, activities, sprint, teamMembers)) {
-    const days = activityDays(activity.when, sprint);
+    const days = activityDays(activity, sprint);
     for (const day of days) byDay[day].push({ name: activity.name, when: activity.when, hours: hours / days.length });
   }
   return byDay;
@@ -192,6 +195,8 @@ export type ReservedActivityShare = {
   days: number;
   /** Of those, the days the person works (not off). */
   daysWorked: number;
+  /** The day, when the activity falls on one day only. */
+  date?: string;
 };
 
 /**
@@ -208,7 +213,7 @@ export const reservedSharesOnWorkedDays = (
 ): ReservedActivityShare[] => {
   if (sprint.workingDays.length === 0) return [];
   return reservedHoursByActivity(person, activities, sprint, teamMembers).map(({ activity, hours }) => {
-    const days = activityDays(activity.when, sprint);
+    const days = activityDays(activity, sprint);
     const daysWorked = days.filter((day) => !daysOff.has(day)).length;
     const droppedForDaysOff = hours * ((days.length - daysWorked) / days.length);
     return {
@@ -219,6 +224,7 @@ export const reservedSharesOnWorkedDays = (
       counted: hours - droppedForDaysOff,
       days: days.length,
       daysWorked,
+      ...(days.length === 1 ? { date: days[0] } : {}),
     };
   });
 };

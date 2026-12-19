@@ -1,7 +1,8 @@
 /** Shared capacity pieces: hour formatting, the usage bar, its legend, the step-by-step and day-by-day breakdown, and one person's capacity box. */
 "use client";
 
-import { useState } from "react";
+import { Fragment, useState } from "react";
+import { ACTIVITY_WHEN_GROUP_TITLES } from "@/lib/capacity/activities";
 import type { ReservedActivityShare } from "@/lib/capacity/capacity";
 import { PLANNER_ROLE_LABELS } from "@/lib/capacity/plannerHours";
 import type { CapacityDay, HomeCapacityRow } from "@/lib/capacity/squadCapacity";
@@ -88,19 +89,18 @@ const plural = (count: number, word: string) => `${count} ${word}${count === 1 ?
 /** When an activity happens for this person, in words. */
 const activityTiming = (share: ReservedActivityShare): string => {
   if (share.daysWorked === 0) return share.days === 1 ? "off that day" : "off all those days";
-  if (share.when === "lastDay") return "last day";
-  if (share.when === "planningDay" && share.days === 1) return "planning day";
+  if (share.date && share.when !== "dailyExceptPlanning" && share.when !== "spread") return dayLabel(share.date);
   return share.when === "dailyExceptPlanning"
-    ? `every day · ${plural(share.daysWorked, "day")}`
-    : `spread over ${plural(share.daysWorked, "day")}`;
+    ? `${plural(share.daysWorked, "day")}`
+    : `over ${plural(share.daysWorked, "day")}`;
 };
 
 /** What a day holds, in words: its own activities (planning day, last day) and the daily meetings. */
 const dayContents = (day: CapacityDay): string => {
   if (day.off) return day.planning || day.noTask ? "Day off (planning day)" : day.last ? "Day off (last day)" : "Day off";
-  // Only the planning day and the last day name their own activities; the rest is the daily share of meetings.
+  // The planning day, the last day and one-day activities name their own activities; the rest is the daily share.
   const own = day.activities.filter(
-    (item) => (item.when === "planningDay" && day.planning) || (item.when === "lastDay" && day.last),
+    (item) => (item.when === "planningDay" && day.planning) || (item.when === "lastDay" && day.last) || item.when === "oneDay",
   );
   const daily = day.activities.length > own.length;
   const parts = [...own.map((item) => item.name), ...(daily ? [own.length > 0 ? "daily meetings" : "Daily meetings"] : [])];
@@ -175,15 +175,31 @@ export function CapacityBreakdown({ row }: { row: HomeCapacityRow }) {
           <StepLine label="Meetings & rituals" value={formatDuration(capacity.reserved)} valueClass="text-slate-600" />
           {row.reservedBreakdown.length > 0 ? (
             <ul className="mb-0.5 ml-1 border-l-2 border-slate-200 pl-2" aria-label="Meetings and rituals">
-              {row.reservedBreakdown.map((share) => {
+              {row.reservedBreakdown.map((share, index) => {
                 const skipped = share.daysWorked === 0;
+                const newGroup = index === 0 || row.reservedBreakdown[index - 1].when !== share.when;
+                const groupHours = row.reservedBreakdown
+                  .filter((item) => item.when === share.when)
+                  .reduce((sum, item) => sum + item.counted, 0);
                 return (
-                  <li key={share.name} className={`flex items-baseline gap-2 ${skipped ? "text-slate-400" : "text-slate-700"}`}>
-                    <span className={`shrink-0 ${skipped ? "line-through" : ""}`}>{share.name}</span>
-                    <span className="min-w-0 truncate text-slate-400">{activityTiming(share)}</span>
-                    <span className="flex-1" aria-hidden />
-                    <span className="shrink-0 tabular-nums">{skipped ? "—" : formatDuration(share.counted)}</span>
-                  </li>
+                  <Fragment key={share.name}>
+                    {newGroup ? (
+                      <li
+                        className={`flex items-baseline gap-2 text-[10px] font-semibold text-slate-500 ${index > 0 ? "mt-1" : ""}`}
+                        aria-hidden
+                      >
+                        <span className="uppercase tracking-wide">{ACTIVITY_WHEN_GROUP_TITLES[share.when]}</span>
+                        <span className="flex-1" />
+                        <span className="tabular-nums">{formatDuration(groupHours)}</span>
+                      </li>
+                    ) : null}
+                    <li className={`flex items-baseline gap-2 ${skipped ? "text-slate-400" : "text-slate-700"}`}>
+                      <span className={`shrink-0 ${skipped ? "line-through" : ""}`}>{share.name}</span>
+                      <span className="min-w-0 truncate text-slate-400">{activityTiming(share)}</span>
+                      <span className="min-w-4 flex-1 border-b border-dotted border-slate-200" aria-hidden />
+                      <span className="shrink-0 tabular-nums">{skipped ? "—" : formatDuration(share.counted)}</span>
+                    </li>
+                  </Fragment>
                 );
               })}
             </ul>

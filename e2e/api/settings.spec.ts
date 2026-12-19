@@ -83,13 +83,16 @@ test("reserved activities: everyone reads, only a super admin saves, a bad list 
     name: `${state.statusName} activity`,
     group: "team",
     appliesTo: "all",
-    when: "spread",
+    when: "oneDay",
+    day: 3,
     notes: "",
     hours: { junior: { hours: 1, per: "sprint" }, senior: null, staff: null, engineeringManager: null },
   };
   const saved = await sendAs(request, "put", "admin", "/api/settings/capacity", { reservedActivities: [...original, extra] });
   expect(saved.status()).toBe(200);
-  expect((await saved.json()).reservedActivities).toHaveLength(original.length + 1);
+  const savedList = (await saved.json()).reservedActivities as Array<{ id: string; when: string; day?: number }>;
+  expect(savedList).toHaveLength(original.length + 1);
+  expect(savedList.find((activity) => activity.id === extra.id)).toMatchObject({ when: "oneDay", day: 3 });
 
   const twice = await sendAs(request, "put", "admin", "/api/settings/capacity", { reservedActivities: [extra, { ...extra, id: "other" }] });
   expect(twice.status()).toBe(400);

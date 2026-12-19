@@ -43,16 +43,42 @@ export const ACTIVITY_GROUP_LABELS: Record<ActivityGroup, string> = {
   em: "EM activity",
 };
 
-/** Which sprint days an activity's hours fall on (used to plan each day). */
-export const ACTIVITY_WHEN = ["planningDay", "dailyExceptPlanning", "lastDay", "spread"] as const;
+/**
+ * Which sprint days an activity's hours fall on (used to plan each day), in display order: last day, planning day,
+ * one chosen day, then the ones spread over the sprint.
+ */
+export const ACTIVITY_WHEN = ["lastDay", "planningDay", "oneDay", "dailyExceptPlanning", "spread"] as const;
 export type ActivityWhen = (typeof ACTIVITY_WHEN)[number];
 
 export const ACTIVITY_WHEN_LABELS: Record<ActivityWhen, string> = {
-  planningDay: "Planning day",
-  dailyExceptPlanning: "Every working day except planning day",
   lastDay: "Last working day",
+  planningDay: "Planning day",
+  oneDay: "One day of the sprint",
+  dailyExceptPlanning: "Every working day except planning day",
   spread: "Spread over the other days",
 };
+
+/** Short group titles for lists ordered by when. */
+export const ACTIVITY_WHEN_GROUP_TITLES: Record<ActivityWhen, string> = {
+  lastDay: "On the last day",
+  planningDay: "On the planning day",
+  oneDay: "On one day",
+  dailyExceptPlanning: "Every day",
+  spread: "Spread over the sprint",
+};
+
+/** Highest day number a one-day activity can take. */
+export const ACTIVITY_MAX_DAY = 60;
+
+/**
+ * The list ordered by when the activities happen (last day, planning day, one day, daily, spread); the saved order
+ * is kept inside each group.
+ */
+export const sortActivitiesByWhen = <T extends { when: ActivityWhen }>(activities: readonly T[]): T[] =>
+  activities
+    .map((activity, index) => ({ activity, index }))
+    .sort((a, b) => ACTIVITY_WHEN.indexOf(a.activity.when) - ACTIVITY_WHEN.indexOf(b.activity.when) || a.index - b.index)
+    .map((row) => row.activity);
 
 /** How a level's hours are counted: once per sprint, per working day (not the planning day), or per team member. */
 export const ACTIVITY_PER = ["sprint", "workingDay", "teamMember"] as const;
@@ -73,6 +99,8 @@ export type ReservedActivity = {
   group: ActivityGroup;
   appliesTo: ActivityTrack;
   when: ActivityWhen;
+  /** One-day activities: the working day of the sprint it falls on (1 = first working day). */
+  day?: number;
   notes: string;
   /** Null for a level = that level does not take part. */
   hours: Record<CapacityLevel, LevelHours | null>;
@@ -101,13 +129,19 @@ export const normalizeReservedActivities = (value: unknown): ReservedActivity[] 
     const row = item as Record<string, unknown>;
     if (typeof row.id !== "string" || typeof row.name !== "string") return [];
     const hours = (row.hours && typeof row.hours === "object" ? row.hours : {}) as Record<string, unknown>;
+    const when = oneOf(ACTIVITY_WHEN, row.when, "spread");
+    const day =
+      typeof row.day === "number" && Number.isFinite(row.day)
+        ? Math.min(ACTIVITY_MAX_DAY, Math.max(1, Math.round(row.day)))
+        : 1;
     return [
       {
         id: row.id.trim(),
         name: row.name.trim(),
         group: oneOf(ACTIVITY_GROUPS, row.group, "team"),
         appliesTo: oneOf(ACTIVITY_TRACKS, row.appliesTo, "all"),
-        when: oneOf(ACTIVITY_WHEN, row.when, "spread"),
+        when,
+        ...(when === "oneDay" ? { day } : {}),
         notes: typeof row.notes === "string" ? row.notes.trim() : "",
         hours: Object.fromEntries(
           CAPACITY_LEVELS.map((level) => [

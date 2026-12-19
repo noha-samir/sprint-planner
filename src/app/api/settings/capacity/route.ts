@@ -9,6 +9,7 @@ import {
   ACTIVITY_GROUPS,
   ACTIVITY_PER,
   ACTIVITY_TRACKS,
+  ACTIVITY_MAX_DAY,
   ACTIVITY_WHEN,
 } from "@/lib/capacity/activities";
 import { readCapacitySettings, writeCapacitySettings } from "@/lib/capacity/capacitySettingsStore";
@@ -26,6 +27,7 @@ const settingsSchema = z.object({
         group: z.enum(ACTIVITY_GROUPS),
         appliesTo: z.enum(ACTIVITY_TRACKS),
         when: z.enum(ACTIVITY_WHEN),
+        day: z.number().int().min(1).max(ACTIVITY_MAX_DAY).optional(),
         notes: z.string().max(300),
         hours: z.object({
           junior: levelHoursSchema,

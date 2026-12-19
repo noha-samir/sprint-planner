@@ -2,10 +2,12 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { normalizeReservedActivities, reservedActivitiesErrors } from "./activities";
+import { normalizeReservedActivities, reservedActivitiesErrors, sortActivitiesByWhen } from "./activities";
 import {
   personCapacity,
+  reservedActivitiesPerDay,
   reservedHours,
+  reservedHoursByActivity,
   reservedHoursPerDay,
   reservedHoursPerLevel,
   trackFromTitle,
@@ -143,5 +145,47 @@ describe("tracks and stored data", () => {
     });
     expect(normalizeReservedActivities(null)).toEqual([]);
     expect(reservedActivitiesErrors([activity, { ...activity, id: "y" }])).toEqual(["Talk is listed twice."]);
+  });
+});
+
+describe("one-day activities and the order by when", () => {
+  const level = { hours: 1, per: "sprint" };
+  const raw = (id: string, when: string, day?: number) => ({ id, name: id, when, day, hours: { junior: level } });
+  const list = normalizeReservedActivities([
+    raw("talk", "spread"),
+    raw("one", "oneDay", 3),
+    raw("standup", "dailyExceptPlanning"),
+    raw("plan", "planningDay"),
+    raw("review", "lastDay"),
+    raw("demo", "lastDay"),
+  ]);
+  const junior = { level: "junior" as const, track: null };
+
+  it("keeps the day only for one-day activities, clamped to 1–60", () => {
+    const [far, low, other] = normalizeReservedActivities([raw("a", "oneDay", 99), raw("b", "oneDay", 0), raw("c", "spread", 4)]);
+    expect(far.day).toBe(60);
+    expect(low.day).toBe(1);
+    expect(other).not.toHaveProperty("day");
+    expect(normalizeReservedActivities([{ id: "d", name: "D", when: "oneDay" }])[0].day).toBe(1);
+  });
+
+  it("orders last day, planning day, one day, daily, then spread, keeping the saved order inside a group", () => {
+    expect(sortActivitiesByWhen(list).map((activity) => activity.id)).toEqual(["review", "demo", "plan", "one", "standup", "talk"]);
+    expect(reservedHoursByActivity(junior, list, sprint, 0).map((row) => row.activity.id)).toEqual([
+      "review",
+      "demo",
+      "plan",
+      "one",
+      "standup",
+      "talk",
+    ]);
+  });
+
+  it("puts a one-day activity on its working day, or on the last day when the sprint is shorter", () => {
+    const byDay = reservedActivitiesPerDay(junior, list, sprint, 0);
+    expect(byDay[sprint.workingDays[2]].find((item) => item.name === "one")).toMatchObject({ hours: 1, when: "oneDay" });
+    const late = normalizeReservedActivities([raw("late", "oneDay", 40)]);
+    const lastDay = sprint.workingDays[sprint.workingDays.length - 1];
+    expect(reservedActivitiesPerDay(junior, late, sprint, 0)[lastDay]).toEqual([{ name: "late", when: "oneDay", hours: 1 }]);
   });
 });

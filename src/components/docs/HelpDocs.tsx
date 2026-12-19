@@ -242,7 +242,9 @@ export function HelpDocs() {
             Reserved activities (stand-ups, ceremonies, 1-1s and other recurring work) are one shared list under Squad →
             Sprint (a super admin edits it). Each level (Junior, Senior, Staff, Engineering manager) has its hours per sprint,
             per working day (every day except the planning day) or per team member, and each activity says which days it
-            falls on: the planning day, every other working day, the last working day, or spread over the other days.
+            falls on: the last working day, the planning day, one day you pick (day N of the sprint), every other working
+            day, or spread over the other days. The list and each person&apos;s Reserved breakdown are grouped in that order.
+            Hours under an hour also show in minutes (0.5 h a day = 30 min a day).
           </li>
           <li>
             <strong>New this sprint</strong> stories (including Next Sprint rows reset to To Do) use full remaining
