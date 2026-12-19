@@ -77,9 +77,10 @@ export function CapacityView() {
           </div>
         </div>
         <p className="text-[12px] text-slate-500">
-          Remaining = sprint hours − reserved activities − days off − Jira estimates of the open sprint (development
-          hours for the assignee, testing hours for the QC engineer; here and on squads that borrow the person; managers
-          count reserved activities only). It never goes below 0; anything beyond is over capacity. 🚩 = nothing left.
+          Remaining = sprint hours − reserved activities − days off − planner estimates of stories not in Jira yet − Jira
+          estimates of the open sprint (development hours for the assignee, testing hours for the QC engineer; here and on
+          squads that borrow the person). A story counts from Jira once Jira has its hours, never from both. Managers count
+          reserved activities only. It never goes below 0; anything beyond is over capacity. 🚩 = nothing left.
         </p>
         {jiraError ? <p className="text-sm text-rose-700">{jiraError}</p> : null}
         {settingsError ? <p className="text-sm text-rose-700">{settingsError}</p> : null}
