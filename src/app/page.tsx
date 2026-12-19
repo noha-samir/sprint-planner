@@ -1,14 +1,15 @@
 "use client";
 
 /** Dashboard page: the sprint task table and the Start New Sprint action. */
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { fetchSharedSprintSettings } from "@/lib/planner/sharedSprintSettingsClient";
 import { format } from "date-fns";
 import { useSession } from "next-auth/react";
 import { StartNewSprintModal } from "@/components/tasks/StartNewSprintModal";
 import { TaskTable } from "@/components/tasks/TaskTable";
 import { sessionCapabilities } from "@/lib/access/control";
-import { daysPastSprintWindowEnd, getSprintWindowEnd, parseCalendarDate } from "@/lib/scheduler/calendar";
+import { getSprintWindowEnd, parseCalendarDate } from "@/lib/scheduler/calendar";
+import { useDaysPastSprintEnd } from "@/components/tasks/useDaysPastSprintEnd";
 import { listBoardOpenSprints } from "@/lib/tracker/shared";
 import { usePlannerStore } from "@/store/usePlannerStore";
 import { flushPlannerStateToServer } from "@/lib/planner/flushPlannerState";
@@ -43,23 +44,6 @@ function SprintWindowSummary() {
       Window ends {format(getSprintWindowEnd(config), "EEE dd MMM, yyyy")}
     </span>
   );
-}
-
-const SPRINT_ENDED_RECHECK_MS = 60_000;
-
-/**
- * Days since the current sprint window ended, re-checked every minute so a tab left open overnight updates.
- * @returns 0 until the planner store has hydrated or while the sprint is still running.
- */
-function useDaysPastSprintEnd(): number {
-  const hasHydrated = usePlannerStore((state) => state.hasHydrated);
-  const config = usePlannerStore((state) => state.config);
-  const [now, setNow] = useState(() => new Date());
-  useEffect(() => {
-    const timer = window.setInterval(() => setNow(new Date()), SPRINT_ENDED_RECHECK_MS);
-    return () => window.clearInterval(timer);
-  }, []);
-  return hasHydrated ? daysPastSprintWindowEnd(config, now) : 0;
 }
 
 function NewSprintButton() {

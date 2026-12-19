@@ -139,6 +139,22 @@ const vacationDaysInSprint = (sprint: CapacitySprint, vacations: CapacityRosterP
 };
 
 /**
+ * A person's working days off after the sprint's last working day (each day once, sorted). The Capacity page does not
+ * count them yet; they count once a new sprint covers them. Days off before the sprint are history and left out.
+ * @param isWorkingDay - The squad's working-day rule (weekends and public holidays are not days off).
+ */
+export const daysOffAfterSprint = (
+  sprint: CapacitySprint,
+  vacations: ReadonlyArray<{ startDate: string; endDate: string }>,
+  isWorkingDay: (day: string) => boolean,
+): string[] => {
+  const lastDay = sprint.workingDays[sprint.workingDays.length - 1];
+  if (!lastDay) return [];
+  const off = new Set(vacations.flatMap((range) => expandDateRange(range.startDate, range.endDate)));
+  return [...off].filter((day) => day > lastDay && isWorkingDay(day)).sort();
+};
+
+/**
  * Reserved hours of one person on the days they work: a day off also drops that day's meetings, so a day off never
  * costs more than one day.
  */

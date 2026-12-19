@@ -281,7 +281,8 @@ export function HelpDocs() {
           <li>
             Each row shows reserved hours, days off, planner hours, Jira hours here and on squads that borrow the person, what is left and
             anything over capacity. Above each bar is the time still free (or how far over). Click a person&apos;s Reserved hours to see their hours step by step (sprint, days off, meetings, tasks from the planner and from Jira, hours left) and day by day (each day&apos;s meetings and the hours free for tasks). A 🚩 and a red row mean nothing is left. <strong>Days off</strong> opens the person&apos;s
-            vacation dialog.
+            vacation dialog. Only days off inside the current sprint count; later ones show as &quot;+N after this sprint&quot;. When the
+            squad&apos;s sprint has ended, a warning links to Start New Sprint on the Dashboard.
           </li>
           <li>
             Borrowed people count on their home squad: their reserved hours and days off are there, and their Jira hours on

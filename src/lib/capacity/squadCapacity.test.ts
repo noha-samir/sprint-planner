@@ -2,7 +2,13 @@
 import { describe, expect, it } from "vitest";
 import type { ReservedActivity } from "./activities";
 import type { CapacitySprint } from "./capacity";
-import { buildSquadCapacity, capacitySprintFromConfig, storyHoursByPerson, type CapacityRosterPerson } from "./squadCapacity";
+import {
+  buildSquadCapacity,
+  capacitySprintFromConfig,
+  daysOffAfterSprint,
+  storyHoursByPerson,
+  type CapacityRosterPerson,
+} from "./squadCapacity";
 import type { Config } from "@/lib/scheduler/types";
 
 const sprint: CapacitySprint = {
@@ -295,5 +301,23 @@ describe("planning days and whole-sprint days off", () => {
     const empty = { ...sprint, workingDays: [], planningDay: "" };
     const result = buildSquadCapacity(empty, [person({ accountId: "be", name: "Avery" })], activities, {}, []);
     expect(result.rows[0].capacity).toMatchObject({ available: 0, reserved: 0, overCapacity: 0 });
+  });
+});
+
+describe("daysOffAfterSprint", () => {
+  const weekday = (day: string) => ![5, 6].includes(new Date(`${day}T00:00:00Z`).getUTCDay());
+
+  it("lists working days off after the sprint, each once, and leaves out earlier days, weekends and holidays", () => {
+    const ranges = [
+      { startDate: "2026-12-01", endDate: "2026-12-03" },
+      { startDate: "2026-12-24", endDate: "2026-12-29" },
+      { startDate: "2026-12-28", endDate: "2026-12-28" },
+    ];
+    const holiday = (day: string) => weekday(day) && day !== "2026-12-29";
+    expect(daysOffAfterSprint(sprint, ranges, holiday)).toEqual(["2026-12-27", "2026-12-28"]);
+  });
+
+  it("is empty for a sprint without working days", () => {
+    expect(daysOffAfterSprint({ ...sprint, workingDays: [] }, [{ startDate: "2026-12-27", endDate: "2026-12-27" }], weekday)).toEqual([]);
   });
 });

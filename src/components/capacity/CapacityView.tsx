@@ -5,6 +5,7 @@
  * with hours lent to other squads), what is left for story work, and a red flag when nothing is left.
  */
 import { Fragment, useMemo, useState } from "react";
+import Link from "next/link";
 import { format, parseISO } from "date-fns";
 import { PersonTitleTag } from "@/components/common/PersonTitleTag";
 import { PersonVacationDialog } from "@/components/resources/PersonVacationDialog";
@@ -12,6 +13,9 @@ import { useCanEditVacation } from "@/components/resources/useCanEditVacation";
 import { ACTIVITY_TRACK_LABELS, CAPACITY_LEVEL_LABELS } from "@/lib/capacity/activities";
 import { formatHours, CapacityBreakdown, UsageBar, UsageLegend } from "@/components/capacity/capacityParts";
 import { useSquadCapacity } from "@/components/capacity/useSquadCapacity";
+import { useDaysPastSprintEnd } from "@/components/tasks/useDaysPastSprintEnd";
+import { daysOffAfterSprint } from "@/lib/capacity/squadCapacity";
+import { isVacationWorkingDay } from "@/lib/planner/personCapacity";
 import { refreshSquadPeople } from "@/lib/planner/squadPeopleClient";
 
 const formatDay = (value: string) => {
@@ -45,6 +49,7 @@ export function CapacityView() {
   const squadHeaders = useMemo((): Record<string, string> => (activeSquadId ? { "x-squad-id": activeSquadId } : {}), [activeSquadId]);
   const [vacationAccountId, setVacationAccountId] = useState<string | null>(null);
   const [openReservedId, setOpenReservedId] = useState<string | null>(null);
+  const daysPastSprintEnd = useDaysPastSprintEnd();
 
   const vacationPerson = peopleBody?.people.find((person) => person.accountId === vacationAccountId && !person.borrowed) ?? null;
   const firstDay = sprint.workingDays[0];
@@ -95,6 +100,16 @@ export function CapacityView() {
           leave on a planning day is not free either (the board books no story work there). Managers count reserved
           activities only. It never goes below 0; anything beyond is over capacity. 🚩 = nothing left.
         </p>
+        {daysPastSprintEnd > 0 ? (
+          <p className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900" role="status">
+            This squad&apos;s sprint ended {daysPastSprintEnd === 1 ? "yesterday" : `${daysPastSprintEnd} days ago`}. Capacity
+            still shows that sprint, so days off after it are not counted yet.{" "}
+            <Link href="/" className="font-medium underline underline-offset-2">
+              Start New Sprint on the Dashboard
+            </Link>{" "}
+            to count the next one.
+          </p>
+        ) : null}
         {jiraError ? <p className="text-sm text-rose-700">{jiraError}</p> : null}
         {settingsError ? <p className="text-sm text-rose-700">{settingsError}</p> : null}
         {jira?.warnings.length ? <p className="text-sm text-amber-700">Not read: {jira.warnings.join(" · ")}</p> : null}
@@ -165,6 +180,9 @@ export function CapacityView() {
                   const flagged = Boolean(row.capacity?.flagged);
                   const lentTotal = row.lent.reduce((sum, item) => sum + item.hours, 0);
                   const person = peopleBody?.people.find((item) => item.accountId === row.accountId && !item.borrowed);
+                  const laterDaysOff = person
+                    ? daysOffAfterSprint(sprint, person.vacations, (day) => isVacationWorkingDay(config, day))
+                    : [];
                   return (
                     <Fragment key={row.accountId}>
                       <tr
@@ -194,7 +212,17 @@ export function CapacityView() {
                           )}
                         </td>
                         <td className="px-2 py-1.5">{row.track ? ACTIVITY_TRACK_LABELS[row.track] : "Other"}</td>
-                        <td className="px-2 py-1.5 text-right">{row.vacationDays}</td>
+                        <td className="px-2 py-1.5 text-right">
+                          {row.vacationDays}
+                          {laterDaysOff.length > 0 ? (
+                            <span
+                              className="block whitespace-nowrap text-[11px] text-slate-500"
+                              title={`Not counted in this sprint:\n${laterDaysOff.map((day) => formatDay(day)).join("\n")}`}
+                            >
+                              +{laterDaysOff.length} after this sprint
+                            </span>
+                          ) : null}
+                        </td>
                         <td className="px-2 py-1.5 text-right">
                           {row.capacity ? (
                             <button
