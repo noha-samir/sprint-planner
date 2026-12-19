@@ -3,7 +3,7 @@
 /** Modals to create or edit a squad and to set its first sprint start. */
 import { useState, type ReactNode } from "react";
 import { todayDateKey } from "@/lib/scheduler/calendar";
-import { SQUAD_GROUP_AVATAR, SQUAD_ICON_CHOICES } from "@/lib/ui/squadIcon";
+import { SQUAD_GROUP_AVATAR, SQUAD_ICON_GROUPS } from "@/lib/ui/squadIcon";
 
 type ShellProps = {
   title: string;
@@ -111,25 +111,32 @@ export function SquadFormModal({ open, mode, initial, takenIcons = {}, onClose, 
           >
             <span className="text-lg">{SQUAD_GROUP_AVATAR}</span> No icon (group avatar)
           </button>
-          <div className="grid grid-cols-8 gap-1">
-          {SQUAD_ICON_CHOICES.map((choice) => {
-            const takenBy = takenIcons[choice];
-            return (
-              <button
-                key={choice}
-                type="button"
-                role="radio"
-                aria-checked={icon === choice}
-                aria-label={takenBy ? `${choice} (used by ${takenBy})` : choice}
-                title={takenBy ? `Used by ${takenBy}` : undefined}
-                disabled={Boolean(takenBy)}
-                className={`squad-icon-choice ${icon === choice ? "squad-icon-choice-on" : ""}`}
-                onClick={() => setIcon(choice)}
-              >
-                {choice}
-              </button>
-            );
-          })}
+          <div className="grid grid-cols-2 gap-x-3 gap-y-1.5">
+            {SQUAD_ICON_GROUPS.map((group) => (
+              <div key={group.label}>
+                <div className="mb-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-500">{group.label}</div>
+                <div className="grid grid-cols-4 gap-1">
+                  {group.icons.map(({ icon: choice, name: choiceName }) => {
+                    const takenBy = takenIcons[choice];
+                    return (
+                      <button
+                        key={choice}
+                        type="button"
+                        role="radio"
+                        aria-checked={icon === choice}
+                        aria-label={takenBy ? `${choiceName} (used by ${takenBy})` : choiceName}
+                        title={takenBy ? `${choiceName}: used by ${takenBy}` : choiceName}
+                        disabled={Boolean(takenBy)}
+                        className={`squad-icon-choice ${icon === choice ? "squad-icon-choice-on" : ""}`}
+                        onClick={() => setIcon(choice)}
+                      >
+                        {choice}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
           </div>
         </div>
       </fieldset>

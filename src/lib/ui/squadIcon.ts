@@ -3,12 +3,73 @@
  * each icon belongs to one squad only. Squads without one show the group avatar.
  */
 
-/** The fixed set a super admin picks from. */
-export const SQUAD_ICON_CHOICES = [
-  "🧩", "🚀", "🛠️", "📦", "⚡", "🧠", "🌊", "🎯",
-  "🔥", "🌟", "🦊", "🐙", "🦉", "🐝", "🌵", "🍀",
-  "🎨", "🔭", "🧭", "🛰️", "🏔️", "⚙️", "💎", "🎲",
-] as const;
+/** A themed group of icons in the picker. */
+export type SquadIconGroup = { label: string; icons: ReadonlyArray<{ icon: string; name: string }> };
+
+/** The icons a super admin picks from, in themed groups (shown as rows in the picker). */
+export const SQUAD_ICON_GROUPS: readonly SquadIconGroup[] = [
+  {
+    label: "Ideas",
+    icons: [
+      { icon: "💡", name: "New idea" },
+      { icon: "🧠", name: "Thinking" },
+      { icon: "🚀", name: "Launch" },
+      { icon: "🔬", name: "Research" },
+    ],
+  },
+  {
+    label: "Money",
+    icons: [
+      { icon: "💰", name: "Money" },
+      { icon: "💳", name: "Payments" },
+      { icon: "💵", name: "Cash" },
+      { icon: "🏦", name: "Bank" },
+    ],
+  },
+  {
+    label: "Growth",
+    icons: [
+      { icon: "📈", name: "Growth" },
+      { icon: "🌱", name: "Growing" },
+      { icon: "🌳", name: "Tree" },
+      { icon: "🎯", name: "Target" },
+    ],
+  },
+  {
+    label: "Delivery",
+    icons: [
+      { icon: "🛵", name: "Scooter" },
+      { icon: "🚚", name: "Truck" },
+      { icon: "📦", name: "Shipment" },
+      { icon: "🗺️", name: "Route" },
+    ],
+  },
+  {
+    label: "Building",
+    icons: [
+      { icon: "🧩", name: "Puzzle" },
+      { icon: "⚙️", name: "Engine" },
+      { icon: "🔌", name: "Integration" },
+      { icon: "🤝", name: "Partners" },
+    ],
+  },
+  {
+    label: "Reach",
+    icons: [
+      { icon: "📊", name: "Data" },
+      { icon: "🌍", name: "Ecosystem" },
+      { icon: "🛡️", name: "Security" },
+      { icon: "🧭", name: "Compass" },
+    ],
+  },
+];
+
+/** The fixed set a super admin picks from (every icon of SQUAD_ICON_GROUPS, in order). */
+export const SQUAD_ICON_CHOICES: readonly string[] = SQUAD_ICON_GROUPS.flatMap((group) => group.icons.map((item) => item.icon));
+
+/** The short name of an icon (for hover text and screen readers); the icon itself when it is not a choice. */
+export const squadIconName = (icon: string): string =>
+  SQUAD_ICON_GROUPS.flatMap((group) => group.icons).find((item) => item.icon === icon)?.name ?? icon;
 
 /** Shown for a squad with no icon picked: a group avatar (not one of the choices, so any number of squads can show it). */
 export const SQUAD_GROUP_AVATAR = "👥";
