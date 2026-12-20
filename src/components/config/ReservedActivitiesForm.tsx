@@ -185,9 +185,14 @@ export function ReservedActivitiesForm({
       ) : null}
 
       {draft ? (
-        <div className="overflow-x-auto">
+        <div
+          className="max-h-[65vh] overflow-auto rounded-lg border border-slate-200"
+          role="region"
+          aria-label="Reserved activities list"
+          tabIndex={0}
+        >
           <table className="min-w-[1100px] text-left text-[13px]">
-            <thead className="text-[12px] text-slate-500">
+            <thead className="sticky top-0 z-10 bg-slate-100 text-[12px] text-slate-600 shadow-[0_1px_0_0_var(--color-slate-300)]">
               <tr>
                 <th className="px-1 py-1 font-medium">Activity</th>
                 <th className="px-1 py-1 font-medium">Group</th>
