@@ -26,6 +26,10 @@ export const isManagerLevel = (level: CapacityLevel | null | undefined): boolean
 export const ACTIVITY_TRACKS = ["all", "be", "fe", "mobile", "qa"] as const;
 export type ActivityTrack = (typeof ACTIVITY_TRACKS)[number];
 
+/** A person's track (every track but "all"), in display order. */
+export const PERSON_TRACKS = ["be", "fe", "mobile", "qa"] as const;
+export type PersonTrack = (typeof PERSON_TRACKS)[number];
+
 export const ACTIVITY_TRACK_LABELS: Record<ActivityTrack, string> = {
   all: "All",
   be: "BE",
@@ -97,7 +101,8 @@ export type ReservedActivity = {
   id: string;
   name: string;
   group: ActivityGroup;
-  appliesTo: ActivityTrack;
+  /** Tracks that take part, in display order; empty = everyone (people without a track too). */
+  tracks: PersonTrack[];
   when: ActivityWhen;
   /** One-day activities: the working day of the sprint it falls on (1 = first working day). */
   day?: number;
@@ -108,6 +113,24 @@ export type ReservedActivity = {
 
 const oneOf = <T extends string>(values: readonly T[], value: unknown, fallback: T): T =>
   typeof value === "string" && (values as readonly string[]).includes(value) ? (value as T) : fallback;
+
+/**
+ * An activity's tracks from stored or submitted JSON: the `tracks` list, or (lists saved before several tracks)
+ * the single `appliesTo` track. All four tracks, "all" or nothing mean everyone (empty list).
+ */
+export const normalizeActivityTracks = (tracks: unknown, legacyAppliesTo?: unknown): PersonTrack[] => {
+  const picked = Array.isArray(tracks)
+    ? tracks
+    : typeof legacyAppliesTo === "string" && legacyAppliesTo !== "all"
+      ? [legacyAppliesTo]
+      : [];
+  const known = PERSON_TRACKS.filter((track) => picked.includes(track));
+  return known.length === PERSON_TRACKS.length ? [] : known;
+};
+
+/** "All" or the tracks joined ("BE + Mobile"). */
+export const activityTracksLabel = (tracks: readonly PersonTrack[]): string =>
+  tracks.length === 0 ? ACTIVITY_TRACK_LABELS.all : tracks.map((track) => ACTIVITY_TRACK_LABELS[track]).join(" + ");
 
 const levelHours = (value: unknown): LevelHours | null => {
   if (!value || typeof value !== "object") return null;
@@ -139,7 +162,7 @@ export const normalizeReservedActivities = (value: unknown): ReservedActivity[] 
         id: row.id.trim(),
         name: row.name.trim(),
         group: oneOf(ACTIVITY_GROUPS, row.group, "team"),
-        appliesTo: oneOf(ACTIVITY_TRACKS, row.appliesTo, "all"),
+        tracks: normalizeActivityTracks(row.tracks, row.appliesTo),
         when,
         ...(when === "oneDay" ? { day } : {}),
         notes: typeof row.notes === "string" ? row.notes.trim() : "",

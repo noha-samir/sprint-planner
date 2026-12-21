@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   PULL_SUGGEST_INTERVAL_MS,
+  parseJiraIssueKey,
   storiesSafeToSuggestPull,
   tasksEligibleForPullSuggestion,
 } from "@/lib/tracker/shared";
@@ -10,6 +11,7 @@ import { usePlannerStore } from "@/store/usePlannerStore";
 import { useJiraSyncStore } from "@/store/useJiraSyncStore";
 import type { PullSuggestModel } from "./helpers";
 import { checkRemoteJiraChanges, searchMissingJiraStories } from "./jiraRequests";
+import { pullSuggestionAfterPull } from "./pullSuggestionAfterPull";
 
 /**
  * The current pull suggestion (null when there is none) and a way to hide it. A squad switch clears it.
@@ -42,6 +44,25 @@ export const usePullSuggestion = ({
     window.addEventListener("squad-switch-started", clearPullNotice);
     return () => window.removeEventListener("squad-switch-started", clearPullNotice);
   }, []);
+
+  // When any pull finishes (Pull all, a selection, or the banner's own Pull), drop what it handled: stories pulled
+  // without error and new tickets now on the board. A check that started before the pull is ignored.
+  useEffect(
+    () =>
+      useJiraSyncStore.subscribe((state, previous) => {
+        if (!previous.active || state.active || state.mode !== "pull") return;
+        const pulled = new Set(state.tasks.filter((task) => task.status === "ok").map((task) => task.taskId));
+        const boardKeys = new Set(
+          usePlannerStore
+            .getState()
+            .tasks.map((task) => parseJiraIssueKey(task.storyLink))
+            .filter((key): key is string => Boolean(key)),
+        );
+        pullSuggestRequestRef.current += 1;
+        setPullSuggest((current) => pullSuggestionAfterPull(current, pulled, boardKeys));
+      }),
+    [],
+  );
 
   /**
    * On dashboard open, and every 3 hours after that, offer to pull the stories Jira changed

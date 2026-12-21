@@ -3,7 +3,6 @@ import type { Task } from "@/lib/scheduler/types";
 import {
   buildJiraSyncedFields,
   buildRevertToJiraPatch,
-  formatJiraPendingChangesHint,
   listJiraPendingChanges,
   normalizeJiraSyncedFields,
 } from "./syncedFields";
@@ -151,25 +150,5 @@ describe("buildRevertToJiraPatch", () => {
 
     expect(patch).toMatchObject({ iosHours: 5, iosDevs: ["Morgan"], needsIos: true });
     expect(listJiraPendingChanges({ ...edited, ...patch })).toEqual([]);
-  });
-});
-
-describe("formatJiraPendingChangesHint", () => {
-  const changes = listJiraPendingChanges({ ...syncedTask(), qcHours: 0 });
-
-  it("explains the change and how to fix it for editors", () => {
-    const hint = formatJiraPendingChangesHint(changes, "01 Oct 13:20", true);
-    expect(hint).toContain("last synced 01 Oct 13:20");
-    expect(hint).toContain("• Testing (QC) hours: 3h → 0h");
-    expect(hint).toContain("Click to push this story now");
-    expect(hint).toContain("one Jira subtask for each BE, FE, and Mobile person");
-  });
-
-  it("tells viewers an editor must push and caps long lists", () => {
-    const many = Array.from({ length: 10 }, (_, index) => ({ ...changes[0], label: `Field ${index}` }));
-    const hint = formatJiraPendingChangesHint(many, null, false);
-    expect(hint).not.toContain("last synced");
-    expect(hint).toContain("…and 2 more");
-    expect(hint).toContain("An editor needs to push this story");
   });
 });

@@ -90,9 +90,14 @@ const plural = (count: number, word: string) => `${count} ${word}${count === 1 ?
 const activityTiming = (share: ReservedActivityShare): string => {
   if (share.daysWorked === 0) return share.days === 1 ? "off that day" : "off all those days";
   if (share.date && share.when !== "dailyExceptPlanning" && share.when !== "spread") return dayLabel(share.date);
-  return share.when === "dailyExceptPlanning"
-    ? `${plural(share.daysWorked, "day")}`
-    : `over ${plural(share.daysWorked, "day")}`;
+  if (share.when === "dailyExceptPlanning") {
+    return `${formatDuration(share.hours / share.days)} a day × ${plural(share.daysWorked, "day")}`;
+  }
+  // Spread: the sprint's hours shared over the days; days off take their share away.
+  const daysOff = share.days - share.daysWorked;
+  return daysOff > 0 && share.droppedForDaysOff > 0
+    ? `${formatDuration(share.hours)} over ${plural(share.days, "day")}, less ${formatDuration(share.droppedForDaysOff)} for ${plural(daysOff, "day")} off`
+    : `${formatDuration(share.hours)} over ${plural(share.days, "day")}`;
 };
 
 /** What a day holds, in words: its own activities (planning day, last day) and the daily meetings. */
@@ -195,7 +200,9 @@ export function CapacityBreakdown({ row }: { row: HomeCapacityRow }) {
                     ) : null}
                     <li className={`flex items-baseline gap-2 ${skipped ? "text-slate-400" : "text-slate-700"}`}>
                       <span className={`shrink-0 ${skipped ? "line-through" : ""}`}>{share.name}</span>
-                      <span className="min-w-0 truncate text-slate-400">{activityTiming(share)}</span>
+                      <span className="min-w-0 truncate text-slate-400" title={activityTiming(share)}>
+                        {activityTiming(share)}
+                      </span>
                       <span className="min-w-4 flex-1 border-b border-dotted border-slate-200" aria-hidden />
                       <span className="shrink-0 tabular-nums">{skipped ? "—" : formatDuration(share.counted)}</span>
                     </li>
@@ -294,15 +301,21 @@ export function CapacityBreakdown({ row }: { row: HomeCapacityRow }) {
             </tbody>
           </table>
           <StepLine strong label="Free for tasks in the sprint" value={formatDuration(freeTotal)} valueClass="text-emerald-700" />
-          <p className="mt-0.5 text-slate-500">
-            {row.jiraIgnored
-              ? "Task hours aren't counted for managers, so these free hours stay free."
-              : `Tasks (planner ${formatDuration(capacity.planner)} + Jira ${formatDuration(capacity.jira)} = ${formatDuration(tasksTotal)}) ${
-                  over
-                    ? `need more than these free hours: over by ${formatDuration(capacity.overCapacity)}.`
-                    : `are worked in these free hours, leaving ${formatDuration(capacity.remaining)}.`
-                }`}
-          </p>
+          {row.jiraIgnored ? (
+            <p className="mt-0.5 text-slate-500">Task hours aren&apos;t counted for managers, so these free hours stay free.</p>
+          ) : (
+            <p className="mt-1 rounded-md bg-slate-50 px-2 py-1 font-medium text-slate-700" aria-label="Free minus tasks">
+              Free {formatDuration(freeTotal)} − tasks {formatDuration(tasksTotal)}
+              <span className="font-normal text-slate-500">
+                {" "}
+                (planner {formatDuration(capacity.planner)} + Jira {formatDuration(capacity.jira)})
+              </span>{" "}
+              ={" "}
+              <span className={over || capacity.remaining <= 0 ? "text-rose-700" : "text-emerald-700"}>
+                {over ? `over by ${formatDuration(capacity.overCapacity)}` : `${formatDuration(capacity.remaining)} left`}
+              </span>
+            </p>
+          )}
         </section>
       </div>
     </div>

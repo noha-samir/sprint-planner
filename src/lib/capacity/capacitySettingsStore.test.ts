@@ -12,7 +12,7 @@ const row = (name: string) => ({
   id: name.toLowerCase(),
   name,
   group: "team",
-  appliesTo: "all",
+  tracks: [],
   when: "spread",
   notes: "",
   hours: { junior: { hours: 1, per: "sprint" }, senior: null, staff: null, engineeringManager: null },

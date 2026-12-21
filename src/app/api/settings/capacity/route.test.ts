@@ -27,7 +27,7 @@ const activity: ReservedActivity = {
   id: "standup",
   name: "Standup",
   group: "ceremony",
-  appliesTo: "all",
+  tracks: [],
   when: "dailyExceptPlanning",
   notes: "",
   hours: {

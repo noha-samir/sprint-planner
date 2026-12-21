@@ -20,6 +20,7 @@ import { resolveIsEmStory } from "./emStoryFlag";
 import { resolveIsPmStory } from "@/lib/planner/pmStoryFlag";
 import { isStandaloneIssueType, isTechnicalTaskIssueType } from "@/lib/planner/taskIssueFilters";
 import { fetchIssueFields, readSubtaskDetails } from "./pull/issueFields";
+import { otherSquadFromField, squadRestFieldId } from "./squadOptionMatch";
 import {
   engineeringAssigneeNames,
   extractJiraUserField,
@@ -37,12 +38,21 @@ export {
   withDiscoverWarning,
 } from "./bulkPullMessages";
 
+/** Pull message part for a Jira person this squad does not have (home or borrowed, or in the assignee map). */
+const NOT_IN_PEOPLE = "is not one of this squad's people (home or borrowed)";
+const ADD_IN_PEOPLE = "Add or borrow them in My People, then pull again.";
+
 export interface SyncTaskFromJiraResult {
   patch: Partial<Task>;
   jira: TaskJiraMeta;
   warnings: string[];
   /** Set when subtasks moved the parent status forward — Jira parent still needs a push. */
   statusFromChildren?: { from: string; to: string };
+  /**
+   * Set when Jira's Squad field gives the story to another squad (that squad's name). Nothing else is read and the
+   * patch is empty: the board removes the story.
+   */
+  otherSquad?: string;
 }
 
 export { resolveHoursForDiscoveredTask } from "./pull/discoveredHours";
@@ -75,6 +85,7 @@ export const syncTaskFromJira = async (
 
   const credentials = await requireJiraApiCredentials(scope?.squadId, scope?.email);
   const fieldIds = squadConfig.parentStoryFields;
+  const squadFieldId = squadRestFieldId(squadConfig.subtaskSquadFieldId ?? "");
   const parentFieldList = [
     "summary",
     "status",
@@ -85,10 +96,21 @@ export const syncTaskFromJira = async (
     fieldIds.testingEstimateHours,
     fieldIds.qcEngineer,
     fieldIds.productManager,
-  ].filter(Boolean);
+    squadFieldId,
+  ].filter((id): id is string => Boolean(id));
 
   const parentFields = await fetchIssueFields(credentials, parentIssueKey, parentFieldList);
   const warnings: string[] = [];
+
+  // Jira gives the story to another squad: nothing more is read; the board removes it (Push refuses it too).
+  const otherSquad =
+    squadFieldId && squadConfig.subtaskSquadOptionId?.trim()
+      ? otherSquadFromField(parentFields[squadFieldId], squadConfig.subtaskSquadOptionId)
+      : null;
+  if (otherSquad) {
+    const jira = task.jira ?? { parentIssueKey, lastPushedAt: null, subtasks: [] };
+    return { patch: {}, jira, warnings: [], otherSquad };
+  }
 
   const statusName = parentFields.status?.name?.trim();
   const status = statusName ? normalizeTaskStatus(statusName) : undefined;
@@ -159,7 +181,7 @@ export const syncTaskFromJira = async (
       const label = qcUser.displayName?.trim() || qcUser.accountId?.trim() || "unknown";
       jiraQcName = label;
       warnings.push(
-        `QC Engineer "${label}" from Jira is not on the Resources roster (or assignee map) — QC assignee was not updated`,
+        `QC engineer "${label}" in Jira ${NOT_IN_PEOPLE}, so the story's QC was not updated. ${ADD_IN_PEOPLE}`,
       );
     }
   }
@@ -177,7 +199,7 @@ export const syncTaskFromJira = async (
       const label = pmUser.displayName?.trim() || pmUser.accountId?.trim() || "unknown";
       jiraPmName = label;
       warnings.push(
-        `Product Manager "${label}" from Jira is not on the Resources roster (or assignee map) — PM assignee was not updated`,
+        `Product manager "${label}" in Jira ${NOT_IN_PEOPLE}, so the story's PM was not updated. ${ADD_IN_PEOPLE}`,
       );
     }
   } else if (
@@ -196,7 +218,7 @@ export const syncTaskFromJira = async (
         jiraPmName = matched.name;
       } else {
         warnings.push(
-          `Product Manager "${pmText}" from Jira is not on the Resources roster — PM assignee was not updated`,
+          `Product manager "${pmText}" in Jira ${NOT_IN_PEOPLE}, so the story's PM was not updated. ${ADD_IN_PEOPLE}`,
         );
       }
     }
@@ -242,7 +264,7 @@ export const syncTaskFromJira = async (
       } else if (!resolved) {
         const label = details.assignee.displayName?.trim() || details.assignee.accountId?.trim() || "unknown";
         warnings.push(
-          `${role.toUpperCase()} subtask ${key}: Jira assignee "${label}" is not on the Resources roster (or assignee map)`,
+          `${role.toUpperCase()} subtask ${key}: Jira assignee "${label}" ${NOT_IN_PEOPLE}. ${ADD_IN_PEOPLE}`,
         );
       }
       const status = childStatusByKey.get(key);

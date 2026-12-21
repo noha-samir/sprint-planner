@@ -66,6 +66,21 @@ describe("formatGroupedStoryMessages", () => {
 });
 
 describe("formatBulkPullSummary", () => {
+  it("lists stories removed because Jira gives them to another squad, apart from the pulled count", () => {
+    const summary = formatBulkPullSummary({
+      synced: 2,
+      failed: 0,
+      skipped: 0,
+      results: [
+        { taskId: "1", storyName: "Story A", ok: true },
+        { taskId: "2", storyName: "Story B", ok: true, otherSquad: "Squad B" },
+      ],
+    });
+    expect(summary).toContain("1 story pulled from Jira.");
+    expect(summary).toContain("removed from this board");
+    expect(summary).toContain("Story B (Squad B)");
+  });
+
   it("puts action failures under Errors and groups them", () => {
     const summary = formatBulkPullSummary({
       synced: 2,

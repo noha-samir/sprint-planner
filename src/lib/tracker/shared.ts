@@ -32,7 +32,7 @@ export { markSubtasksDone } from "@/lib/integrations/jira/subtaskDone";
 export { buildSubtaskStatusChips } from "@/lib/integrations/jira/subtaskStatusChips";
 export { PULL_SUGGEST_INTERVAL_MS, storiesSafeToSuggestPull, tasksEligibleForPullSuggestion, tasksForSuggestedPull } from "@/lib/integrations/jira/suggestPull";
 export type { PullSuggestStory } from "@/lib/integrations/jira/suggestPull";
-export { buildJiraSyncedFields, buildRevertToJiraPatch, formatJiraPendingChangesHint, formatRevertToJiraHint, listJiraPendingChanges, normalizeJiraSyncedFields } from "@/lib/integrations/jira/syncedFields";
+export { buildJiraSyncedFields, buildRevertToJiraPatch, formatRevertToJiraHint, listJiraPendingChanges, normalizeJiraSyncedFields } from "@/lib/integrations/jira/syncedFields";
 export type { JiraPendingChange } from "@/lib/integrations/jira/syncedFields";
 export { isTaskEligibleForJiraPull, isTaskEligibleForJiraSync, listBulkSyncLeftOutStories, resolveTaskForJiraSync } from "@/lib/integrations/jira/syncEligibility";
 export type { BulkSyncLeftOutStory } from "@/lib/integrations/jira/syncEligibility";

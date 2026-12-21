@@ -236,3 +236,16 @@ export const peopleFromResources = (resources: Resource[]): PlannerPersonRef[] =
     nickname: resource.nickname,
     type: resource.type,
   }));
+
+/**
+ * The QC engineer Jira holds for a story (last pull or push) when that person is not one of this squad's people:
+ * Pull could not set them on the story. Null when Jira has nobody, or the person is on the roster.
+ * @param task - Planner task (its Jira snapshot).
+ * @param resources - This squad's people (home and borrowed).
+ */
+export const jiraQcOutsideSquad = (task: Pick<Task, "jira" | "qcs">, resources: Resource[]): string | null => {
+  const name = task.jira?.syncedFields?.qcEngineer?.trim();
+  if (!name) return null;
+  if (task.qcs.some((qc) => qc.trim().toLowerCase() === name.toLowerCase())) return null;
+  return matchResourceByAssigneeLabel(name, resources) ? null : name;
+};

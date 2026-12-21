@@ -518,6 +518,7 @@ All routes are under `src/app/api/`. All except `/api/auth/*` need a session. Th
 | `/api/tracker/backlog/stories` | POST | Write | Move issues to the backlog |
 | `/api/tracker/stories/changes` | POST | Write | Which stories changed in the tracker (POST because the baselines are in the body) |
 | `/api/tracker/stories/discovery` | POST | Write | Find EM/PM stories in the tracker |
+| `/api/tracker/stories/squads` | POST | Write | Which of the given stories the tracker's Squad field gives to another squad (read only; up to 500 keys) |
 | `/api/tracker/stories/{taskId}/pull` | POST | Write | Pull one story |
 | `/api/tracker/stories/{taskId}/push` | POST | Write | Push one story |
 
@@ -608,6 +609,8 @@ All Jira calls live in [src/lib/integrations/jira/](src/lib/integrations/jira/) 
 | Push | Create/update sub-tasks, estimates, transitions |
 | Sprints | Jira Agile: open sprint, move issues |
 | Comments, @mentions | Issue comments, user search |
+| Squad check | `key in (…)` searches (100 keys each) reading only the Squad field: on Dashboard open, every 3 hours, for new links, on Pull and before Push. A story whose field does not include this squad's option is removed from the board (Push refuses it with 409). Empty field = kept |
+| Write errors | A refused create, update or status change (400, 409, 422) shows Jira's own reasons (`errorMessages` and per-field `errors`, at most 4, 200 characters each; never the raw body); other failures keep the safe message (`jiraWriteErrorMessage` in `jiraErrors.ts`) |
 | Capacity page hours | One search per squad (`Tracker.capacity.openSprintHours` → `loadOpenSprintHours`, read only): every issue in the open sprint with the squad's Squad field, epics left out; statuses filtered after the search (`CAPACITY_COUNTED_STATUSES`: Ready for Development, To Do, In Progress, Ready for Review, In/Initial/Final Review, Staging, Ready for Testing, Testing, UAT, Ready for Production, Production). Development hours (Development Estimate, else Original Estimate) → assignee; testing hours (Testing Estimate) → QC Engineer (user field). A parent is counted through its sub-tasks when they carry that kind of hours. Engineering managers and senior EMs: Jira ignored. Saved in `CapacityJiraHours` (`subtaskCount` = issues counted); a refresh within a minute reuses the last read |
 
 **The Tracker seam.** Jira is wrapped so it can be replaced:
@@ -715,6 +718,7 @@ Still open:
 - [ ] A-9 `pg` warns that one connection runs two queries at once (inside Prisma's driver adapter); matters when moving to `pg` 9
 - [ ] A-12 "To Do" and "Discoped" cannot be renamed (by design for now)
 - [ ] T-8 Push, Pull and subtasks end to end need a test Jira site (the live Jira is never used for tests)
+- [ ] J-1 Check the 3 new required Jira fields: that they exist and are filled on our stories, and what happens when Push moves a story's status (Jira refuses a transition that misses a required field; Push now shows Jira's reason, but does not fill those fields)
 
 Done: **Capacity page** (replaces the reserved-hours sheet).
 
@@ -750,6 +754,7 @@ Done: **Capacity page** (replaces the reserved-hours sheet).
 - ✅ Reserved activities: a new "One day of the sprint" choice puts the whole activity on the working day you pick (day 1 = first working day; a day past the sprint's end becomes the last day), e.g. a 1-1. Activities are ordered and grouped by when they happen (last day → planning day → one day → every day → spread) in Squad → Sprint and in each person's Reserved breakdown, with the hours of each group; ↑/↓ move within a group; hours under an hour also show in minutes (0.5 h a day = 30 min a day). The list scrolls in its own box under a fixed header row (Activity, Group, Applies to, When, the levels, Notes). Stored in the same JSON list (`day` field), no migration (19 Dec).
 - ✅ Capacity: when the squad's sprint has ended, a warning links to Start New Sprint on the Dashboard (Capacity still shows the old sprint); each person's Days off shows "+N after this sprint" for working days off after the sprint, with the dates on hover (`daysOffAfterSprint` in `squadCapacity.ts`; the dashboard's sprint-ended check is shared as `useDaysPastSprintEnd`) (19 Dec).
 - ✅ Status rename without a false "Needs push" (A-11, 21 Dec): renaming a story status in Sprint settings also renames it in each Jira-linked story's stored copy of what Jira last held, in the same save, so those stories no longer show "Needs push" until the next pull. No migration.
+- ✅ Owner's 16-point list (21 Dec): **Other squad's stories** are removed from the board (soft delete) when Jira's Squad field names another squad, checked on Dashboard open, every 3 hours, on Pull and for every new link (a typed, pasted, bulk-inserted or imported link to another squad's story is cleared from the row); Push refuses them on the server; a message lists them (`useJiraSquadCheck`, `POST /api/tracker/stories/squads`, `storySquads.ts`). **Jira push errors** show Jira's own reasons. **QC not in your people**: clearer Pull message and a mark in the story's QC cell. **Default sort**: Production → Ready for Production → UAT → Staging first, then the previous order. **Estimates**: the summary area opens that row's editor; Bug/Task/Technical Task rows added in the planner can be edited until linked to Jira. **Needs push** hover text is short. **Pull all** clears the pull banner. **Reserved activities**: several tracks per activity (stored as `tracks`; lists saved with one `appliesTo` track are read as before), day buttons for one-day activities, each person's breakdown explains every line (spread hours minus days off) and sums up free − tasks = left. **Sprint settings**: a super admin edits this sprint's start and end dates; a squad whose working day differs from the shared one shows both. **My People**: the EM box no longer overlaps; senior EMs get the same box. Capacity 🔋 and Timeline 📅 icons; the sidebar Squad entry only opens its list. No migration.
 - ✅ Dashboard table split (A-10, 21 Dec): `TaskTable.tsx` 2,116 → 1,377 lines. Its filters, popups, pull banner, "needs push" and PM flags are hooks in `src/components/tasks/taskTable/use*.ts`; nothing changes on screen. `npm run lint` is now clean.
 - ✅ Capacity review fixes (19 Dec): planning days (every one in sprints longer than two weeks) have no story work, so what their meetings leave is not counted as free (shown as "Planning day, no story work"); someone off the whole sprint is not flagged; a sprint with no working days has no meetings; Jira hours are read for the squad's current sprint (the one most board stories are in) instead of every open sprint; a saved Jira read older than the sprint start is read again by itself; a slow load no longer overwrites a fresh refresh; lent hours show when they were read; boards take lent hours off home people and give borrowed people only the hours their squad was given, skipping their home days off; tiny remainders show as 0 h; the person dialog explains why past-development stories still count on Capacity.
 - ✅ Squads with no icon picked show the group avatar 👥 (in Add squad and Edit squad you pick an icon or leave the avatar) (16 Dec).
@@ -862,6 +867,6 @@ Done: **Capacity page** (replaces the reserved-hours sheet).
 4. ✅ **Batch 4 (Medium):** A-2 settings, E-5 endpoint layout, P-4 to P-7, S-5 to S-9, A-3
 5. ✅ **Batch 5:** A-1 tracker interface, A-4 splits, docs and comments, Low items
 6. ✅ **Batch 6 (14 Dec):** API 401/403, A-2 settings and squad ids (D-11), A-8, TaskTable and store splits, T-6 and T-7, E-7 and E-8
-7. ⏳ **Later:** P-9, P-10, A-9, A-12, T-8
+7. ⏳ **Later:** P-9, P-10, A-9, A-12, T-8, J-1
 
 Each batch: explain → change → tests, typecheck, build → staging → merge to `master`.

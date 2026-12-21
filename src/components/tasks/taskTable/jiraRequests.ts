@@ -91,6 +91,31 @@ export const searchMissingJiraStories = async (
 };
 
 /**
+ * Ask Jira which of these stories its Squad field gives to another squad.
+ * @param issueKeys - Story keys (or links).
+ * @returns Issue key → other squad name (null when it is this squad), {} when the squad has no Squad field set up,
+ * or null when the check failed.
+ */
+export const checkStorySquads = async (
+  squadId: string,
+  issueKeys: string[],
+): Promise<Record<string, string | null> | null> => {
+  if (issueKeys.length === 0) return {};
+  try {
+    const response = await fetch("/api/tracker/stories/squads", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-squad-id": squadId },
+      body: JSON.stringify({ issueKeys }),
+    });
+    if (!response.ok) return null;
+    const body = (await response.json()) as { configured?: boolean; otherSquadByKey?: Record<string, string | null> };
+    return body.configured ? (body.otherSquadByKey ?? {}) : {};
+  } catch {
+    return null;
+  }
+};
+
+/**
  * Ask Jira which stories changed after our last pull/push.
  * @returns Changed stories, or null when the check failed (push can still continue after confirm).
  */

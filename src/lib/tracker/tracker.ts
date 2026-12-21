@@ -26,6 +26,7 @@ import type { verifyJiraEmailAndApiKey } from "@/lib/integrations/jira/signIn";
 import type { syncTaskFromJira } from "@/lib/integrations/jira/pullFromJira";
 import type { syncTaskToJira } from "@/lib/integrations/jira/pushSubtasks";
 import type { findRemoteJiraChanges } from "@/lib/integrations/jira/remoteChanges";
+import type { findOtherSquadStories } from "@/lib/integrations/jira/storySquads";
 import type { fetchJiraUserByAccountId, searchJiraUsers } from "@/lib/integrations/jira/userSearch";
 
 /**
@@ -59,6 +60,8 @@ export interface Tracker {
     push: typeof syncTaskToJira;
     /** Stories changed in the tracker since the board last synced them. */
     findRemoteChanges: typeof findRemoteJiraChanges;
+    /** Stories the tracker gives to another squad (its Squad field), by issue key. */
+    findOtherSquads: typeof findOtherSquadStories;
     /** EM stories in the open sprint, leftovers and the EM's backlog that are not on the board. */
     discoverEmStories: typeof discoverEmStoriesFromJira;
     /** Standalone tasks (bugs, tasks, spikes) the board does not have yet. */

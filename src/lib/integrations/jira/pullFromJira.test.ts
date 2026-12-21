@@ -212,6 +212,52 @@ describe("syncTaskFromJira", () => {
     vi.unstubAllGlobals();
   });
 
+  it("stops and names the other squad when Jira's Squad field gives the story to another squad", async () => {
+    mockedListParentSubtasks.mockClear();
+    const config = defaultSquadJiraConfig();
+    config.subtaskSquadFieldId = "customfield_100";
+    config.subtaskSquadOptionId = "5";
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({
+        ok: true,
+        json: async () => ({
+          fields: { status: { name: "In Progress" }, customfield_100: { id: "7", value: "Squad B" } },
+        }),
+      })),
+    );
+
+    const result = await syncTaskFromJira(baseTask(), config);
+
+    expect(result.otherSquad).toBe("Squad B");
+    expect(result.patch).toEqual({});
+    expect(result.jira.parentIssueKey).toBe("BR-1");
+    expect(mockedListParentSubtasks).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
+
+  it("pulls as usual when the Squad field names this squad", async () => {
+    mockedListParentSubtasks.mockResolvedValueOnce([]);
+    const config = defaultSquadJiraConfig();
+    config.subtaskSquadFieldId = "customfield_100";
+    config.subtaskSquadOptionId = "5";
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({
+        ok: true,
+        json: async () => ({
+          fields: { status: { name: "In Progress" }, customfield_100: [{ id: "5", value: "Squad A" }] },
+        }),
+      })),
+    );
+
+    const result = await syncTaskFromJira(baseTask(), config);
+
+    expect(result.otherSquad).toBeUndefined();
+    expect(result.patch.status).toBe("In Progress");
+    vi.unstubAllGlobals();
+  });
+
   it("replaces the dashboard story name with the Jira summary", async () => {
     mockedListParentSubtasks.mockResolvedValueOnce([]);
     vi.stubGlobal(

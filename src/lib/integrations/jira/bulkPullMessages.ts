@@ -25,6 +25,8 @@ export interface BulkPullTaskResult {
   error?: string;
   /** Parent status moved forward from subtask statuses — needs a push to Jira. */
   statusFromChildren?: { from: string; to: string };
+  /** Jira's Squad field gives the story to this squad instead: the board removed it. */
+  otherSquad?: string;
 }
 
 export interface BulkPullFromJiraResult {
@@ -103,13 +105,27 @@ export const formatBulkPullSummaryModel = (result: BulkPullFromJiraResult): Bulk
   const discopedRows = failedRows.filter((row) => row.error === JIRA_BULK_PULL_SKIP_REASON.DISCOPED);
   const jiraFailedRows = failedRows.filter((row) => row.error !== JIRA_BULK_PULL_SKIP_REASON.DISCOPED);
   const { actionFailures, softWarnings } = partitionMessages(collectRowMessages(result));
+  const otherSquadRows = result.results.filter((row) => row.ok && row.otherSquad);
+  const pulled = result.synced - otherSquadRows.length;
 
   const headline =
-    result.synced > 0
-      ? `${storyCountLabel(result.synced)} pulled from Jira.`
+    pulled > 0
+      ? `${storyCountLabel(pulled)} pulled from Jira.`
       : "No stories were pulled from Jira.";
 
   const model: BulkNotificationSummary = { headline, groups: [] };
+
+  if (otherSquadRows.length > 0) {
+    model.groups.push({
+      severity: "warning",
+      segments: [
+        { text: `${storyCountLabel(otherSquadRows.length)} ` },
+        { text: "removed from this board", emphasis: true },
+        { text: ": Jira's Squad field gives them to another squad" },
+      ],
+      stories: otherSquadRows.map((row) => `${storyLabel(row)} (${row.otherSquad})`),
+    });
+  }
 
   if (noLink.length > 0) {
     model.groups.push({

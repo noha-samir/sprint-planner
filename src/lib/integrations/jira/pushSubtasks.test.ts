@@ -3,8 +3,10 @@ import type { Task } from "@/lib/scheduler/types";
 import {
   formatBulkSyncConfirmMessage,
   formatBulkSyncSummary,
+  refuseOtherSquadStory,
   syncTaskToJira,
 } from "./pushSubtasks";
+import { fetchIssueFields } from "./pull/issueFields";
 import { buildJiraSyncedFields } from "./syncedFields";
 import { defaultSquadJiraConfig } from "./types";
 
@@ -53,6 +55,10 @@ vi.mock("./userSearch", async () => {
   };
 });
 
+vi.mock("./pull/issueFields", () => ({
+  fetchIssueFields: vi.fn(async () => ({})),
+}));
+
 vi.mock("./syncIssueStatus", () => ({
   pushPlannerStatusToJira: vi.fn(async () => ({
     changed: false,
@@ -82,6 +88,32 @@ const baseTask = (overrides: Partial<Task> = {}): Task => ({
   bufferHours: 0,
   status: "To Do",
   ...overrides,
+});
+
+describe("refuseOtherSquadStory", () => {
+  const credentials = { siteUrl: "https://test.atlassian.net", email: "a@b.co", apiToken: "x" };
+  const squad = { subtaskSquadFieldId: "customfield_100", subtaskSquadOptionId: "5" };
+
+  it("refuses a story Jira gives to another squad, naming that squad", async () => {
+    vi.mocked(fetchIssueFields).mockResolvedValueOnce({ customfield_100: { id: "7", value: "Squad B" } });
+    await expect(refuseOtherSquadStory(credentials, squad, "ABC-1")).rejects.toMatchObject({
+      status: 409,
+      message: expect.stringContaining("ABC-1 belongs to Squad B in Jira"),
+    });
+  });
+
+  it("lets this squad's stories and stories with no Squad value through", async () => {
+    vi.mocked(fetchIssueFields).mockResolvedValueOnce({ customfield_100: { id: "5", value: "Squad A" } });
+    await expect(refuseOtherSquadStory(credentials, squad, "ABC-1")).resolves.toBeUndefined();
+    vi.mocked(fetchIssueFields).mockResolvedValueOnce({});
+    await expect(refuseOtherSquadStory(credentials, squad, "ABC-1")).resolves.toBeUndefined();
+  });
+
+  it("does not read Jira when the squad has no Squad field set up", async () => {
+    vi.mocked(fetchIssueFields).mockClear();
+    await refuseOtherSquadStory(credentials, { subtaskSquadFieldId: "", subtaskSquadOptionId: "5" }, "ABC-1");
+    expect(fetchIssueFields).not.toHaveBeenCalled();
+  });
 });
 
 describe("syncTaskToJira", () => {

@@ -6,6 +6,7 @@ import { createPortal } from "react-dom";
 import { type StoryPhase } from "@/lib/scheduler/currentPhase";
 import { mobileAppLabel, mobileAppName, NO_MOBILE_APP, pickableMobileApps } from "@/lib/settings/boardSettings";
 import { useBoardSettings } from "@/lib/settings/boardSettingsClient";
+import { jiraQcOutsideSquad } from "@/lib/planner/resourceIdentity";
 import {
   type MobileAppFlag,
   type Task,
@@ -63,6 +64,7 @@ export function EstimateCells({
   } = ctx;
   const { mobileApps } = useBoardSettings();
   const appName = mobileAppName(task.mobileApp, mobileApps);
+  const jiraQcOutside = jiraQcOutsideSquad(task, resources);
   return (
     <>
       <EstimateCell inline={inline} className="details-group-cell details-group-start min-w-0">
@@ -647,6 +649,14 @@ export function EstimateCells({
                 {assigneeLabel(name, resources)}
               </button>
             ))}
+            {jiraQcOutside ? (
+              <span
+                className="tag max-w-full truncate bg-amber-100 text-amber-900"
+                title={`QC engineer in Jira: ${jiraQcOutside}. Not one of this squad's people (home or borrowed), so Pull could not set them here. Add or borrow them in My People, then pull.`}
+              >
+                ⚠ Jira: {jiraQcOutside} · not in your people
+              </span>
+            ) : null}
           </div>
         </div>
       </EstimateCell>

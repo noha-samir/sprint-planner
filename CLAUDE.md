@@ -174,4 +174,4 @@ AUTH_SECRET=build-only-dummy npm run e2e -- --build [spec]         # e2e: build 
 
 Open items are tracked in README §17 ("Still open"): P-9 (connection pool under load), P-10 (load test from the
 production region), A-9 (`pg` concurrent-query warning), A-12 (To Do / Discoped names fixed), T-8 (push/pull e2e
-needs a test Jira site). Pick from there only when the owner asks; add new open items there, not here.
+needs a test Jira site), J-1 (the 3 new required Jira fields on status changes). Pick from there only when the owner asks; add new open items there, not here.

@@ -76,6 +76,8 @@ import { useMobileOptionsMenu } from "./taskTable/useMobileOptionsMenu";
 import { useNeedsPush } from "./taskTable/useNeedsPush";
 import { useOwnerFilter } from "./taskTable/useOwnerFilter";
 import { usePullSuggestion } from "./taskTable/usePullSuggestion";
+import { useJiraSquadCheck } from "./taskTable/useJiraSquadCheck";
+import { OtherSquadRemovedToast } from "./taskTable/OtherSquadRemovedToast";
 import { useSquadPmFlags } from "./taskTable/useSquadPmFlags";
 import { useStatusTypeFilters } from "./taskTable/useStatusTypeFilters";
 import { useStoryFieldsMenu } from "./taskTable/useStoryFieldsMenu";
@@ -143,6 +145,7 @@ export function TaskTable() {
   const { pushConflict, pushConfirm, askPushConflict, resolvePushConflict, askPushConfirm, resolvePushConfirm } =
     useJiraPushPrompts();
   const { pullSuggest, dismissPullSuggestion } = usePullSuggestion({ isEditor, hasHydrated, activeSquadId });
+  const { removedStories, refusedLinks, dismissSquadNotice } = useJiraSquadCheck({ isEditor, hasHydrated, activeSquadId });
   const [isMarkingProgress, setIsMarkingProgress] = useState(false);
   const [markProgressOpen, setMarkProgressOpen] = useState(false);
   const [zeroHourOpen, setZeroHourOpen] = useState(false);
@@ -1254,6 +1257,7 @@ export function TaskTable() {
           onDismiss={dismissPullSuggestion}
         />
       ) : null}
+      <OtherSquadRemovedToast removed={removedStories} refused={refusedLinks} onDismiss={dismissSquadNotice} />
       <JiraSyncBanner />
       <JiraSyncLoadingScreen />
       {pushConflict ? (

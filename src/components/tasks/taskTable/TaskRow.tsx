@@ -8,7 +8,8 @@ import {
   lastWorkingWeekday,
   weekdayName,
 } from "@/lib/scheduler/calendar";
-import { isJiraStoryLink, buildJiraIssueBrowseUrl, buildSubtaskStatusChips, JIRA_NEEDS_PUSH_TAG, formatJiraPendingChangesHint, formatRevertToJiraHint } from "@/lib/tracker/shared";
+import { isJiraStoryLink, buildJiraIssueBrowseUrl, buildSubtaskStatusChips, JIRA_NEEDS_PUSH_TAG, formatRevertToJiraHint } from "@/lib/tracker/shared";
+import { formatNeedsPushRowHint } from "./needsPushHint";
 import { issueTypeChipClass } from "@/lib/ui/issueTypeChip";
 import {
   isStandaloneIssueType,
@@ -118,14 +119,17 @@ export function TaskRow({ task, taskIndex, ctx }: { task: Task; taskIndex: numbe
   const needsMarkProgress = pendingMarkProgressIds.has(task.id);
   const pendingJiraChanges = pendingJiraChangesById.get(task.id);
   const needsPushHint = pendingJiraChanges
-    ? formatJiraPendingChangesHint(pendingJiraChanges, lastJiraSyncLabel(task), isEditor)
+    ? formatNeedsPushRowHint(pendingJiraChanges, lastJiraSyncLabel(task), isEditor)
     : "";
   const taskNumber = taskIndex + 1;
   const detailsRows = buildTaskDetailsSummaryRows(task);
   const detailsChips = buildTaskDetailsSummaryChips(task);
   const detailsExpanded = expandedDetailsTaskIdSet.has(task.id);
-  // Standalone issues (Bug/Task/…) have no role breakdown: always show their Dev/Testing chips.
-  const standaloneRow = isStandaloneIssueType(task.issueType);
+  // Standalone issues (Bug/Task/…) from Jira have no role breakdown: always show their Dev/Testing chips. One added
+  // in the planner and not linked to Jira yet is edited like a story (there is nowhere else to set its hours).
+  const standaloneRow =
+    isStandaloneIssueType(task.issueType) && Boolean(task.jira || isJiraStoryLink(task.storyLink));
+  const canOpenEstimates = !standaloneRow && !detailsColumnsVisible;
   const showEstimateColumns = !standaloneRow && detailsColumnsVisible;
   const showEstimatePanel = !standaloneRow && !detailsColumnsVisible && detailsExpanded;
   const subtaskCount = task.jira?.subtasks?.length ?? 0;
@@ -394,7 +398,23 @@ export function TaskRow({ task, taskIndex, ctx }: { task: Task; taskIndex: numbe
             onToggle={() => toggleDetailsExpanded(task.id)}
           />
         )}
-        <div className="task-details-cell">
+        <div
+          className={`task-details-cell${canOpenEstimates ? " cursor-pointer" : ""}`}
+          {...(canOpenEstimates
+            ? {
+                role: "button",
+                tabIndex: 0,
+                "aria-label": `Estimates of ${storyLabel}: ${detailsExpanded ? "close" : "open"} the editor`,
+                title: detailsExpanded ? "Close the estimates editor" : "Edit this story's estimates",
+                onClick: () => toggleDetailsExpanded(task.id),
+                onKeyDown: (event: React.KeyboardEvent) => {
+                  if (event.key !== "Enter" && event.key !== " ") return;
+                  event.preventDefault();
+                  toggleDetailsExpanded(task.id);
+                },
+              }
+            : {})}
+        >
           <div className="task-details-summary">
             <div
               className="task-details-chip-rows"

@@ -10,6 +10,7 @@ import {
   ACTIVITY_PER,
   ACTIVITY_TRACKS,
   ACTIVITY_MAX_DAY,
+  PERSON_TRACKS,
   ACTIVITY_WHEN,
 } from "@/lib/capacity/activities";
 import { readCapacitySettings, writeCapacitySettings } from "@/lib/capacity/capacitySettingsStore";
@@ -25,7 +26,9 @@ const settingsSchema = z.object({
         id: z.string().max(60),
         name: z.string().max(80),
         group: z.enum(ACTIVITY_GROUPS),
-        appliesTo: z.enum(ACTIVITY_TRACKS),
+        tracks: z.array(z.enum(PERSON_TRACKS)).max(PERSON_TRACKS.length).optional(),
+        /** Single track sent by a tab opened before several tracks; read when `tracks` is missing. */
+        appliesTo: z.enum(ACTIVITY_TRACKS).optional(),
         when: z.enum(ACTIVITY_WHEN),
         day: z.number().int().min(1).max(ACTIVITY_MAX_DAY).optional(),
         notes: z.string().max(300),

@@ -1,7 +1,6 @@
 import type { JiraSyncedFields, Task } from "@/lib/scheduler/types";
 import { isDiscopedTaskStatus } from "@/lib/scheduler/taskStatus";
 import { isTechnicalTaskIssueType } from "@/lib/planner/taskIssueFilters";
-import { PUSH_CREATES_NOTE } from "@/lib/planner/jiraTaskFlowCopy";
 import { isJiraStoryLink } from "./issueKey";
 
 type HoursField = "feHours" | "beHours" | "androidHours" | "iosHours" | "qcHours";
@@ -223,33 +222,5 @@ export const formatRevertToJiraHint = (changes: JiraPendingChange[]): string => 
   if (changes.length > MAX_HINT_CHANGES) {
     lines.push(`• …and ${changes.length - MAX_HINT_CHANGES} more`);
   }
-  return lines.join("\n");
-};
-
-/**
- * Hover text for a story that needs a push. Editors also see what the push will create in Jira.
- * @param changes - Output of listJiraPendingChanges (non-empty).
- * @param lastSyncedLabel - Formatted time of the last pull/push (e.g. "01 Oct 13:20"), or null.
- * @param canPush - Whether the viewer may push (adds the click hint).
- * @returns Multi-line text for the hover hint layer.
- */
-export const formatJiraPendingChangesHint = (
-  changes: JiraPendingChange[],
-  lastSyncedLabel: string | null,
-  canPush: boolean,
-): string => {
-  const since = lastSyncedLabel ? ` (last synced ${lastSyncedLabel})` : "";
-  const lines = [
-    `Needs push — changed in the planner since the last Jira sync${since}. Jira still shows the old values:`,
-    ...changes.slice(0, MAX_HINT_CHANGES).map((change) => `• ${change.label}: ${change.from} → ${change.to}`),
-  ];
-  if (changes.length > MAX_HINT_CHANGES) {
-    lines.push(`• …and ${changes.length - MAX_HINT_CHANGES} more`);
-  }
-  lines.push(
-    canPush
-      ? `Click to push this story now so Jira matches the planner. ${PUSH_CREATES_NOTE}`
-      : "An editor needs to push this story to update Jira.",
-  );
   return lines.join("\n");
 };

@@ -90,6 +90,9 @@ test("the super admin sees the shared settings under Squad → Sprint settings, 
   await expect(page.getByRole("heading", { name: "Mobile apps" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Story statuses" })).toBeVisible();
   await expect(page.getByLabel("Release ordering (stories without PO priority)")).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Save dates" })).toBeDisabled();
+  const tracks = page.getByRole("group", { name: "Daily standup applies to", exact: true });
+  await expect(tracks.getByRole("button", { name: "BE", exact: true })).toBeVisible();
   await expect(page.getByText("Development hours per day")).toHaveCount(0);
   await page.getByRole("button", { name: "Hide all" }).click();
   await expect(page.getByLabel("Name of Daily standup")).toBeHidden();
@@ -102,7 +105,10 @@ test("an EM sees every Sprint settings section read-only, release ordering inclu
   await expect(page.getByText("You can edit")).toHaveCount(1); // only the legend at the top
   await page.getByRole("button", { name: "Show all" }).click();
   await expect(page.getByLabel("Release ordering (stories without PO priority)")).toBeDisabled();
-  await expect(page.getByText("Only a super admin can change the release ordering.", { exact: false })).toBeVisible();
+  await expect(
+    page.getByText("Only a super admin can change this sprint's dates and release ordering.", { exact: false }),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Save dates" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Save reserved activities" })).toHaveCount(0);
 });
 

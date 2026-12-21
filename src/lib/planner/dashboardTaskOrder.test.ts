@@ -211,15 +211,28 @@ describe("dashboardTaskOrder", () => {
     ]);
   });
 
-  it("sorts default by Order before status", () => {
+  it("sorts default by release stage first, then Order before status", () => {
     const tasks = [
       task("uat-late", 4, "Zeta", "UAT"),
       task("uat-early", 1, "Alpha", "UAT"),
       task("todo-early", 1, null, "To Do"),
       task("todo-late", 9, null, "To Do"),
+      task("testing-early", 2, null, "Testing"),
+      task("staging", 8, null, "Staging"),
+      task("production", 9, null, "Production"),
+      task("rfp", 7, null, "Ready for Production"),
     ];
     const ordered = sortTasksForDashboard(tasks, new Map(), "default");
-    expect(ordered.map((row) => row.id)).toEqual(["uat-early", "todo-early", "uat-late", "todo-late"]);
+    expect(ordered.map((row) => row.id)).toEqual([
+      "production",
+      "rfp",
+      "uat-early",
+      "uat-late",
+      "staging",
+      "todo-early",
+      "testing-early",
+      "todo-late",
+    ]);
   });
 
   it("keeps a captured order when a story's status would otherwise move it", () => {

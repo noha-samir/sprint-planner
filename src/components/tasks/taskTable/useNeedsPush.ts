@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef } from "react";
 import { listJiraPendingChanges, type JiraPendingChange } from "@/lib/tracker/shared";
 import type { Task } from "@/lib/scheduler/types";
 import { pendingChangesSignature, storyDisplayName } from "./helpers";
+import { formatNeedsPushToolbarHint } from "./needsPushHint";
 
 /**
  * Pending Jira changes per story, and a browser warning on leaving when stories were edited this session.
@@ -21,24 +22,17 @@ export const useNeedsPush = (tasks: Task[], isEditor: boolean, needsPushFilterAc
   }, [tasks]);
 
   const needsPushCount = pendingJiraChangesById.size;
-  const needsPushToolbarHint = useMemo(() => {
-    if (needsPushCount === 0) return "";
-    const names = tasks
-      .filter((task) => pendingJiraChangesById.has(task.id))
-      .slice(0, 6)
-      .map((task) => `• ${storyDisplayName(task)} (${pendingJiraChangesById.get(task.id)?.length ?? 0} changes)`);
-    const more = needsPushCount > names.length ? [`• …and ${needsPushCount - names.length} more`] : [];
-    const noun = needsPushCount === 1 ? "story was" : "stories were";
-    return [
-      `Filter — ${needsPushCount} ${noun} edited in the planner since the last Jira sync; Jira still shows the old values:`,
-      ...names,
-      ...more,
-      needsPushFilterActive
-        ? "Click again to turn this off and restore the default filters."
-        : "Click to show only these stories. Other filters open to All. This does not push anything.",
-      "To push: select the stories, then Actions → Push to Jira.",
-    ].join("\n");
-  }, [needsPushCount, tasks, pendingJiraChangesById, needsPushFilterActive]);
+  const needsPushToolbarHint = useMemo(
+    () =>
+      formatNeedsPushToolbarHint(
+        tasks.flatMap((task) => {
+          const changes = pendingJiraChangesById.get(task.id);
+          return changes ? [{ name: storyDisplayName(task), changes }] : [];
+        }),
+        needsPushFilterActive,
+      ),
+    [tasks, pendingJiraChangesById, needsPushFilterActive],
+  );
 
   // Pending changes per story the first time it was seen this session; leaving warns only about newer edits.
   const firstSeenPendingRef = useRef(new Map<string, string>());

@@ -72,7 +72,7 @@ const cellHours = (cell: LevelHours, sprint: CapacitySprint, teamMembers: number
 
 /** Whether an activity counts for a person on this track. */
 const appliesToTrack = (activity: ReservedActivity, track: ActivityTrack | null): boolean =>
-  activity.appliesTo === "all" || activity.appliesTo === track;
+  activity.tracks.length === 0 || (track !== null && track !== "all" && activity.tracks.includes(track));
 
 /** The person a calculation is for. */
 export type CapacityPerson = {

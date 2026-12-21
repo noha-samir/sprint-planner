@@ -57,6 +57,16 @@ export const dashboardStatusRank = (status: string): number => {
 
 const isBlockedDashboardStatus = (status: string): boolean => status.trim().toLowerCase() === "blocked";
 
+/** Highest rank of the release stages (Production, Ready for Production, UAT, Staging). */
+const LAST_RELEASE_STAGE_RANK = dashboardStatusRank("staging");
+
+/**
+ * Release stage for the default sort: Production, Ready for Production, UAT and Staging (in that order) come before
+ * every other status, which all share the next value.
+ */
+const releaseStageRank = (status: string): number =>
+  Math.min(dashboardStatusRank(status), LAST_RELEASE_STAGE_RANK + 1);
+
 /**
  * Order number, lower first. Stories with no Order sit last.
  * @param a - First story.
@@ -144,7 +154,8 @@ const clusterReleaseGroups = (
 
 /**
  * Compare two stories for the selected dashboard sort.
- * Default is Order, then status (latest step first), then release date.
+ * Default is release stage first (Production, Ready for Production, UAT, Staging), then Order, then status (latest
+ * step first), then release date.
  * Blocked stories are not ordered by release date.
  * Release groups are kept together by `sortTasksForDashboard` in every mode.
  * @param a - First story.
@@ -172,6 +183,8 @@ export const compareTasksForDashboardSort = (
   if (mode === "status") {
     return dashboardStatusRank(a.status) - dashboardStatusRank(b.status);
   }
+  const stageDiff = releaseStageRank(a.status) - releaseStageRank(b.status);
+  if (stageDiff !== 0) return stageDiff;
   const orderDiff = compareDashboardOrder(a, b);
   if (orderDiff !== 0) return orderDiff;
   const statusDiff = dashboardStatusRank(a.status) - dashboardStatusRank(b.status);
@@ -182,7 +195,7 @@ export const compareTasksForDashboardSort = (
 
 /**
  * Build persisted dashboard row order from schedule results.
- * Uses the default sort: Order, then status, then release date.
+ * Uses the default sort: release stage, then Order, then status, then release date.
  * @param tasks - Stories on the board.
  * @param result - Current schedule, used for release dates.
  * @returns Task ids in dashboard order.
@@ -195,7 +208,8 @@ export const buildDashboardTaskOrder = (tasks: Task[], result: ScheduleResult): 
 /**
  * Sort the visible dashboard rows.
  * A release group stays together in every mode.
- * Default places the group at its lowest Order, then its furthest status, then its soonest release date.
+ * Default places the group at its furthest release stage, then its lowest Order, then its furthest status, then its
+ * soonest release date.
  * Inside the group the rows follow Order, then status, then release date.
  * Status places the group at its furthest status. Order places it at its lowest Order. Release date places it at its soonest date.
  * @param tasks - Rows that passed the filters.

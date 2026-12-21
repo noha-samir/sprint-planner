@@ -29,3 +29,18 @@ test("Delivery is refused for an editor and a reviewer", async ({ request }) => 
     expect(response.status(), role).toBe(403);
   }
 });
+
+test("the Squad check is refused for a reviewer and fails cleanly without Jira", async ({ request }) => {
+  const body = { issueKeys: ["ABC-1"] };
+  const refused = await sendAs(request, "post", "reviewer", "/api/tracker/stories/squads", body);
+  expect(refused.status()).toBe(403);
+  const invalid = await sendAs(request, "post", "editor", "/api/tracker/stories/squads", { issueKeys: [] });
+  expect(invalid.status()).toBe(400);
+  const response = await sendAs(request, "post", "editor", "/api/tracker/stories/squads", body);
+  // No Squad field on the test squad: nothing to check (200, not configured), or a clean refusal.
+  if (response.ok()) {
+    expect(await response.json()).toEqual({ configured: false, otherSquadByKey: {} });
+  } else {
+    await cleanFailure(response.status(), await response.text());
+  }
+});

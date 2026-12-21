@@ -95,7 +95,7 @@ test("reserved activities: everyone reads, only a super admin saves, a bad list 
     id: `${state.statusName.toLowerCase()}-activity`,
     name: `${state.statusName} activity`,
     group: "team",
-    appliesTo: "all",
+    tracks: [],
     when: "oneDay",
     day: 3,
     notes: "",

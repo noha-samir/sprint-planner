@@ -55,6 +55,8 @@ const weekdayList = (days: readonly number[]) => {
 
 const hourLabel = (hour: number) => `${String(hour).padStart(2, "0")}:00`;
 
+const isDateKey = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value);
+
 /** The page's sections, in order (all hidden at first). */
 const SECTION_IDS = ["squad-sprint", "who-is-off", "shared-sprint", "mobile-apps", "story-statuses", "reserved-activities"];
 
@@ -78,6 +80,8 @@ export function ConfigForm() {
   const [askApply, setAskApply] = useState(false);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<{ tone: "success" | "error"; text: string } | null>(null);
+  /** Super admin: unsaved sprint start and end (end empty = the normal sprint length); null shows the saved dates. */
+  const [datesDraft, setDatesDraft] = useState<{ start: string; end: string } | null>(null);
 
   const workingDays = getSprintWorkingDayCountInWindow(config);
   const windowEnd = getSprintWindowEnd(config);
@@ -123,6 +127,21 @@ export function ConfigForm() {
   };
   const draftWeekendValid = Boolean(draft && draft.weekendDays.length >= 1 && draft.weekendDays.length <= 5);
   const sprintWeekend = weekendDaysOf(config);
+  const savedEnd = typeof config.sprintEndDate === "string" ? config.sprintEndDate : "";
+  const dates = datesDraft ?? { start: config.sprintStartDate, end: savedEnd };
+  const datesValid = isDateKey(dates.start) && (dates.end === "" || (isDateKey(dates.end) && dates.end >= dates.start));
+  const datesDirty = dates.start !== config.sprintStartDate || dates.end !== savedEnd;
+  const saveDates = () => {
+    if (!datesValid || !datesDirty) return;
+    updateConfig({ sprintStartDate: dates.start, sprintEndDate: dates.end || null });
+    setDatesDraft(null);
+    setMessage({ tone: "success", text: "Sprint dates changed. The board re-plans with them and saves." });
+  };
+  // The squad's sprint keeps the working day it started with; the shared one applies from its next sprint.
+  const sharedDayDiffers = Boolean(
+    settings &&
+      (settings.hoursPerDay !== config.hoursPerDay || settings.workdayStartHour !== (config.workdayStartHour ?? 10)),
+  );
 
   const sharedSummary = draft
     ? `${draft.hoursPerDay} h a day from ${hourLabel(draft.workdayStartHour)} · ${draft.sprintWorkingDays}-day sprints · weekend ${weekdayList(draft.weekendDays)} · ${draft.holidays.length} public ${draft.holidays.length === 1 ? "holiday" : "holidays"}`
@@ -161,7 +180,7 @@ export function ConfigForm() {
           title="This squad's sprint"
           scope="squad"
           canEdit={canEditShared}
-          editNote="Only a super admin can change the release ordering. The squad's engineering manager starts and ends sprints from the Dashboard (Start New Sprint)."
+          editNote="Only a super admin can change this sprint's dates and release ordering. The squad's engineering manager starts and ends sprints from the Dashboard (Start New Sprint)."
           summary={`${format(parseISO(config.sprintStartDate), "d MMM")} – ${format(windowEnd, "d MMM yyyy")} · ${workingDays} working ${workingDays === 1 ? "day" : "days"} · ${totalWorkingHoursForSprint(config)} h`}
         >
           <dl className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
@@ -169,7 +188,14 @@ export function ConfigForm() {
               ["Starts", format(parseISO(config.sprintStartDate), "EEE d MMM yyyy")],
               ["Ends", format(windowEnd, "EEE d MMM yyyy")],
               ["Working days", `${workingDays} · ${totalWorkingHoursForSprint(config)} h`],
-              ["Working day", `${config.hoursPerDay} h from ${hourLabel(config.workdayStartHour ?? 10)}`],
+              [
+                "Working day",
+                `${config.hoursPerDay} h from ${hourLabel(config.workdayStartHour ?? 10)}${
+                  sharedDayDiffers && settings
+                    ? ` (shared: ${settings.hoursPerDay} h from ${hourLabel(settings.workdayStartHour)}, from the next sprint)`
+                    : ""
+                }`,
+              ],
               ["Weekend", weekdayList(sprintWeekend)],
               ["Planning day", weekdayName(firstWorkingWeekday(config))],
               ["Release warning", weekdayName(lastWorkingWeekday(config))],
@@ -184,6 +210,63 @@ export function ConfigForm() {
               </div>
             ))}
           </dl>
+          {sharedDayDiffers ? (
+            <p className="text-[12px] text-amber-800">
+              This sprint keeps the working day it started with. To use the shared one now, a super admin saves
+              &quot;Working days, hours and holidays&quot; below and picks &quot;apply now&quot;.
+            </p>
+          ) : null}
+          {canEditShared ? (
+            <FieldGroup title="Sprint dates (super admin)">
+              <div className="flex flex-wrap items-end gap-3">
+                <label className="space-y-1">
+                  <span className="text-[13px] font-medium text-slate-700">Starts</span>
+                  <input
+                    type="date"
+                    className="field-input"
+                    value={dates.start}
+                    onChange={(event) => setDatesDraft({ ...dates, start: event.target.value })}
+                  />
+                </label>
+                <label className="space-y-1">
+                  <span className="text-[13px] font-medium text-slate-700">Ends</span>
+                  <input
+                    type="date"
+                    className="field-input"
+                    min={dates.start}
+                    value={dates.end}
+                    onChange={(event) => setDatesDraft({ ...dates, end: event.target.value })}
+                  />
+                </label>
+                {dates.end ? (
+                  <button type="button" className="btn-secondary" onClick={() => setDatesDraft({ ...dates, end: "" })}>
+                    Normal length
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  className="btn-primary disabled:opacity-50"
+                  disabled={!datesDirty || !datesValid}
+                  onClick={saveDates}
+                >
+                  Save dates
+                </button>
+                {datesDirty ? (
+                  <button type="button" className="btn-secondary" onClick={() => setDatesDraft(null)}>
+                    Discard
+                  </button>
+                ) : null}
+              </div>
+              <p className="text-[12px] text-slate-500">
+                {dates.end
+                  ? "The sprint runs from the start to this end date."
+                  : `No end date: the sprint keeps its normal length (${config.sprintWorkingDays} days) from the start.`}{" "}
+                The board re-plans with the new dates. To close this sprint and start the next, use Start New Sprint on
+                the Dashboard.
+                {!datesValid ? " The end date must be on or after the start." : ""}
+              </p>
+            </FieldGroup>
+          ) : null}
           <p className="text-[13px] text-slate-700">
             <span className="font-medium">Holidays in this sprint:</span>{" "}
             {holidaysInSprint.length === 0

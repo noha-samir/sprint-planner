@@ -42,7 +42,7 @@ export function isActionFailureMessage(message: string): boolean {
   if (/not created\/updated/i.test(text)) return true;
   if (/Status sync failed/i.test(text)) return true;
   if (/Failed to (create|update|load|sync|read)/i.test(text)) return true;
-  if (/is not on the Resources roster/i.test(text)) return true;
+  if (/is not on the Resources roster|is not one of this squad's people/i.test(text)) return true;
   if (/Parent Dev \d+(\.\d+)?h — no role subtasks/i.test(text)) return true;
   if (/but no \[FE\]\/\[BE\]\/\[Android\]\/\[IOS\] subtasks were found to apply it/i.test(text)) {
     return true;

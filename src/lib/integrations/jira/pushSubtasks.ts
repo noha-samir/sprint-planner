@@ -35,6 +35,8 @@ import {
   unmappedAssigneeNamesForSync,
 } from "./subtaskPlan";
 import { warningsForUnmappedPlannerNames } from "./userSearch";
+import { fetchIssueFields } from "./pull/issueFields";
+import { otherSquadFromField, squadRestFieldId } from "./squadOptionMatch";
 import type { JiraApiCredentials } from "./credentials";
 import type { SquadJiraConfig, TaskJiraMeta } from "./types";
 
@@ -98,6 +100,31 @@ const closeSubtasksAsDone = async (
 };
 
 /**
+ * Refuse to push a story Jira gives to another squad: its new subtasks would carry this squad's Squad value, so their
+ * hours would count on the wrong squad's Capacity and Delivery. Reads only the Squad field; skipped when this squad
+ * has no Squad field set up.
+ * @throws JiraApiError (409) naming the squad Jira gives the story to.
+ */
+export const refuseOtherSquadStory = async (
+  credentials: JiraApiCredentials,
+  squadConfig: Pick<SquadJiraConfig, "subtaskSquadFieldId" | "subtaskSquadOptionId">,
+  parentIssueKey: string,
+): Promise<void> => {
+  const fieldId = squadRestFieldId(squadConfig.subtaskSquadFieldId ?? "");
+  const ownOptionId = squadConfig.subtaskSquadOptionId?.trim() ?? "";
+  if (!fieldId || !ownOptionId) return;
+  const fields = await fetchIssueFields(credentials, parentIssueKey, [fieldId]);
+  const otherSquad = otherSquadFromField(fields[fieldId], ownOptionId);
+  if (otherSquad) {
+    throw new JiraApiError(
+      `${parentIssueKey} belongs to ${otherSquad} in Jira, so it was not pushed. ` +
+        "Pull removes it from this board; if Jira is wrong, fix its Squad field there first.",
+      409,
+    );
+  }
+};
+
+/**
  * Sync FE/BE/Android/IOS subtasks (create, or update when assignee / hours / summary changed),
  * then update parent story custom fields and status.
  * Stories without dev work are parent-only: subtasks are not touched and a 0 Development estimate is not written
@@ -129,6 +156,7 @@ export const syncTaskToJira = async (
   }
 
   const credentials = await requireJiraApiCredentials(scope?.squadId, scope?.email);
+  await refuseOtherSquadStory(credentials, squadConfig, parentIssueKey);
   const children = await listParentSubtasks(credentials, parentIssueKey);
   const discovered = matchAllRoleSubtasksFromSummaries(children);
   const jiraMeta = mergeDiscoveredIntoJiraMeta(parentIssueKey, task, task.jira, discovered);

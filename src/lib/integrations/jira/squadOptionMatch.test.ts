@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { optionIdMatchingName, squadOptionSearchJql, squadRestFieldId } from "./squadOptionMatch";
+import { optionIdMatchingName, otherSquadFromField, squadOptionSearchJql, squadRestFieldId } from "./squadOptionMatch";
 
 describe("optionIdMatchingName", () => {
   it("reads a single select and a multi select", () => {
@@ -34,5 +34,23 @@ describe("squadRestFieldId", () => {
     expect(squadRestFieldId("10059")).toBe("customfield_10059");
     expect(squadRestFieldId("cf[10059]")).toBe("customfield_10059");
     expect(squadRestFieldId("")).toBeNull();
+  });
+});
+
+describe("otherSquadFromField", () => {
+  it("names the other squad when the field does not include this squad", () => {
+    expect(otherSquadFromField({ id: "7", value: "Squad B" }, "5")).toBe("Squad B");
+    expect(otherSquadFromField([{ id: "7", value: "Squad B" }, { id: "8", value: "Squad C" }], "5")).toBe(
+      "Squad B, Squad C",
+    );
+    expect(otherSquadFromField({ id: 7 }, "5")).toBe("another squad");
+  });
+
+  it("is null when the field includes this squad, is empty, or no option is set up", () => {
+    expect(otherSquadFromField({ id: "5", value: "Squad A" }, "5")).toBeNull();
+    expect(otherSquadFromField([{ id: "7", value: "Squad B" }, { id: "5", value: "Squad A" }], "5")).toBeNull();
+    expect(otherSquadFromField(null, "5")).toBeNull();
+    expect(otherSquadFromField([], "5")).toBeNull();
+    expect(otherSquadFromField({ id: "7", value: "Squad B" }, " ")).toBeNull();
   });
 });

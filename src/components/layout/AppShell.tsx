@@ -28,8 +28,8 @@ import {
 
 const tabs = [
   { href: "/", label: "Dashboard", icon: "📊" },
-  { href: "/capacity", label: "Capacity", icon: "⏱️" },
-  { href: "/timeline", label: "Timeline", icon: "🕒" },
+  { href: "/capacity", label: "Capacity", icon: "🔋" },
+  { href: "/timeline", label: "Timeline", icon: "📅" },
   { href: "/history", label: "History", icon: "🗂️" },
   { href: "/delivery", label: "Delivery", icon: "📦" },
   { href: "/docs", label: "Help", icon: "📖" },
@@ -318,27 +318,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   className="sidebar-squad-branch flex flex-col"
                   data-open={squadDropsOpen ? "true" : "false"}
                 >
-                  <Link
-                    href="/squad"
+                  {/* Opening the list only shows the sections; nothing opens until one is chosen. */}
+                  <button
+                    type="button"
                     className={`sidebar-nav-link sidebar-squad-parent min-w-0 transition ${
                       active ? "sidebar-link-active" : "sidebar-link"
                     }`}
                     aria-expanded={squadDropsOpen}
-                    onClick={(event) => {
-                      if (!onSquadPage) return;
-                      event.preventDefault();
-                      setSquadDropsOpen((open) => {
-                        if (!open) openSquadSection("people");
-                        return !open;
-                      });
-                    }}
+                    onClick={() => setSquadDropsOpen((open) => !open)}
                   >
                     <span className="sidebar-nav-icon" aria-hidden>
                       {tab.icon}
                     </span>
                     <span className="truncate">{tab.label}</span>
                     <span className={`sidebar-squad-chevron${squadDropsOpen ? " is-open" : ""}`} aria-hidden />
-                  </Link>
+                  </button>
                   <div
                     className="sidebar-squad-drops"
                     data-open={squadDropsOpen ? "true" : "false"}

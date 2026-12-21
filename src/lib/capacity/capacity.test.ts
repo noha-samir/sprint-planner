@@ -2,7 +2,13 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { normalizeReservedActivities, reservedActivitiesErrors, sortActivitiesByWhen } from "./activities";
+import {
+  activityTracksLabel,
+  normalizeActivityTracks,
+  normalizeReservedActivities,
+  reservedActivitiesErrors,
+  sortActivitiesByWhen,
+} from "./activities";
 import {
   personCapacity,
   reservedActivitiesPerDay,
@@ -131,11 +137,32 @@ describe("tracks and stored data", () => {
     expect(newer.hours.seniorEngineeringManager).toBeNull();
   });
 
+  it("reads several tracks, and the single track of lists saved before", () => {
+    expect(normalizeActivityTracks(["mobile", "be", "be", "odd"])).toEqual(["be", "mobile"]);
+    expect(normalizeActivityTracks(undefined, "qa")).toEqual(["qa"]);
+    expect(normalizeActivityTracks(undefined, "all")).toEqual([]);
+    expect(normalizeActivityTracks(["be", "fe", "mobile", "qa"])).toEqual([]);
+    expect(normalizeActivityTracks([], "be")).toEqual([]);
+    expect(activityTracksLabel([])).toBe("All");
+    expect(activityTracksLabel(["be", "mobile"])).toBe("BE + Mobile");
+  });
+
+  it("counts an activity only for the tracks it lists", () => {
+    const sprint = { workingDays: ["d1", "d2", "d3"], planningDay: "d1", hoursPerDay: 8 };
+    const [activity] = normalizeReservedActivities([
+      { id: "r", name: "Refinement", tracks: ["be", "mobile"], hours: { junior: { hours: 2, per: "sprint" } } },
+    ]);
+    expect(reservedHours({ level: "junior", track: "be" }, [activity], sprint, 0)).toBe(2);
+    expect(reservedHours({ level: "junior", track: "mobile" }, [activity], sprint, 0)).toBe(2);
+    expect(reservedHours({ level: "junior", track: "fe" }, [activity], sprint, 0)).toBe(0);
+    expect(reservedHours({ level: "junior", track: null }, [activity], sprint, 0)).toBe(0);
+  });
+
   it("cleans unknown values and reports problems", () => {
     const [activity] = normalizeReservedActivities([
       { id: " x ", name: " Talk ", group: "odd", when: "never", hours: { junior: { hours: 1, per: "?" }, staff: 5 } },
     ]);
-    expect(activity).toMatchObject({ id: "x", name: "Talk", group: "team", when: "spread", appliesTo: "all" });
+    expect(activity).toMatchObject({ id: "x", name: "Talk", group: "team", when: "spread", tracks: [] });
     expect(activity.hours).toEqual({
       junior: { hours: 1, per: "sprint" },
       senior: null,

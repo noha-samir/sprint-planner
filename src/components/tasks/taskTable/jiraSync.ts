@@ -56,6 +56,7 @@ export const runJiraPullForTasks = async (
 
   const results: BulkPullTaskResult[] = [];
   const pulledPatches: Array<{ id: string; patch: Partial<Task> }> = [];
+  const removedIds: string[] = [];
   let synced = 0;
   let failed = 0;
   const plannerPeople = peopleFromResources(resources);
@@ -79,6 +80,7 @@ export const runJiraPullForTasks = async (
         jira: Task["jira"];
         warnings: string[];
         statusFromChildren: BulkPullTaskResult["statusFromChildren"];
+        otherSquad?: string;
       }>(response);
       if (!response.ok) {
         failed += 1;
@@ -93,6 +95,13 @@ export const runJiraPullForTasks = async (
         return;
       }
       synced += 1;
+      if (body.otherSquad) {
+        // Jira gives the story to another squad: it leaves this board (removed below, soft delete on save).
+        removedIds.push(task.id);
+        sync.markDone({ taskId: task.id, ok: true });
+        results.push({ taskId: task.id, storyName: storyLabelForSync(task), ok: true, otherSquad: body.otherSquad });
+        return;
+      }
       if (body.patch) {
         // Hours / assignees / status changes light Need remark; jira meta alone does not.
         // A child-driven status shows "Needs push" through jira.syncedFields, so the legacy tag is dropped.
@@ -127,6 +136,7 @@ export const runJiraPullForTasks = async (
 
   // One board recalculation for the whole pull instead of one per story.
   usePlannerStore.getState().applyTaskPatches(pulledPatches);
+  for (const id of removedIds) usePlannerStore.getState().removeTask(id);
 
   const pullPayload = { results, synced, failed, skipped: options.skippedCount };
   const summaryResult = withDiscoverWarning(
@@ -136,7 +146,7 @@ export const runJiraPullForTasks = async (
   );
   if (synced > 0 || options.forceSave) {
     sync.setPhase("saving");
-    const pulledIds = results.filter((row) => row.ok).map((row) => row.taskId);
+    const pulledIds = results.filter((row) => row.ok && !row.otherSquad).map((row) => row.taskId);
     const saveResult = await savePlannerAfterJiraSync(squadId, [...pulledIds, ...(options.addedTaskIds ?? [])]);
     if (saveResult !== "saved") {
       if (saveResult === "conflict") usePlannerSaveStore.getState().markConflict();
@@ -162,6 +172,7 @@ export const runJiraPullForTasks = async (
     results.some(
       (row) =>
         Boolean(row.statusFromChildren) ||
+        Boolean(row.otherSquad) ||
         (row.warnings ?? []).some((message) => !isActionFailureMessage(message)),
     );
   sync.finish({

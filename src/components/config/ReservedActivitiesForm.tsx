@@ -12,17 +12,19 @@ import {
   ACTIVITY_GROUPS,
   ACTIVITY_PER,
   ACTIVITY_TRACK_LABELS,
-  ACTIVITY_TRACKS,
   ACTIVITY_WHEN,
   ACTIVITY_WHEN_LABELS,
   CAPACITY_LEVEL_LABELS,
   CAPACITY_LEVELS,
+  PERSON_TRACKS,
   activityIdFromName,
+  activityTracksLabel,
   reservedActivitiesErrors,
   sortActivitiesByWhen,
   type ActivityPer,
   type ActivityWhen,
   type CapacityLevel,
+  type PersonTrack,
   type ReservedActivity,
 } from "@/lib/capacity/activities";
 import { reservedHoursPerLevel, type CapacitySprint } from "@/lib/capacity/capacity";
@@ -46,6 +48,21 @@ const WHEN_HINTS: Record<ActivityWhen, string> = {
   oneDay: "All of it on the day you pick (day 1 = first working day).",
   dailyExceptPlanning: "A share on every working day except the planning day.",
   spread: "Shared evenly over the working days except the planning day.",
+};
+
+/** Small toggle button used for tracks and days. */
+const chipClass = (on: boolean) =>
+  `rounded-md border px-1.5 py-0.5 text-[12px] font-medium disabled:cursor-not-allowed ${
+    on
+      ? "border-blue-500 bg-blue-600 text-white"
+      : "border-slate-300 bg-white text-slate-700 hover:border-blue-400 hover:bg-blue-50 disabled:hover:bg-white"
+  }`;
+
+/** The tracks after turning one on or off; all four on means everyone (empty list). */
+const toggleTrack = (tracks: readonly PersonTrack[], track: PersonTrack): PersonTrack[] => {
+  const next = tracks.includes(track) ? tracks.filter((item) => item !== track) : [...tracks, track];
+  const ordered = PERSON_TRACKS.filter((item) => next.includes(item));
+  return ordered.length === PERSON_TRACKS.length ? [] : ordered;
 };
 
 /** A normal sprint of `days` working days, planning on the first one (for the per-level totals). */
@@ -135,7 +152,7 @@ export function ReservedActivitiesForm({
     if (!draft || !name) return;
     const id = activityIdFromName(name, draft.map((activity) => activity.id));
     const empty = Object.fromEntries(CAPACITY_LEVELS.map((level) => [level, null])) as ReservedActivity["hours"];
-    setEdits([...draft, { id, name, group: "team", appliesTo: "all", when: "spread", notes: "", hours: empty }]);
+    setEdits([...draft, { id, name, group: "team", tracks: [], when: "spread", notes: "", hours: empty }]);
     setNewName("");
   };
 
@@ -270,21 +287,34 @@ export function ReservedActivitiesForm({
                         </select>
                       </td>
                       <td className="px-1 py-1">
-                        <select
-                          className="field-input w-24"
+                        <div
+                          className="flex w-40 flex-wrap gap-1"
+                          role="group"
                           aria-label={`${activity.name} applies to`}
-                          disabled={!canEdit}
-                          value={activity.appliesTo}
-                          onChange={(event) =>
-                            update(activity.id, { appliesTo: event.target.value as ReservedActivity["appliesTo"] })
-                          }
+                          title={`Applies to: ${activityTracksLabel(activity.tracks)}`}
                         >
-                          {ACTIVITY_TRACKS.map((track) => (
-                            <option key={track} value={track}>
+                          <button
+                            type="button"
+                            className={chipClass(activity.tracks.length === 0)}
+                            aria-pressed={activity.tracks.length === 0}
+                            disabled={!canEdit}
+                            onClick={() => update(activity.id, { tracks: [] })}
+                          >
+                            {ACTIVITY_TRACK_LABELS.all}
+                          </button>
+                          {PERSON_TRACKS.map((track) => (
+                            <button
+                              key={track}
+                              type="button"
+                              className={chipClass(activity.tracks.includes(track))}
+                              aria-pressed={activity.tracks.includes(track)}
+                              disabled={!canEdit}
+                              onClick={() => update(activity.id, { tracks: toggleTrack(activity.tracks, track) })}
+                            >
                               {ACTIVITY_TRACK_LABELS[track]}
-                            </option>
+                            </button>
                           ))}
-                        </select>
+                        </div>
                       </td>
                       <td className="px-1 py-1">
                         <div className="flex w-56 flex-col gap-1">
@@ -308,29 +338,38 @@ export function ReservedActivitiesForm({
                             ))}
                           </select>
                           {activity.when === "oneDay" ? (
-                            <label className="flex items-center gap-1.5 text-[12px] text-slate-600">
-                              Day
-                              <input
-                                type="number"
-                                min={1}
-                                max={ACTIVITY_MAX_DAY}
-                                step={1}
-                                className="field-input w-16"
+                            <div className="space-y-0.5">
+                              <div
+                                className="flex flex-wrap gap-1"
+                                role="group"
                                 aria-label={`Day of the sprint for ${activity.name}`}
-                                disabled={!canEdit}
-                                value={activity.day ?? 1}
-                                onChange={(event) => {
-                                  const value = Math.round(Number(event.target.value));
-                                  if (Number.isFinite(value)) {
-                                    update(activity.id, { day: Math.min(ACTIVITY_MAX_DAY, Math.max(1, value)) });
-                                  }
-                                }}
-                              />
-                              <span className="text-slate-400">
-                                of {normalWorkingDays}
-                                {(activity.day ?? 1) > normalWorkingDays ? " (the last day)" : ""}
-                              </span>
-                            </label>
+                              >
+                                {Array.from({ length: Math.min(normalWorkingDays, ACTIVITY_MAX_DAY) }, (_, index) => {
+                                  const day = index + 1;
+                                  const chosen = Math.min(activity.day ?? 1, normalWorkingDays) === day;
+                                  const note = day === 1 ? " (planning day)" : day === normalWorkingDays ? " (last day)" : "";
+                                  return (
+                                    <button
+                                      key={day}
+                                      type="button"
+                                      className={`${chipClass(chosen)} min-w-6 px-1 tabular-nums`}
+                                      aria-pressed={chosen}
+                                      aria-label={`Day ${day}${note}`}
+                                      title={`Working day ${day} of ${normalWorkingDays}${note}`}
+                                      disabled={!canEdit}
+                                      onClick={() => update(activity.id, { day })}
+                                    >
+                                      {day}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                              <p className="text-[11px] text-slate-500">
+                                Working day {Math.min(activity.day ?? 1, normalWorkingDays)} of {normalWorkingDays}
+                                {(activity.day ?? 1) === 1 ? " · the planning day" : ""}
+                                {(activity.day ?? 1) >= normalWorkingDays ? " · the last day" : ""}
+                              </p>
+                            </div>
                           ) : null}
                         </div>
                       </td>

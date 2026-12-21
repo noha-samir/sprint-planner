@@ -50,7 +50,7 @@ const PAGES: Array<{ name: string; desc: string }> = [
   { name: "Squad → Vacations", desc: "Month calendar: a colour per person, each vacation one connected bar, the current sprint highlighted, holidays and weekends shaded. Point at a name to see only their days off. Editors edit their own days off; an EM or super admin edits anyone on the squad." },
   {
     name: "Squad → Sprint settings",
-    desc: "Six sections, each hidden until you click Show (or Show all): this squad's sprint (dates, hours, release ordering), who's off this sprint, working days, hours and holidays (all squads), mobile apps, story statuses and reserved activities. Each section says whether it is for this squad or all squads, and whether you can edit it or only view it. Everyone sees every section; the super admin edits the release ordering and every shared section.",
+    desc: "Six sections, each hidden until you click Show (or Show all): this squad's sprint (dates, hours, release ordering), who's off this sprint, working days, hours and holidays (all squads), mobile apps, story statuses and reserved activities. Each section says whether it is for this squad or all squads, and whether you can edit it or only view it. Everyone sees every section; the super admin edits this sprint's start and end dates, the release ordering and every shared section. When this sprint's working day differs from the shared one, both are shown (the shared one applies from the next sprint, or now when saved with apply now).",
   },
   { name: "Squad → Jira fields", desc: "Super admin: Jira site, project, field ids, issue types left out of Delivery." },
   { name: "Squad → Access Control", desc: "Super admin: squads (name, icon, EM, PMs), people, titles, roles, access on/off. Each squad icon belongs to one squad; icons other squads use are greyed out. No icon = the group avatar 👥. Capacity level per person: super admin, or the EM for people of their own squad." },
@@ -183,7 +183,9 @@ export function HelpDocs() {
           <li>
             <strong>Push to Jira.</strong> {PUSH_ACTION_HINT} {PUSH_CREATES_NOTE} A Technical Task does not
             get those subtasks; its Development estimate stays on the story. An existing subtask for the same
-            person is updated instead of creating another one.
+            person is updated instead of creating another one. When Jira refuses a change (for example a required
+            field is missing on a status change), the result shows Jira&apos;s own reason. A story whose Squad field in
+            Jira names another squad is not pushed.
           </li>
           <li>
             <strong>Pull from Jira.</strong> {PULL_ACTION_HINT} Closed-sprint leftovers are not Done,
@@ -192,7 +194,28 @@ export function HelpDocs() {
             no-sprint match uses the User Management EM email. New rows get a Jira sync tag. When the
             dashboard opens, and again every 3 hours, a banner offers to pull the stories Jira changed and
             add tickets that are not on the board. Other linked stories stay as they are. Stories edited in
-            the planner are left as they are.
+            the planner are left as they are. After Pull all, the banner drops what was pulled.
+          </li>
+          <li>
+            <strong>Other squad&apos;s stories.</strong> When the dashboard opens, every 3 hours and on Pull, the app reads
+            the Squad field of the board&apos;s Jira stories. A story Jira gives to another squad is removed from this board
+            (soft delete) and a message lists it with that squad. A Jira link you type, paste, bulk insert or import is
+            checked too: if Jira gives that story to another squad, the link is cleared from the row. If Jira is wrong,
+            fix the Squad field in Jira, then pull.
+          </li>
+          <li>
+            <strong>QC not in your people.</strong> When Jira&apos;s QC engineer is not one of this squad&apos;s people (home or
+            borrowed), Pull cannot set them on the story: the QC cell shows &quot;Jira: name · not in your people&quot; and the
+            Pull message says so. Add or borrow them in My People, then pull again.
+          </li>
+          <li>
+            <strong>Default sort.</strong> Production, Ready for Production, UAT and Staging come first (in that order),
+            then Order, status and release date as before.
+          </li>
+          <li>
+            <strong>Estimates.</strong> Click a row&apos;s estimates (or &quot;No estimates&quot;) to edit that row only. A Bug,
+            Task or Technical Task added in the planner is edited the same way until it has a Jira link; after that its
+            hours come from Jira.
           </li>
           <li>
             <strong>Sprint filter.</strong> Open sprint: {SPRINT_FILTER_OPEN_HINT} No sprint:{" "}
@@ -240,7 +263,9 @@ export function HelpDocs() {
           </li>
           <li>
             Reserved activities (stand-ups, ceremonies, 1-1s and other recurring work) are one shared list under Squad →
-            Sprint (a super admin edits it). Each level (Junior, Senior, Staff, Engineering manager) has its hours per sprint,
+            Sprint (a super admin edits it). Each activity applies to everyone (All) or to the tracks you tick (BE, FE,
+            Mobile, QA; any mix). A one-day activity&apos;s day is picked from day buttons (day 1 = the planning day). Each
+            level (Junior, Senior, Staff, Engineering manager, Senior engineering manager) has its hours per sprint,
             per working day (every day except the planning day) or per team member, and each activity says which days it
             falls on: the last working day, the planning day, one day you pick (day N of the sprint), every other working
             day, or spread over the other days. The list and each person&apos;s Reserved breakdown are grouped in that order.
@@ -282,7 +307,7 @@ export function HelpDocs() {
           </li>
           <li>
             Each row shows reserved hours, days off, planner hours, Jira hours here and on squads that borrow the person, what is left and
-            anything over capacity. Above each bar is the time still free (or how far over). Click a person&apos;s Reserved hours to see their hours step by step (sprint, days off, meetings, tasks from the planner and from Jira, hours left) and day by day (each day&apos;s meetings and the hours free for tasks). A 🚩 and a red row mean nothing is left. <strong>Days off</strong> opens the person&apos;s
+            anything over capacity. Above each bar is the time still free (or how far over). Click a person&apos;s Reserved hours to see their hours step by step (sprint, days off, meetings, tasks from the planner and from Jira, hours left) and day by day (each day&apos;s meetings and the hours free for tasks). Each meeting line says how its time was reached (for example &quot;30 min over 11 days, less 11 min for 4 days off&quot;: a spread activity loses the share of the days off), and one line sums it up: free − tasks = left. A 🚩 and a red row mean nothing is left. <strong>Days off</strong> opens the person&apos;s
             vacation dialog. Only days off inside the current sprint count; later ones show as &quot;+N after this sprint&quot;. When the
             squad&apos;s sprint has ended, a warning links to Start New Sprint on the Dashboard.
           </li>

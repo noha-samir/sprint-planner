@@ -8,7 +8,7 @@ import {
   type JiraApiCredentials,
 } from "./credentials";
 import { buildSubtaskHourFields } from "./subtaskFields";
-import { JiraApiError, publicJiraErrorMessage } from "./jiraErrors";
+import { JiraApiError, jiraWriteErrorMessage, publicJiraErrorMessage } from "./jiraErrors";
 
 export { JiraApiError } from "./jiraErrors";
 
@@ -156,11 +156,7 @@ export const createJiraSubtask = async (
     body: JSON.stringify({ fields }),
   });
   if (!response.ok) {
-    await response.text().catch(() => "");
-    throw new JiraApiError(
-      publicJiraErrorMessage(response.status, "Failed to create Jira subtask"),
-      response.status,
-    );
+    throw new JiraApiError(await jiraWriteErrorMessage(response, "Failed to create Jira subtask"), response.status);
   }
   const body = (await response.json()) as { key?: string };
   if (!body.key) {
@@ -213,11 +209,7 @@ export const updateJiraParentIssue = async (
     body: JSON.stringify({ fields }),
   });
   if (!response.ok) {
-    await response.text().catch(() => "");
-    throw new JiraApiError(
-      publicJiraErrorMessage(response.status, `Failed to update Jira parent issue ${issueKey}`),
-      response.status,
-    );
+    throw new JiraApiError(await jiraWriteErrorMessage(response, `Failed to update Jira parent issue ${issueKey}`), response.status);
   }
 };
 
@@ -240,11 +232,7 @@ export const updateJiraSubtask = async (
     body: JSON.stringify({ fields }),
   });
   if (!response.ok) {
-    await response.text().catch(() => "");
-    throw new JiraApiError(
-      publicJiraErrorMessage(response.status, `Failed to update Jira subtask ${issueKey}`),
-      response.status,
-    );
+    throw new JiraApiError(await jiraWriteErrorMessage(response, `Failed to update Jira subtask ${issueKey}`), response.status);
   }
 };
 
@@ -321,10 +309,6 @@ export const transitionJiraIssue = async (
     },
   );
   if (!response.ok) {
-    await response.text().catch(() => "");
-    throw new JiraApiError(
-      publicJiraErrorMessage(response.status, `Failed to transition Jira issue ${issueKey}`),
-      response.status,
-    );
+    throw new JiraApiError(await jiraWriteErrorMessage(response, `Failed to transition Jira issue ${issueKey}`), response.status);
   }
 };

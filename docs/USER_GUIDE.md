@@ -41,6 +41,9 @@ If you cannot sign in, ask the super admin to check that you are on a squad and 
 - **Status:** changing the status moves the story back to the right phase (for example, back to development after a failed test).
 - **Comments:** comments and @mentions are stored on the Jira issue.
 - **Filters and bulk actions:** filter by status, issue type, owner, Jira sprint or text, and change many stories at once.
+- **Default sort:** Production, Ready for Production, UAT and Staging come first (in that order), then Order, status and release date.
+- **Estimates:** click a row's estimates (or "No estimates") to edit that row only; **Show estimations** opens them for every row. A Bug, Task or Technical Task added in the planner is edited the same way until it has a Jira link (then its hours come from Jira).
+- **Needs push:** hover the chip for a short summary (what changed, a few stories, "+N more").
 
 Changes save automatically. If someone else saved first, the board reloads with their changes.
 
@@ -53,9 +56,13 @@ Messages (saving, Jira pull and push results, "Saved", errors) float in the bott
 | Action | What happens |
 | --- | --- |
 | **Pull** | Reads the story from Jira (status, sprint, assignee, sub-tasks) |
-| **Push** | Creates or updates one Jira sub-task per person and role, with the estimate hours. Before pushing, the app checks whether Jira changed, and you can pull first |
+| **Push** | Creates or updates one Jira sub-task per person and role, with the estimate hours. Before pushing, the app checks whether Jira changed, and you can pull first. When Jira refuses a change (for example a required field missing on a status change), the result shows Jira's own reason. A story whose Squad field names another squad is not pushed |
 | **Actions → Pull** (whole board) | Also finds stories that are not on the board yet: the open Jira sprint, leftovers from closed sprints, and EM stories with no sprint |
 | **Add to sprint / Remove from sprint** | Moves the selected issues into the open Jira sprint or back to the backlog |
+| **Other squad's stories** | When the Dashboard opens, every 3 hours and on Pull, the app reads the Squad field of the board's Jira stories. A story Jira gives to another squad is removed from this board (soft delete) and a message lists it with that squad. A Jira link you type, paste, bulk insert or import is checked too: if the story belongs to another squad, the link is cleared from the row. If Jira is wrong, fix the Squad field in Jira and pull |
+| **QC not in your people** | When Jira's QC engineer is not one of this squad's people (home or borrowed), Pull cannot set them: the story's QC cell shows "Jira: name · not in your people" and the Pull message says to add or borrow them in My People, then pull again |
+
+After **Pull all**, the "Jira has changes" banner drops the stories that were pulled and the tickets now on the board.
 
 Push writes real Jira tickets, including from the staging site.
 
@@ -63,11 +70,13 @@ Push writes real Jira tickets, including from the staging site.
 
 ## 5. Squad pages
 
+**Squad** in the sidebar opens its list of pages; nothing opens until you pick one.
+
 | Tab | What it shows |
 | --- | --- |
 | **My People** | Everyone on the squad by title, with capacity and load. Borrowed people appear at the bottom. EMs can **Borrow** someone from another squad |
 | **Vacations** | Month calendar: each person has a colour and each vacation is one connected bar; the current sprint is highlighted (blue band), public holidays and weekends are shaded, and today is circled. Point at a name to see only their days off; click a bar or name to edit. Vacations reduce that person's capacity |
-| **Sprint** | This squad's sprint (dates, release order) and the **shared** settings: hours per day, development hours per day, workday start, sprint length, public holidays |
+| **Sprint settings** | This squad's sprint (dates, release order; a super admin can change the start and end dates here) and the **shared** settings: hours per day, workday start, sprint length, public holidays. When this sprint's working day differs from the shared one, both are shown: the shared one applies from the next sprint, or now when a super admin saves the shared settings with **apply now** |
 | **Jira fields** | Super admin: Jira site, project, field ids, issue types left out of Delivery |
 | **Access Control** | Super admin: squads, people, titles, roles, access on/off. **Add** or **Edit** a squad to pick its icon from a fixed set; each icon belongs to one squad, so icons other squads use are greyed out. A squad with no icon shows the group avatar 👥 |
 
@@ -97,10 +106,10 @@ Public holidays are one calendar for all squads. A sprint only counts the holida
 
 ## 8. Capacity
 
-1. **Super admin, once:** check the reserved activities under **Squad → Sprint settings** (one list for all squads: hours per level, which track, which days). Activities are grouped by when they happen: last working day, planning day, one day you pick (day N of the sprint, e.g. a 1-1), every working day, or spread over the sprint. Hours under an hour also show in minutes (0.5 h a day = 30 min a day).
+1. **Super admin, once:** check the reserved activities under **Squad → Sprint settings** (one list for all squads: hours per level, which tracks, which days). Each activity applies to everyone (**All**) or to the tracks you tick (BE, FE, Mobile, QA; any mix). Activities are grouped by when they happen: last working day, planning day, one day you pick (day buttons, day 1 = the planning day; e.g. a 1-1), every working day, or spread over the sprint. Hours under an hour also show in minutes (0.5 h a day = 30 min a day). Pick **per day** for something that happens every day (a 30-minute break is 0.5 h per day, not per sprint); a **spread** activity loses the share of the person's days off.
 2. **Super admin or EM:** set each person's **level** in **Access Control** (an EM for people of their own squad). People without a level show *Needs a level* and are not counted. Levels: Junior, Senior, Staff, Engineering manager, Senior engineering manager; product managers are left out.
 3. Open **Capacity** and click **Refresh from Jira**. It reads every issue of the squad in the open sprint (stories, technical tasks, spikes, sub-tasks and other types; not epics) in Ready for Development, To Do, In Progress, Ready for Review, In Review (Initial and Final Review), Staging, Ready for Testing, Testing, UAT, Ready for Production or Production. Development hours (Development Estimate, else Original Estimate) go to the assignee, so a tester's automation or test-case task counts for the tester; testing hours (Testing Estimate) go to the QC engineer. A story with estimated sub-tasks is counted through its sub-tasks. Engineering managers and senior EMs count reserved activities only. The first visit of a squad reads once by itself.
-4. Each row shows reserved hours, days off, planner hours (stories not in Jira yet), Jira hours (here and on squads that borrow the person), what is left and anything over capacity. Above each bar is the time still free, or how far over. Click a person's **Reserved** hours (Capacity table or My People) to see their hours **step by step** (sprint → days off → days worked → each meeting and when it happens → tasks from the planner, with the stories → tasks from Jira → hours left) and **day by day** (each working day's meetings and the hours free for tasks; days off are shaded). Meetings on a day off are not counted: the day counts once, under Days off. 🚩 and a red row mean nothing is left. **Days off** opens the vacation dialog.
+4. Each row shows reserved hours, days off, planner hours (stories not in Jira yet), Jira hours (here and on squads that borrow the person), what is left and anything over capacity. Above each bar is the time still free, or how far over. Click a person's **Reserved** hours (Capacity table or My People) to see their hours **step by step** (sprint → days off → days worked → each meeting and when it happens → tasks from the planner, with the stories → tasks from Jira → hours left) and **day by day** (each working day's meetings and the hours free for tasks; days off are shaded). Each meeting line says how its time was reached (e.g. "30 min over 11 days, less 11 min for 4 days off"), and one line sums it up: free − tasks (planner + Jira) = left. Meetings on a day off are not counted: the day counts once, under Days off. 🚩 and a red row mean nothing is left. **Days off** opens the vacation dialog.
 5. Borrowed people count on their home squad: their reserved hours and days off are there, and their Jira hours on your squad show there as lent.
 
 My People and the person dialog show the same numbers, and the plan books story work only in the hours left each day.

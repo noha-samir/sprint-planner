@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   coerceAssigneeNamesToRoster,
+  jiraQcOutsideSquad,
   coerceAssigneesForRole,
   formatSubtaskAssigneesOutsideRole,
   isBlockedEngineeringAssignee,
@@ -9,7 +10,7 @@ import {
   matchResourceByAssigneeLabel,
   resourceDisplayName,
 } from "./resourceIdentity";
-import type { Resource } from "@/lib/scheduler/types";
+import type { Resource, Task } from "@/lib/scheduler/types";
 
 const resources: Resource[] = [
   { name: "Alex Rivera", type: "BE" },
@@ -130,5 +131,25 @@ describe("subtaskAssigneesOutsideRole", () => {
 
   it("skips Technical Tasks, which never keep FE/BE people", () => {
     expect(subtaskAssigneesOutsideRole(jira("Technical Task"), roster)).toEqual([]);
+  });
+});
+
+describe("jiraQcOutsideSquad", () => {
+  const people = [{ name: "Tester D", type: "QC" }] as Resource[];
+  const withJiraQc = (qcEngineer: string, qcs: string[] = []) =>
+    ({
+      qcs,
+      jira: { parentIssueKey: "ABC-1", lastPushedAt: null, subtasks: [], syncedFields: { qcEngineer } },
+    }) as unknown as Pick<Task, "jira" | "qcs">;
+
+  it("names a Jira QC who is not one of this squad's people", () => {
+    expect(jiraQcOutsideSquad(withJiraQc("Tester Z"), people)).toBe("Tester Z");
+  });
+
+  it("is null when Jira has no QC, the QC is on the roster, or already on the story", () => {
+    expect(jiraQcOutsideSquad(withJiraQc(""), people)).toBeNull();
+    expect(jiraQcOutsideSquad(withJiraQc("Tester D"), people)).toBeNull();
+    expect(jiraQcOutsideSquad(withJiraQc("Tester Z", ["Tester Z"]), people)).toBeNull();
+    expect(jiraQcOutsideSquad({ qcs: [] }, people)).toBeNull();
   });
 });

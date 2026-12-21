@@ -60,3 +60,43 @@ export const squadRestFieldId = (raw: string): string | null => {
   if (clause) return `customfield_${clause[1]}`;
   return null;
 };
+
+/** One option set in a Jira Squad field: its id and its label (the squad's name in Jira). */
+export type JiraSquadOption = { id: string; name: string };
+
+/**
+ * The options set in a Jira Squad field. Accepts one option or a list (single- or multi-select fields).
+ * @param fieldValue - Squad field payload from a Jira issue.
+ */
+export const squadFieldOptions = (fieldValue: unknown): JiraSquadOption[] => {
+  const found: JiraSquadOption[] = [];
+  const visit = (value: unknown) => {
+    if (Array.isArray(value)) {
+      value.forEach(visit);
+      return;
+    }
+    if (!value || typeof value !== "object") return;
+    const row = value as { id?: unknown; value?: unknown };
+    const id = row.id == null ? "" : String(row.id).trim();
+    if (!id || found.some((option) => option.id === id)) return;
+    found.push({ id, name: typeof row.value === "string" ? row.value.trim() : "" });
+  };
+  visit(fieldValue);
+  return found;
+};
+
+/**
+ * The squad Jira gives a story to, when it is not this squad.
+ * @param fieldValue - Squad field payload from the Jira issue.
+ * @param ownOptionId - This squad's option id (Squad → Jira fields).
+ * @returns Jira's squad name(s) when the field is set and does not include this squad; null when it includes this
+ * squad, is empty, or this squad has no option set.
+ */
+export const otherSquadFromField = (fieldValue: unknown, ownOptionId: string): string | null => {
+  const own = ownOptionId.trim();
+  if (!own) return null;
+  const options = squadFieldOptions(fieldValue);
+  if (options.length === 0 || options.some((option) => option.id === own)) return null;
+  const names = [...new Set(options.map((option) => option.name).filter(Boolean))];
+  return names.length > 0 ? names.join(", ") : "another squad";
+};
