@@ -528,7 +528,7 @@ export default function UserManagementPage({ embedded = false }: { embedded?: bo
       </div>
 
       {statusMessage ? (
-        <StatusBanner statusMessage={statusMessage} />
+        <StatusBanner statusMessage={statusMessage} onDismiss={() => setStatusMessage(null)} />
       ) : null}
 
       <div

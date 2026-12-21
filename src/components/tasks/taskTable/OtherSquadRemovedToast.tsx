@@ -4,7 +4,7 @@
  * Notice after the Dashboard's Squad check: stories removed because Jira gives them to another squad, and Jira links
  * refused (cleared from their row) for the same reason.
  */
-import { FloatingToast } from "@/components/layout/FloatingToast";
+import { FloatingToast, ToastDismissButton } from "@/components/layout/FloatingToast";
 import type { OtherSquadStory } from "@/lib/planner/otherSquadStories";
 
 const MAX_SHOWN = 6;
@@ -73,6 +73,7 @@ export function OtherSquadRemovedToast({
             </div>
           ) : null}
         </div>
+        <ToastDismissButton onClick={onDismiss} />
       </div>
     </FloatingToast>
   );

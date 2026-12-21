@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Task } from "@/lib/scheduler/types";
-import { gatherZeroHourTickets, zeroHourReasonLabel } from "./zeroHourTickets";
+import { gatherZeroHourTickets, groupZeroHourTicketsByStory, zeroHourReasonLabel } from "./zeroHourTickets";
 
 const baseTask = (overrides: Partial<Task>): Task => ({
   id: "t1",
@@ -273,5 +273,71 @@ describe("gatherZeroHourTickets", () => {
       ["parent", "local"],
     ]);
     expect(rows[3]).toMatchObject({ copyable: false, label: "Local only" });
+  });
+});
+
+describe("Blocked and Production", () => {
+  it("leaves out Blocked and Production stories and sub-tasks", () => {
+    expect(
+      keys([
+        baseTask({ status: "Blocked", qcHours: 0 }),
+        baseTask({ id: "prod", storyLink: "https://jira.example/browse/VEN-30", status: "Production", qcHours: 0 }),
+        baseTask({
+          id: "open",
+          storyLink: "https://jira.example/browse/VEN-31",
+          qcHours: 4,
+          jira: {
+            parentIssueKey: "VEN-31",
+            lastPushedAt: null,
+            subtasks: [
+              { key: "VEN-32", role: "fe", assigneeName: "Ada", hours: 0, status: "Blocked" },
+              { key: "VEN-33", role: "be", assigneeName: "Bea", hours: 0, status: "To Do" },
+            ],
+          },
+        }),
+      ]),
+    ).toEqual(["subtask:VEN-33"]);
+  });
+});
+
+describe("groupZeroHourTicketsByStory", () => {
+  it("lists each story once in board order, with its 0-hour sub-tasks under it and a note outside the open sprint", () => {
+    const groups = groupZeroHourTicketsByStory([
+      baseTask({
+        id: "a",
+        qcHours: 0,
+        jiraSprintState: "active",
+        jira: {
+          parentIssueKey: "VEN-1",
+          lastPushedAt: null,
+          subtasks: [
+            { key: "VEN-40", role: "fe", assigneeName: "Ada", hours: 0, status: "To Do" },
+            { key: "VEN-41", role: "be", assigneeName: "Bea", hours: 3, status: "To Do" },
+          ],
+        },
+      }),
+      baseTask({ id: "fine", storyLink: "https://jira.example/browse/VEN-42" }),
+      baseTask({
+        id: "only-subtasks",
+        storyName: "Search",
+        storyLink: "https://jira.example/browse/VEN-43",
+        jiraSprintState: "closed",
+        jira: {
+          parentIssueKey: "VEN-43",
+          lastPushedAt: null,
+          subtasks: [{ key: "VEN-44", role: "android", assigneeName: "Cy", hours: null as unknown as number, status: "To Do" }],
+        },
+      }),
+      baseTask({ id: "backlog", storyName: "Later", storyLink: "https://jira.example/browse/VEN-45", qcHours: 0, jiraSprintState: "none" }),
+    ]);
+
+    expect(
+      groups.map((group) => [group.issueKey, group.story?.reason ?? "hours set", group.subtasks.map((row) => row.issueKey), group.sprintNote]),
+    ).toEqual([
+      ["VEN-1", "zero", ["VEN-40"], null],
+      ["VEN-43", "hours set", ["VEN-44"], "closed sprint"],
+      ["VEN-45", "zero", [], "no sprint"],
+    ]);
+    expect(groups[1]).toMatchObject({ storyName: "Search", typeLabel: "Story", link: "https://jira.example/browse/VEN-43" });
   });
 });

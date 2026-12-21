@@ -44,6 +44,7 @@ If you cannot sign in, ask the super admin to check that you are on a squad and 
 - **Default sort:** Production, Ready for Production, UAT and Staging come first (in that order), then Order, status and release date.
 - **Estimates:** click a row's estimates (or "No estimates") to edit that row only; **Show estimations** opens them for every row. A Bug, Task or Technical Task added in the planner is edited the same way until it has a Jira link (then its hours come from Jira).
 - **Needs push:** hover the chip for a short summary (what changed, a few stories, "+N more").
+- **Zero-hour tickets** (Tasks menu): every story of the squad, in any sprint, whose development or testing estimate is missing or 0, and every open sub-task with missing or 0 hours, grouped by story (sub-tasks under their story). A tag marks stories outside the open sprint. Blocked, Production and finished tickets are left out. **Copy links** copies them in that order.
 
 Changes save automatically. If someone else saved first, the board reloads with their changes.
 

@@ -17,9 +17,18 @@ export function ToastHost() {
 
 type ToneProps = { tone: "success" | "error" | "info"; text: string };
 
+/** The × that closes a toast. Every toast that stays on screen shows one. */
+export function ToastDismissButton({ onClick, label = "Dismiss notification" }: { onClick: () => void; label?: string }) {
+  return (
+    <button type="button" className="message-toast-dismiss" aria-label={label} title="Close" onClick={onClick}>
+      ×
+    </button>
+  );
+}
+
 /**
- * Shows its children as a floating toast.
- * `onDismiss` adds a × button; with `autoHideMs` it also runs on its own after that long.
+ * Shows its children as a floating toast. The children show the × (ToastDismissButton).
+ * With `autoHideMs`, `onDismiss` also runs on its own after that long.
  * Give the toast a `key` of its message so a new message starts a new timer.
  */
 export function FloatingToast({
@@ -58,11 +67,7 @@ export function MessageToast({
     <FloatingToast onDismiss={onDismiss} autoHideMs={autoHideMs}>
       <div className={`message-toast message-toast-${tone}`} role={tone === "error" ? "alert" : "status"}>
         <p className="min-w-0 flex-1">{text}</p>
-        {onDismiss ? (
-          <button type="button" className="message-toast-dismiss" aria-label="Dismiss notification" onClick={onDismiss}>
-            ×
-          </button>
-        ) : null}
+        {onDismiss ? <ToastDismissButton onClick={onDismiss} /> : null}
       </div>
     </FloatingToast>
   );

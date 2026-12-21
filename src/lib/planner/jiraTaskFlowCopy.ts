@@ -13,7 +13,7 @@ export const BULK_INSERT_HINT =
   "Paste several rows. Put the Jira link in the Link column for each row you want to sync. Tickets already in the open sprint, leftover from a closed sprint, or assigned to the EM with no sprint can be left in Jira and pulled instead.";
 
 export const ZERO_HOUR_TICKETS_HINT =
-  "Lists open subtasks whose own hours are missing or 0, then parents whose development or testing estimate is missing or 0, ignoring filters, and copies their Jira links. Finished tickets are left out, and so are design, test, and automation tickets.";
+  "Lists every story of the squad (any sprint, ignoring filters) whose development or testing estimate is missing or 0, and every open sub-task whose own hours are, grouped by story with the sub-tasks under their story, and copies their Jira links. A tag marks stories outside the open sprint. Finished, Blocked and Production tickets are left out, and so are design, test, and automation tickets.";
 
 export const ADD_TASK_INTRO =
   "This adds a row on the board. It does not create a Jira ticket. Paste the ticket's link on the row afterwards so Push and Pull can sync it. To import tickets that are already in Jira, use Actions → Pull from Jira.";

@@ -20,7 +20,7 @@ import {
 import { isOwnerPmStory } from "@/lib/planner/pmStoryFlag";
 import { listOwnerPeopleGroups, taskMatchesOwnerBuckets } from "@/lib/planner/ownerPeopleFilter";
 import { taskMatchesBoardSearch } from "@/lib/planner/boardSearch";
-import { gatherZeroHourTickets } from "@/lib/planner/zeroHourTickets";
+import { groupZeroHourTicketsByStory } from "@/lib/planner/zeroHourTickets";
 import { buildReleaseGroupColorMap } from "@/lib/planner/releaseGroupColors";
 import {
   resourceDisplayName,
@@ -1277,7 +1277,7 @@ export function TaskTable() {
         />
       ) : null}
       {zeroHourOpen ? (
-        <ZeroHourTicketsDialog tickets={gatherZeroHourTickets(tasks)} onClose={() => setZeroHourOpen(false)} />
+        <ZeroHourTicketsDialog groups={groupZeroHourTicketsByStory(tasks)} onClose={() => setZeroHourOpen(false)} />
       ) : null}
       {markProgressOpen ? (
         <MarkProgressDialog

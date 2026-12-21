@@ -55,9 +55,9 @@ export function SignInDomainForm({
   );
 }
 
-/** Success, error or info message, shown as a floating toast. */
-export function StatusBanner({ statusMessage }: { statusMessage: StatusMessage }) {
-  return <MessageToast tone={statusMessage.tone} text={statusMessage.text} />;
+/** Success, error or info message, shown as a floating toast with a × to close it. */
+export function StatusBanner({ statusMessage, onDismiss }: { statusMessage: StatusMessage; onDismiss: () => void }) {
+  return <MessageToast tone={statusMessage.tone} text={statusMessage.text} onDismiss={onDismiss} />;
 }
 
 /** Filter buttons above the people list: all squads, super admins, open squad, and removed. */

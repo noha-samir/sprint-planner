@@ -1,6 +1,10 @@
+/**
+ * Zero-hour tickets (Dashboard → Tasks): every story of the open squad, and every Jira sub-task, whose hours are
+ * missing or 0, grouped by story. Finished, Blocked and Production work is left out.
+ */
 import { buildJiraIssueBrowseUrl, parseJiraIssueKey } from "@/lib/tracker/shared";
 import { effectiveIssueType } from "@/lib/planner/taskIssueFilters";
-import { isExcludedFromSchedule } from "@/lib/scheduler/taskStatus";
+import { isBlockedTaskStatus, isExcludedFromSchedule, isReleasedTaskStatus } from "@/lib/scheduler/taskStatus";
 import type { Task } from "@/lib/scheduler/types";
 
 export type ZeroHourReason = "zero" | "missing";
@@ -85,12 +89,16 @@ const storyNameOf = (task: Task): string => {
   return trimmed || "Untitled";
 };
 
+/** Finished, Blocked and Production work stays out of the list (stories and sub-tasks alike). */
+const isLeftOutStatus = (status: string): boolean =>
+  isExcludedFromSchedule(status) || isBlockedTaskStatus(status) || isReleasedTaskStatus(status);
+
 /**
- * Finished work, design statuses, and design, test, or automation tickets stay out of the list.
+ * Finished, Blocked and Production work, design statuses, and design, test, or automation tickets stay out of the list.
  * Title and issue type match those words as whole words. Latest is not a match for test.
  */
 const isLeftOutTicket = (task: Task): boolean => {
-  if (isExcludedFromSchedule(task.status ?? "")) {
+  if (isLeftOutStatus(task.status ?? "")) {
     return true;
   }
   if (DESIGN_STATUSES.has((task.status ?? "").trim().toLowerCase())) {
@@ -186,7 +194,7 @@ export const gatherZeroHourTickets = (tasks: readonly Task[]): ZeroHourTicket[] 
     }
 
     for (const subtask of task.jira?.subtasks ?? []) {
-      if (subtask.status && isExcludedFromSchedule(subtask.status)) {
+      if (subtask.status && isLeftOutStatus(subtask.status)) {
         continue;
       }
       const issueKey = parseJiraIssueKey(subtask.key ?? "");
@@ -214,6 +222,53 @@ export const gatherZeroHourTickets = (tasks: readonly Task[]): ZeroHourTicket[] 
 
   const seen = new Set<string>();
   return [...dedupe(subtaskRows, seen), ...dedupe(parentRows, seen)];
+};
+
+/** A story with its 0-hour sub-tasks: one group of the Zero-hour tickets list. */
+export type ZeroHourStoryGroup = {
+  taskId: string;
+  issueKey: string;
+  storyName: string;
+  link: string;
+  typeLabel: string;
+  /** The story's own row when its development or testing estimate is missing or 0; null when both are set. */
+  story: ZeroHourTicket | null;
+  /** Its sub-tasks whose own hours are missing or 0, in Jira order. */
+  subtasks: ZeroHourTicket[];
+  /** Where Jira had the story at the last pull when that is not the open sprint; null in the open sprint or unread. */
+  sprintNote: "closed sprint" | "future sprint" | "no sprint" | null;
+};
+
+const SPRINT_NOTES = { closed: "closed sprint", future: "future sprint", none: "no sprint" } as const;
+
+/**
+ * The Zero-hour tickets list grouped by story, in board order: each story once, with its 0-hour sub-tasks under it.
+ * A story whose own hours are set is listed only for its sub-tasks. Same rules and duplicate handling as
+ * gatherZeroHourTickets; stories in any sprint of the squad are included.
+ * @param tasks - Every planner task of the open squad.
+ */
+export const groupZeroHourTicketsByStory = (tasks: readonly Task[]): ZeroHourStoryGroup[] => {
+  const rowsByTask = new Map<string, ZeroHourTicket[]>();
+  for (const row of gatherZeroHourTickets(tasks)) {
+    rowsByTask.set(row.taskId, [...(rowsByTask.get(row.taskId) ?? []), row]);
+  }
+  return tasks.flatMap((task) => {
+    const rows = rowsByTask.get(task.id);
+    if (!rows) return [];
+    const state = task.jiraSprintState;
+    return [
+      {
+        taskId: task.id,
+        issueKey: parentIssueKey(task),
+        storyName: storyNameOf(task),
+        link: task.storyLink?.trim() ?? "",
+        typeLabel: effectiveIssueType(task.issueType),
+        story: rows.find((row) => row.kind === "parent") ?? null,
+        subtasks: rows.filter((row) => row.kind === "subtask"),
+        sprintNote: state && state !== "active" ? SPRINT_NOTES[state] : null,
+      },
+    ];
+  });
 };
 
 /**

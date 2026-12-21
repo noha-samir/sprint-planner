@@ -1,7 +1,7 @@
 "use client";
 
 import type { PullSuggestStory } from "@/lib/tracker/shared";
-import { FloatingToast } from "@/components/layout/FloatingToast";
+import { FloatingToast, ToastDismissButton } from "@/components/layout/FloatingToast";
 
 type NewStory = {
   key: string;
@@ -90,6 +90,7 @@ export function JiraPullSuggestBanner({ changed, newStories, busy, onPull, onDis
           >
             Pull
           </button>
+          <ToastDismissButton onClick={onDismiss} />
         </div>
       </div>
     </FloatingToast>
