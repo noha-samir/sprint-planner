@@ -16,6 +16,7 @@ export {
   loadSquadPeople,
   loadVacationOwner,
   recordMembershipOnAdd,
+  setPersonOneToOneDay,
   updatePersonVacation,
 } from "@/lib/planner/personRoster";
 export { SetPersonHomeError, setPersonHomeSquad } from "@/lib/planner/setPersonHomeSquad";

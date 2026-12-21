@@ -10,12 +10,15 @@ import {
   sortActivitiesByWhen,
 } from "./activities";
 import {
+  defaultOneToOneDay,
+  oneToOneDayOf,
   personCapacity,
   reservedActivitiesPerDay,
   reservedHours,
   reservedHoursByActivity,
   reservedHoursPerDay,
   reservedHoursPerLevel,
+  reservedSharesOnWorkedDays,
   trackFromTitle,
   type CapacitySprint,
 } from "./capacity";
@@ -214,5 +217,71 @@ describe("one-day activities and the order by when", () => {
     const late = normalizeReservedActivities([raw("late", "oneDay", 40)]);
     const lastDay = sprint.workingDays[sprint.workingDays.length - 1];
     expect(reservedActivitiesPerDay(junior, late, sprint, 0)[lastDay]).toEqual([{ name: "late", when: "oneDay", hours: 1 }]);
+  });
+});
+
+describe("1-1 day activities", () => {
+  const oneToOne = normalizeReservedActivities([
+    {
+      id: "one-to-one",
+      name: "1-1",
+      when: "personDay",
+      hours: { senior: { hours: 0.75, per: "sprint" }, engineeringManager: { hours: 0.75, per: "teamMember" } },
+    },
+  ]);
+  // The test sprint starts on a Sunday; its first week's last working day is Thursday 17 Dec (day 5).
+  const weekOneEnd = "2026-12-17";
+
+  it("defaults to the last working day of the sprint's first week", () => {
+    expect(defaultOneToOneDay(sprint)).toBe(weekOneEnd);
+    const midWeek = { ...sprint, workingDays: sprint.workingDays.slice(3), planningDay: sprint.workingDays[3] };
+    expect(defaultOneToOneDay(midWeek)).toBe("2026-12-22");
+    expect(defaultOneToOneDay({ ...sprint, workingDays: ["d1", "d2", "d3"] })).toBe("d3");
+    expect(defaultOneToOneDay({ ...sprint, workingDays: ["d1", "d2", "d3", "d4", "d5", "d6"] })).toBe("d5");
+    expect(defaultOneToOneDay({ ...sprint, workingDays: [] })).toBeNull();
+  });
+
+  it("uses the chosen day number, the last day past the sprint end, or the default", () => {
+    expect(oneToOneDayOf(sprint, 3)).toBe(sprint.workingDays[2]);
+    expect(oneToOneDayOf(sprint, 40)).toBe(sprint.workingDays[sprint.workingDays.length - 1]);
+    expect(oneToOneDayOf(sprint, null)).toBe(weekOneEnd);
+    expect(oneToOneDayOf(sprint)).toBe(weekOneEnd);
+  });
+
+  it("orders 1-1-day activities after one-day ones", () => {
+    const list = normalizeReservedActivities([
+      { id: "a", name: "a", when: "spread" },
+      { id: "b", name: "b", when: "personDay" },
+      { id: "c", name: "c", when: "oneDay", day: 2 },
+    ]);
+    expect(sortActivitiesByWhen(list).map((activity) => activity.id)).toEqual(["c", "b", "a"]);
+    expect(list[1]).not.toHaveProperty("day");
+  });
+
+  it("puts a member's 1-1 on their day, or the default day", () => {
+    const chosen = reservedActivitiesPerDay({ level: "senior", track: "be", oneToOneDay: 2 }, oneToOne, sprint, 3);
+    expect(chosen[sprint.workingDays[1]]).toEqual([{ name: "1-1", when: "personDay", hours: 0.75 }]);
+    expect(chosen[weekOneEnd]).toEqual([]);
+    const byDefault = reservedHoursPerDay({ level: "senior", track: "be" }, oneToOne, sprint, 3);
+    expect(byDefault[weekOneEnd]).toBe(0.75);
+  });
+
+  it("puts the EM's per-team-member hours on each member's day, adding up members who share a day", () => {
+    const em = { level: "engineeringManager" as const, track: null, teamOneToOneDays: [2, null, null] };
+    const byDay = reservedActivitiesPerDay(em, oneToOne, sprint, 3);
+    expect(byDay[sprint.workingDays[1]]).toEqual([{ name: "1-1", when: "personDay", hours: 0.75 }]);
+    expect(byDay[weekOneEnd]).toEqual([{ name: "1-1", when: "personDay", hours: 1.5 }]);
+    expect(reservedHours(em, oneToOne, sprint, 3)).toBe(2.25);
+    // Without the members' days, every member is on the default day.
+    expect(reservedHoursPerDay({ ...em, teamOneToOneDays: undefined }, oneToOne, sprint, 3)[weekOneEnd]).toBe(2.25);
+  });
+
+  it("drops the 1-1s that fall on the EM's day off", () => {
+    const em = { level: "engineeringManager" as const, track: null, teamOneToOneDays: [2, null, null] };
+    const [share] = reservedSharesOnWorkedDays(em, oneToOne, sprint, 3, new Set([weekOneEnd]));
+    expect(share).toMatchObject({ hours: 2.25, droppedForDaysOff: 1.5, counted: 0.75, days: 2, daysWorked: 1 });
+    expect(share).not.toHaveProperty("date");
+    const [member] = reservedSharesOnWorkedDays({ level: "senior", track: "be" }, oneToOne, sprint, 3, new Set());
+    expect(member).toMatchObject({ counted: 0.75, days: 1, daysWorked: 1, date: weekOneEnd });
   });
 });

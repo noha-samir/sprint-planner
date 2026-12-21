@@ -7,7 +7,7 @@ import { borrowedHomeSquadLabel, canBorrowHomeOntoSquad } from "./noHomeBorrow";
 import { personIsTracked } from "./personPlacement";
 import { duplicateHomeAccounts, expandDateRange } from "./personCapacity";
 import { mirrorAccessUserHome } from "./setPersonHomeSquad";
-import { createPersonHome, upsertPersonHome } from "@/lib/people/personHomeStore";
+import { createPersonHome, setPersonHomeOneToOneDay, upsertPersonHome } from "@/lib/people/personHomeStore";
 
 export class PersonMembershipError extends PublicError {
   constructor(message: string, status = 409) {
@@ -241,6 +241,7 @@ export const loadSquadPeople = async (squadId: string, options?: { includeDuplic
       homeSquadId: home.squadId ?? "",
       homeSquadName: borrowedHomeSquadLabel(home.squad?.name),
       lentHours: lentByAccount.get(home.jiraAccountId) ?? 0,
+      oneToOneDay: home.oneToOneDay ?? null,
       vacations: home.vacations.map((row) => ({
         id: row.id,
         startDate: row.startDate,
@@ -254,6 +255,8 @@ export const loadSquadPeople = async (squadId: string, options?: { includeDuplic
       homeSquadId: borrow.home.squad?.id ?? "",
       homeSquadName: borrowedHomeSquadLabel(borrow.home.squad?.name),
       lentHours: 0,
+      // Their home squad's EM sets it; the board here places their 1-1 on it.
+      oneToOneDay: borrow.home.oneToOneDay ?? null,
       vacations: [] as Array<{ id: string; startDate: string; endDate: string }>,
       // Read only: the home squad owns these days off; the board here only skips them.
       homeVacations: (borrow.home.vacations ?? []).map((row) => ({ startDate: row.startDate, endDate: row.endDate })),
@@ -399,6 +402,7 @@ export const loadSquadPeople = async (squadId: string, options?: { includeDuplic
       homeSquadId: "",
       homeSquadName: "Follow-up",
       lentHours: 0,
+      oneToOneDay: null,
       vacations: [],
       onSquadAccess: true,
       accessSquadName: squadLabel,
@@ -526,4 +530,15 @@ export const deletePersonVacation = async (squadId: string, vacationId: string) 
     throw new PersonMembershipError("That vacation is not on this squad.", 404);
   }
   await prisma.personVacation.delete({ where: { id: vacationId } });
+};
+
+/**
+ * Set a home person's 1-1 day on the open squad: a working day number of the sprint (1 = first), or null for the
+ * default day (the last working day of the sprint's first week). It stays from sprint to sprint.
+ * @throws PersonMembershipError 404 when the account is not a home person of this squad.
+ */
+export const setPersonOneToOneDay = async (squadId: string, accountId: string, oneToOneDay: number | null) => {
+  const safe = sanitizeSquadKey(squadId);
+  const changed = safe ? await setPersonHomeOneToOneDay(prisma, accountId, safe, oneToOneDay) : 0;
+  if (changed === 0) throw new PersonMembershipError("That person is not one of this squad's home people.", 404);
 };

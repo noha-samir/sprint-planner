@@ -267,8 +267,11 @@ export function HelpDocs() {
             Mobile, QA; any mix). A one-day activity&apos;s day is picked from day buttons (day 1 = the planning day). Each
             level (Junior, Senior, Staff, Engineering manager, Senior engineering manager) has its hours per sprint,
             per working day (every day except the planning day) or per team member, and each activity says which days it
-            falls on: the last working day, the planning day, one day you pick (day N of the sprint), every other working
-            day, or spread over the other days. The list and each person&apos;s Reserved breakdown are grouped in that order.
+            falls on: the last working day, the planning day, one day you pick (day N of the sprint), each person&apos;s 1-1
+            day, every other working day, or spread over the other days. The list and each person&apos;s Reserved breakdown
+            are grouped in that order. The squad&apos;s EM picks each person&apos;s 1-1 day under Capacity → 1-1 days (it stays
+            from sprint to sprint; default: the last working day of the first week), and the EM&apos;s per-team-member
+            hours fall on each member&apos;s day.
             Hours under an hour also show in minutes (0.5 h a day = 30 min a day).
           </li>
           <li>

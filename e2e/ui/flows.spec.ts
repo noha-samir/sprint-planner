@@ -147,6 +147,47 @@ test("a person is counted on Capacity and My People once the EM sets their level
   expect(errors).toEqual([]);
 });
 
+test("the EM picks a person's 1-1 day on Capacity once an activity falls on it", async ({ page, context, request }) => {
+  const errors = collectPageErrors(page);
+  const { developer } = state;
+  const original = (await (await getAs(request, "admin", "/api/settings/capacity")).json()).reservedActivities as unknown[];
+  const oneToOne = {
+    id: `e2e-${state.run}-one-to-one`,
+    name: `E2E 1-1 ${state.run}`,
+    group: "team",
+    tracks: [],
+    when: "personDay",
+    notes: "",
+    hours: { junior: { hours: 0.75, per: "sprint" }, senior: null, staff: null, engineeringManager: null },
+  };
+  const withOneToOne = await sendAs(request, "put", "admin", "/api/settings/capacity", {
+    reservedActivities: [...original, oneToOne],
+  });
+  expect(withOneToOne.status()).toBe(200);
+  try {
+    await signIn(context, "em");
+    await page.goto("/capacity");
+    await expect(page.getByRole("heading", { name: "1-1 days" })).toBeVisible({ timeout: 30_000 });
+    const picker = page.getByRole("combobox", { name: `1-1 day of ${developer.name}` });
+    await expect(picker).toHaveValue("");
+    const pickDay = async (value: string) => {
+      const saved = page.waitForResponse((response) => response.url().includes("/api/people/one-to-one-day"));
+      await picker.selectOption(value);
+      expect((await saved).status()).toBe(200);
+      await expect(picker).toBeEnabled({ timeout: 30_000 });
+    };
+    await pickDay("3");
+    await page.reload();
+    await expect(picker).toHaveValue("3", { timeout: 30_000 });
+    await pickDay("");
+    await page.reload();
+    await expect(picker).toHaveValue("", { timeout: 30_000 });
+  } finally {
+    await sendAs(request, "put", "admin", "/api/settings/capacity", { reservedActivities: original });
+  }
+  expect(errors).toEqual([]);
+});
+
 test("My People shows the Capacity page numbers with a Jira refresh and the explainer", async ({ page, context }) => {
   const errors = collectPageErrors(page);
   await signIn(context, "em");

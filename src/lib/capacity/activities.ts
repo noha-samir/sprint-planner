@@ -49,15 +49,16 @@ export const ACTIVITY_GROUP_LABELS: Record<ActivityGroup, string> = {
 
 /**
  * Which sprint days an activity's hours fall on (used to plan each day), in display order: last day, planning day,
- * one chosen day, then the ones spread over the sprint.
+ * one chosen day, each person's 1-1 day, then the ones spread over the sprint.
  */
-export const ACTIVITY_WHEN = ["lastDay", "planningDay", "oneDay", "dailyExceptPlanning", "spread"] as const;
+export const ACTIVITY_WHEN = ["lastDay", "planningDay", "oneDay", "personDay", "dailyExceptPlanning", "spread"] as const;
 export type ActivityWhen = (typeof ACTIVITY_WHEN)[number];
 
 export const ACTIVITY_WHEN_LABELS: Record<ActivityWhen, string> = {
   lastDay: "Last working day",
   planningDay: "Planning day",
   oneDay: "One day of the sprint",
+  personDay: "Each person's 1-1 day",
   dailyExceptPlanning: "Every working day except planning day",
   spread: "Spread over the other days",
 };
@@ -67,6 +68,7 @@ export const ACTIVITY_WHEN_GROUP_TITLES: Record<ActivityWhen, string> = {
   lastDay: "On the last day",
   planningDay: "On the planning day",
   oneDay: "On one day",
+  personDay: "On the 1-1 day",
   dailyExceptPlanning: "Every day",
   spread: "Spread over the sprint",
 };
@@ -75,8 +77,8 @@ export const ACTIVITY_WHEN_GROUP_TITLES: Record<ActivityWhen, string> = {
 export const ACTIVITY_MAX_DAY = 60;
 
 /**
- * The list ordered by when the activities happen (last day, planning day, one day, daily, spread); the saved order
- * is kept inside each group.
+ * The list ordered by when the activities happen (last day, planning day, one day, 1-1 day, daily, spread); the saved
+ * order is kept inside each group.
  */
 export const sortActivitiesByWhen = <T extends { when: ActivityWhen }>(activities: readonly T[]): T[] =>
   activities

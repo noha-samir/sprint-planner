@@ -46,6 +46,9 @@ const WHEN_HINTS: Record<ActivityWhen, string> = {
   lastDay: "All of it on the sprint's last working day.",
   planningDay: "All of it on the planning day.",
   oneDay: "All of it on the day you pick (day 1 = first working day).",
+  personDay:
+    "On each person's 1-1 day, which the squad's EM picks on the Capacity page (default: the last working day of the " +
+    "sprint's first week). Per-team-member hours fall on each member's day.",
   dailyExceptPlanning: "A share on every working day except the planning day.",
   spread: "Shared evenly over the working days except the planning day.",
 };

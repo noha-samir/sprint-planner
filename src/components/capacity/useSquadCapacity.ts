@@ -58,6 +58,11 @@ export const useSquadCapacity = () => {
       planner,
     );
   }, [sprint, peopleBody, settings, body, planner]);
+  // Reserved activities that fall on each person's 1-1 day (the Capacity page lists the days only when there are some).
+  const oneToOneActivityNames = useMemo(
+    () => (settings?.reservedActivities ?? []).filter((activity) => activity.when === "personDay").map((activity) => activity.name),
+    [settings],
+  );
 
   return {
     activeSquadId,
@@ -65,6 +70,7 @@ export const useSquadCapacity = () => {
     peopleBody,
     sprint,
     capacity,
+    oneToOneActivityNames,
     jira: body,
     jiraError: jira.squadId === activeSquadId ? jira.error : null,
     refreshing: jira.squadId === activeSquadId && jira.refreshing,

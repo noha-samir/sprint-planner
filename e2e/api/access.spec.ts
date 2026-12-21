@@ -96,6 +96,32 @@ test("capacity level: the super admin sets it, others without a home-squad right
   expect(cleared.status()).toBe(200);
 });
 
+test("1-1 day: the squad's EM or a super admin sets a home person's day; others are refused", async ({ request }) => {
+  const { developer, squads } = state;
+  const url = "/api/people/one-to-one-day";
+  const dayOnRoster = async () => {
+    const body = await (await getAs(request, "em", "/api/people")).json();
+    const person = (body.people as Array<{ accountId: string; oneToOneDay?: number | null }>).find(
+      (item) => item.accountId === developer.accountId,
+    );
+    return person?.oneToOneDay ?? null;
+  };
+  const saved = await sendAs(request, "put", "em", url, { accountId: developer.accountId, day: 3 });
+  expect(saved.status()).toBe(200);
+  expect(await dayOnRoster()).toBe(3);
+  for (const role of ["editor", "reviewer", "otherEm"] as const) {
+    const refused = await sendAs(request, "put", role, url, { accountId: developer.accountId, day: 4 });
+    expect(refused.status(), role).toBe(403);
+  }
+  // On their own squad the other EM may set days, but the developer is not one of its home people.
+  const elsewhere = await sendAs(request, "put", "otherEm", url, { accountId: developer.accountId, day: 4 }, squads.south);
+  expect(elsewhere.status()).toBe(404);
+  expect((await sendAs(request, "put", "em", url, { accountId: developer.accountId, day: 0 })).status()).toBe(400);
+  const cleared = await sendAs(request, "put", "admin", url, { accountId: developer.accountId, day: null });
+  expect(cleared.status()).toBe(200);
+  expect(await dayOnRoster()).toBeNull();
+});
+
 test("capacity Jira hours: members read the saved hours; a refresh without a Jira sign-in fails cleanly", async ({ request }) => {
   for (const role of ["admin", "em", "editor", "reviewer"] as const) {
     const response = await getAs(request, role, "/api/capacity/jira-hours");

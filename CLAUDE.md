@@ -103,7 +103,8 @@ Postgres, Vitest, Playwright e2e. Hosted on Vercel Hobby (`fra1`); mind function
 Not used: `data/*.json` (git-ignored legacy local files), `scripts/*` (one-off DB fixes; ask before running).
 
 **Capacity model in one paragraph.** Remaining = sprint hours − reserved activities (by level and track, placed on
-days: last day → planning day → one chosen day → every day → spread) − days off (only those inside the squad's
+days: last day → planning day → one chosen day → each person's 1-1 day (the EM picks it, `PersonHome.oneToOneDay`;
+the EM's per-member hours go on each member's day) → every day → spread) − days off (only those inside the squad's
 sprint; a day off also drops that day's meetings) − planner estimates (stories Jira has no hours for yet) − Jira
 estimates (open sprint, dev hours to the assignee, testing hours to the QC engineer; lent hours included) − what
 meetings leave on planning days (no story work there). Managers count reserved activities only. Never below 0; the

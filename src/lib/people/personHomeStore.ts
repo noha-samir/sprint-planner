@@ -28,3 +28,15 @@ export const upsertPersonHome = (db: PeopleDb, row: PersonHomeRow) =>
     create: homeData(row),
     update: { squadId: row.squadId, resourceName: row.resourceName },
   });
+
+/**
+ * Set a home person's 1-1 day on their home squad (null = the default day).
+ * @returns How many rows changed: 0 when the person has no home on that squad.
+ */
+export const setPersonHomeOneToOneDay = async (
+  db: PeopleDb,
+  accountId: string,
+  squadId: string,
+  oneToOneDay: number | null,
+): Promise<number> =>
+  (await db.personHome.updateMany({ where: { jiraAccountId: accountId, squadId }, data: { oneToOneDay } })).count;

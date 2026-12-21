@@ -321,3 +321,37 @@ describe("daysOffAfterSprint", () => {
     expect(daysOffAfterSprint({ ...sprint, workingDays: [] }, [{ startDate: "2026-12-27", endDate: "2026-12-27" }], weekday)).toEqual([]);
   });
 });
+
+describe("1-1 days", () => {
+  const personDay = activities.map((activity) => (activity.id === "one-to-one" ? { ...activity, when: "personDay" as const } : activity));
+  const people = [
+    person({ accountId: "be", name: "Avery", oneToOneDay: 2 }),
+    person({ accountId: "fe", name: "Blake", accessTitle: "Frontend", level: "senior" }),
+    person({ accountId: "em", name: "Casey", accessTitle: "Engineering Manager", level: "engineeringManager" }),
+  ];
+  /** The person's 1-1 hours on that day (undefined: none). */
+  const oneToOneOn = (name: string, date: string) =>
+    buildSquadCapacity(sprint, people, personDay, {}, [])
+      .rows.find((row) => row.name === name)
+      ?.days.find((item) => item.date === date)
+      ?.activities.find((item) => item.name === "1-1")?.hours;
+
+  it("puts each member's 1-1 on their day (default: the end of the first week) and the EM's on every member's day", () => {
+    expect(oneToOneOn("Avery", "2026-12-14")).toBe(1);
+    expect(oneToOneOn("Avery", "2026-12-17")).toBeUndefined();
+    expect(oneToOneOn("Blake", "2026-12-17")).toBe(1);
+    expect(oneToOneOn("Casey", "2026-12-14")).toBe(1);
+    expect(oneToOneOn("Casey", "2026-12-17")).toBe(1);
+    expect(oneToOneOn("Casey", "2026-12-15")).toBeUndefined();
+    const avery = buildSquadCapacity(sprint, people, personDay, {}, []).rows.find((row) => row.name === "Avery");
+    expect(avery?.oneToOneDay).toBe(2);
+  });
+
+  it("takes the 1-1 off that day's story hours on the board", () => {
+    const hours = storyHoursByPerson(sprint, people, personDay);
+    // Avery also has 2 h of Monitor spread over the 9 days after planning.
+    expect(hours.Avery["2026-12-14"]).toBeCloseTo(8 - 1 - 2 / 9, 2);
+    expect(hours.Blake["2026-12-17"]).toBe(7);
+    expect(hours.Casey["2026-12-14"]).toBe(7);
+  });
+});

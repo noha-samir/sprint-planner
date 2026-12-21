@@ -576,6 +576,8 @@ model PersonHome {
   squadId       String?
   squad         Squad?   @relation(fields: [squadId], references: [id], onDelete: SetNull)
   resourceName  String
+  /// 1-1 day: working day of the sprint (1 = first) set by the squad's EM or a super admin. Null = the last working day of the sprint's first week.
+  oneToOneDay   Int?
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 

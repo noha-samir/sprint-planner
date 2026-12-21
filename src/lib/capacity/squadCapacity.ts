@@ -17,6 +17,7 @@ import {
   reservedSharesOnWorkedDays,
   titleLeftOutOfCapacity,
   trackFromTitle,
+  type CapacityPerson,
   type CapacitySprint,
   type DayActivity,
   type PersonCapacity,
@@ -49,6 +50,8 @@ export type CapacityRosterPerson = {
   homeSquadName: string;
   accessTitle: PersonTitle | null;
   level?: CapacityLevel | null;
+  /** 1-1 day: working day number of the sprint (1 = first) set by the EM; null or left out = the default day. */
+  oneToOneDay?: number | null;
   vacations: Array<{ id: string; startDate: string; endDate: string }>;
   /** Home people: hours given to squads that borrow them (taken off their story hours on the board here). */
   lentHours?: number;
@@ -67,6 +70,8 @@ export type HomeCapacityRow = {
   title: PersonTitle | null;
   level: CapacityLevel | null;
   track: ReturnType<typeof trackFromTitle>;
+  /** The 1-1 day the EM chose (working day number, 1 = first); null = the default day. */
+  oneToOneDay: number | null;
   vacationDays: number;
   /** Jira hours on this squad (0 for managers). */
   jiraHere: number;
@@ -159,7 +164,7 @@ export const daysOffAfterSprint = (
  * costs more than one day.
  */
 const reservedOnWorkedDays = (
-  person: { level: CapacityLevel; track: ReturnType<typeof trackFromTitle> },
+  person: CapacityPerson,
   activities: readonly ReservedActivity[],
   sprint: CapacitySprint,
   teamMembers: number,
@@ -172,7 +177,7 @@ const reservedOnWorkedDays = (
 
 /** Each working day of one person: their activities and what is left for tasks. */
 const capacityDays = (
-  person: { level: CapacityLevel; track: ReturnType<typeof trackFromTitle> },
+  person: CapacityPerson,
   activities: readonly ReservedActivity[],
   sprint: CapacitySprint,
   teamMembers: number,
@@ -227,12 +232,15 @@ export const buildSquadCapacity = (
   const home = people.filter(
     (person) => !person.borrowed && !person.headerOnly && !person.removed && !titleLeftOutOfCapacity(person.accessTitle),
   );
-  const teamMembers = home.filter((person) => person.level && !isManagerLevel(person.level)).length;
+  const team = home.filter((person) => person.level && !isManagerLevel(person.level));
+  const teamMembers = team.length;
+  const teamOneToOneDays = team.map((person) => person.oneToOneDay ?? null);
 
   const rows: HomeCapacityRow[] = home
     .map((person) => {
       const level = person.level ?? null;
       const track = trackFromTitle(person.accessTitle);
+      const oneToOneDay = person.oneToOneDay ?? null;
       const daysOff = vacationDaysInSprint(sprint, person.vacations);
       const vacationDays = daysOff.size;
       const jiraIgnored = isManagerLevel(level);
@@ -245,25 +253,26 @@ export const buildSquadCapacity = (
       const lentTotal = lentRows.reduce((sum, row) => sum + row.hours, 0);
       const plannerRow = jiraIgnored ? undefined : planner[person.name];
       const plannerHere = round2(plannerRow?.hours ?? 0);
-      const days = level ? capacityDays({ level, track }, activities, sprint, teamMembers, daysOff) : [];
+      const who: CapacityPerson | null = level ? { level, track, oneToOneDay, teamOneToOneDays } : null;
+      const days = who ? capacityDays(who, activities, sprint, teamMembers, daysOff) : [];
       // What meetings leave on a worked planning day is not free for tasks (the board books no story work there).
       const noTaskHours = days
         .filter((day) => day.noTask && !day.off)
         .reduce((sum, day) => sum + Math.max(0, day.hours - day.meetings), 0);
-      const capacity = level
+      const capacity = who
         ? personCapacity(
             sprint,
-            reservedOnWorkedDays({ level, track }, activities, sprint, teamMembers, daysOff),
+            reservedOnWorkedDays(who, activities, sprint, teamMembers, daysOff),
             vacationDays,
             here + lentTotal,
             plannerHere,
             noTaskHours,
           )
         : null;
-      const breakdown = level
-        ? reservedBreakdown(reservedSharesOnWorkedDays({ level, track }, activities, sprint, teamMembers, daysOff))
+      const breakdown = who
+        ? reservedBreakdown(reservedSharesOnWorkedDays(who, activities, sprint, teamMembers, daysOff))
         : [];
-      return { accountId: person.accountId, name: person.name, title: person.accessTitle, level, track, vacationDays, jiraHere: here, jiraIgnored, plannerHere, plannerStories: plannerRow?.stories ?? [], lent: lentRows, capacity, reservedBreakdown: breakdown, days };
+      return { accountId: person.accountId, name: person.name, title: person.accessTitle, level, track, oneToOneDay, vacationDays, jiraHere: here, jiraIgnored, plannerHere, plannerStories: plannerRow?.stories ?? [], lent: lentRows, capacity, reservedBreakdown: breakdown, days };
     })
     .sort((a, b) => a.name.localeCompare(b.name));
 
@@ -315,14 +324,20 @@ export const storyHoursByPerson = (
 ): Record<string, Record<string, number>> => {
   const counted = (person: CapacityRosterPerson) =>
     !person.headerOnly && !person.removed && !titleLeftOutOfCapacity(person.accessTitle) && Boolean(person.level);
-  const teamMembers = people.filter(
-    (person) => !person.borrowed && counted(person) && !isManagerLevel(person.level),
-  ).length;
+  const team = people.filter((person) => !person.borrowed && counted(person) && !isManagerLevel(person.level));
+  const teamMembers = team.length;
+  const teamOneToOneDays = team.map((person) => person.oneToOneDay ?? null);
   const noTask = new Set(noTaskDaysOf(sprint));
   const result: Record<string, Record<string, number>> = {};
   for (const person of people) {
     if (!counted(person) || !person.level) continue;
-    const reserved = reservedHoursPerDay({ level: person.level, track: trackFromTitle(person.accessTitle) }, activities, sprint, teamMembers, true);
+    const who: CapacityPerson = {
+      level: person.level,
+      track: trackFromTitle(person.accessTitle),
+      oneToOneDay: person.oneToOneDay ?? null,
+      teamOneToOneDays,
+    };
+    const reserved = reservedHoursPerDay(who, activities, sprint, teamMembers, true);
     const ranges = person.borrowed ? (person.homeVacations ?? []) : person.vacations;
     const off = new Set(ranges.flatMap((range) => expandDateRange(range.startDate, range.endDate)));
     const free: Record<string, number> = {};

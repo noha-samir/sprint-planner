@@ -6,15 +6,18 @@
  */
 import { Fragment, useMemo, useState } from "react";
 import Link from "next/link";
+import { useSession } from "next-auth/react";
 import { format, parseISO } from "date-fns";
 import { PersonTitleTag } from "@/components/common/PersonTitleTag";
 import { PersonVacationDialog } from "@/components/resources/PersonVacationDialog";
 import { useCanEditVacation } from "@/components/resources/useCanEditVacation";
 import { ACTIVITY_TRACK_LABELS, CAPACITY_LEVEL_LABELS } from "@/lib/capacity/activities";
 import { formatHours, CapacityBreakdown, UsageBar, UsageLegend } from "@/components/capacity/capacityParts";
+import { OneToOneDaysPanel } from "@/components/capacity/OneToOneDaysPanel";
 import { useSquadCapacity } from "@/components/capacity/useSquadCapacity";
 import { useDaysPastSprintEnd } from "@/components/tasks/useDaysPastSprintEnd";
 import { daysOffAfterSprint } from "@/lib/capacity/squadCapacity";
+import { sessionCapabilities } from "@/lib/access/control";
 import { isVacationWorkingDay } from "@/lib/planner/personCapacity";
 import { refreshSquadPeople } from "@/lib/planner/squadPeopleClient";
 
@@ -43,9 +46,23 @@ function Tile({ label, value, tone = "plain", hint }: { label: string; value: st
 
 /** The Capacity page for the open squad. */
 export function CapacityView() {
-  const { activeSquadId, config, peopleBody, sprint, capacity, jira, jiraError, refreshing, refresh, settingsError } =
-    useSquadCapacity();
+  const {
+    activeSquadId,
+    config,
+    peopleBody,
+    sprint,
+    capacity,
+    oneToOneActivityNames,
+    jira,
+    jiraError,
+    refreshing,
+    refresh,
+    settingsError,
+  } = useSquadCapacity();
   const canEditVacationFor = useCanEditVacation();
+  const { data: session } = useSession();
+  // 1-1 days: the squad's EM or a super admin (the people listed are this squad's home people).
+  const canEditOneToOneDays = Boolean(sessionCapabilities(session, activeSquadId)?.canManageSprintLifecycle);
   const squadHeaders = useMemo((): Record<string, string> => (activeSquadId ? { "x-squad-id": activeSquadId } : {}), [activeSquadId]);
   const [vacationAccountId, setVacationAccountId] = useState<string | null>(null);
   const [openReservedId, setOpenReservedId] = useState<string | null>(null);
@@ -303,6 +320,16 @@ export function CapacityView() {
           </p>
         ) : null}
       </section>
+
+      {capacity && oneToOneActivityNames.length > 0 ? (
+        <OneToOneDaysPanel
+          rows={capacity.rows}
+          sprint={sprint}
+          activityNames={oneToOneActivityNames}
+          canEdit={canEditOneToOneDays}
+          squadId={activeSquadId}
+        />
+      ) : null}
 
       {capacity && capacity.borrowed.length > 0 ? (
         <section className="squad-panel p-4" aria-labelledby="capacity-borrowed-title">

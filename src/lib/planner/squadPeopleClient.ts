@@ -25,6 +25,8 @@ export type SquadPersonRecord = {
   tracked: boolean;
   /** Capacity level from Access; null = needs a level. */
   level?: CapacityLevel | null;
+  /** 1-1 day: working day number of the sprint (1 = first) set by the home squad's EM; null = the default day. */
+  oneToOneDay?: number | null;
   lentHours: number;
   vacations: Array<{ id: string; startDate: string; endDate: string }>;
   /** Borrowed people only: their days off on the home squad (read only; the board here skips them). */

@@ -90,6 +90,13 @@ const plural = (count: number, word: string) => `${count} ${word}${count === 1 ?
 const activityTiming = (share: ReservedActivityShare): string => {
   if (share.daysWorked === 0) return share.days === 1 ? "off that day" : "off all those days";
   if (share.date && share.when !== "dailyExceptPlanning" && share.when !== "spread") return dayLabel(share.date);
+  if (share.when === "personDay") {
+    // A manager's per-team-member hours: one 1-1 on each member's day.
+    const off = share.days - share.daysWorked;
+    return off > 0 && share.droppedForDaysOff > 0
+      ? `on the team's 1-1 days (${plural(share.days, "day")}), less ${formatDuration(share.droppedForDaysOff)} for ${plural(off, "day")} off`
+      : `on the team's 1-1 days (${plural(share.days, "day")})`;
+  }
   if (share.when === "dailyExceptPlanning") {
     return `${formatDuration(share.hours / share.days)} a day × ${plural(share.daysWorked, "day")}`;
   }
@@ -103,9 +110,14 @@ const activityTiming = (share: ReservedActivityShare): string => {
 /** What a day holds, in words: its own activities (planning day, last day) and the daily meetings. */
 const dayContents = (day: CapacityDay): string => {
   if (day.off) return day.planning || day.noTask ? "Day off (planning day)" : day.last ? "Day off (last day)" : "Day off";
-  // The planning day, the last day and one-day activities name their own activities; the rest is the daily share.
+  // The planning day, the last day, one-day and 1-1-day activities name their own activities; the rest is the daily
+  // share.
   const own = day.activities.filter(
-    (item) => (item.when === "planningDay" && day.planning) || (item.when === "lastDay" && day.last) || item.when === "oneDay",
+    (item) =>
+      (item.when === "planningDay" && day.planning) ||
+      (item.when === "lastDay" && day.last) ||
+      item.when === "oneDay" ||
+      item.when === "personDay",
   );
   const daily = day.activities.length > own.length;
   const parts = [...own.map((item) => item.name), ...(daily ? [own.length > 0 ? "daily meetings" : "Daily meetings"] : [])];

@@ -78,6 +78,61 @@ const appliesToTrack = (activity: ReservedActivity, track: ActivityTrack | null)
 export type CapacityPerson = {
   level: CapacityLevel;
   track: Exclude<ActivityTrack, "all"> | null;
+  /** Their 1-1 day: a working day number of the sprint (1 = first). Null or left out = the default day. */
+  oneToOneDay?: number | null;
+  /**
+   * The team members' 1-1 days (one entry per member, null = default): per-team-member hours of a 1-1-day activity
+   * fall on these days. Left out: every member on the default day.
+   */
+  teamOneToOneDays?: readonly (number | null)[];
+};
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * The default 1-1 day: the last working day of the sprint's first week (within 7 days of its first working day).
+ * Day keys that are not dates fall back to the 5th working day (or the last, in a shorter sprint).
+ * @returns The day key, or null for a sprint with no working days.
+ */
+export const defaultOneToOneDay = (sprint: CapacitySprint): string | null => {
+  const [first] = sprint.workingDays;
+  if (!first) return null;
+  const start = Date.parse(`${first}T00:00:00Z`);
+  if (Number.isNaN(start)) return sprint.workingDays[Math.min(5, sprint.workingDays.length) - 1];
+  let pick = first;
+  for (const day of sprint.workingDays) {
+    if (Date.parse(`${day}T00:00:00Z`) - start > 6 * DAY_MS) break;
+    pick = day;
+  }
+  return pick;
+};
+
+/**
+ * The working day a 1-1 falls on: the chosen day number (a day past the sprint end becomes the last day), or the
+ * default day when none is chosen.
+ * @param dayNumber - The person's 1-1 day (1 = first working day); null or left out = default.
+ */
+export const oneToOneDayOf = (sprint: CapacitySprint, dayNumber?: number | null): string | null => {
+  if (sprint.workingDays.length === 0) return null;
+  if (!dayNumber || !Number.isFinite(dayNumber)) return defaultOneToOneDay(sprint);
+  return sprint.workingDays[Math.min(Math.max(1, Math.round(dayNumber)), sprint.workingDays.length) - 1];
+};
+
+/** Each activity that applies to the person, with the level cell used and its hours this sprint. */
+const reservedCells = (
+  person: CapacityPerson,
+  activities: readonly ReservedActivity[],
+  sprint: CapacitySprint,
+  teamMembers: number,
+): { activity: ReservedActivity; cell: LevelHours; hours: number }[] => {
+  // A sprint with no working days (all holidays) has no meetings either.
+  if (sprint.workingDays.length === 0) return [];
+  return sortActivitiesByWhen(activities).flatMap((activity) => {
+    const cell = activity.hours[person.level];
+    if (!cell || !appliesToTrack(activity, person.track)) return [];
+    const hours = cellHours(cell, sprint, teamMembers);
+    return hours > 0 ? [{ activity, cell, hours }] : [];
+  });
 };
 
 /**
@@ -89,16 +144,8 @@ export const reservedHoursByActivity = (
   activities: readonly ReservedActivity[],
   sprint: CapacitySprint,
   teamMembers: number,
-): { activity: ReservedActivity; hours: number }[] => {
-  // A sprint with no working days (all holidays) has no meetings either.
-  if (sprint.workingDays.length === 0) return [];
-  return sortActivitiesByWhen(activities).flatMap((activity) => {
-    const cell = activity.hours[person.level];
-    if (!cell || !appliesToTrack(activity, person.track)) return [];
-    const hours = cellHours(cell, sprint, teamMembers);
-    return hours > 0 ? [{ activity, hours }] : [];
-  });
-};
+): { activity: ReservedActivity; hours: number }[] =>
+  reservedCells(person, activities, sprint, teamMembers).map(({ activity, hours }) => ({ activity, hours }));
 
 /** Total reserved hours of one person this sprint. */
 export const reservedHours = (
@@ -124,7 +171,8 @@ export const reservedHoursPerLevel = (
 /**
  * How one person's reserved hours fall on each working day.
  * Planning-day activities go on the planning day, daily ones on every other working day, last-day ones on the
- * last working day, and the rest is spread evenly over the working days except the planning day.
+ * last working day, 1-1-day ones on the person's 1-1 day (a manager's per-team-member hours on each member's day),
+ * and the rest is spread evenly over the working days except the planning day.
  * The day totals add up to `reservedHours`; a day can exceed the hours per day (the caller caps it).
  * @returns Hours per working day, keyed by date.
  */
@@ -147,14 +195,27 @@ export const reservedHoursPerDay = (
 
 /**
  * The working days an activity falls on: the planning day, the last day, its chosen day (a day past the sprint
- * end becomes the last day), or (daily and spread activities, and planning-day ones in a sprint without a planning
- * day) every working day except the planning day.
+ * end becomes the last day), the person's 1-1 day (per-team-member hours: one entry per member on that member's
+ * 1-1 day, so a day can repeat), or (daily and spread activities, and planning-day ones in a sprint without a
+ * planning day) every working day except the planning day. The activity's hours are shared evenly over the entries.
  */
-const activityDays = ({ when, day }: Pick<ReservedActivity, "when" | "day">, sprint: CapacitySprint): readonly string[] => {
+const activityDays = (
+  { when, day }: Pick<ReservedActivity, "when" | "day">,
+  cell: LevelHours,
+  sprint: CapacitySprint,
+  person: CapacityPerson,
+  teamMembers: number,
+): readonly string[] => {
   if (sprint.workingDays.length === 0) return [];
   if (when === "planningDay" && sprint.workingDays.includes(sprint.planningDay)) return [sprint.planningDay];
   if (when === "lastDay") return [sprint.workingDays[sprint.workingDays.length - 1]];
   if (when === "oneDay") return [sprint.workingDays[Math.min(Math.max(1, day ?? 1), sprint.workingDays.length) - 1]];
+  if (when === "personDay") {
+    const memberDays =
+      cell.per === "teamMember" ? (person.teamOneToOneDays ?? Array.from({ length: teamMembers }, () => null)) : null;
+    const days = (memberDays ?? [person.oneToOneDay ?? null]).flatMap((number) => oneToOneDayOf(sprint, number) ?? []);
+    if (days.length > 0) return days;
+  }
   const others = daysExceptPlanning(sprint);
   return others.length > 0 ? others : sprint.workingDays;
 };
@@ -174,9 +235,12 @@ export const reservedActivitiesPerDay = (
   teamMembers: number,
 ): Record<string, DayActivity[]> => {
   const byDay: Record<string, DayActivity[]> = Object.fromEntries(sprint.workingDays.map((day) => [day, []]));
-  for (const { activity, hours } of reservedHoursByActivity(person, activities, sprint, teamMembers)) {
-    const days = activityDays(activity, sprint);
-    for (const day of days) byDay[day].push({ name: activity.name, when: activity.when, hours: hours / days.length });
+  for (const { activity, cell, hours } of reservedCells(person, activities, sprint, teamMembers)) {
+    const days = activityDays(activity, cell, sprint, person, teamMembers);
+    // A day that repeats (several team members' 1-1s) gets one entry with their hours added up.
+    const hoursByDay = new Map<string, number>();
+    for (const day of days) hoursByDay.set(day, (hoursByDay.get(day) ?? 0) + hours / days.length);
+    for (const [day, dayHours] of hoursByDay) byDay[day].push({ name: activity.name, when: activity.when, hours: dayHours });
   }
   return byDay;
 };
@@ -191,7 +255,7 @@ export type ReservedActivityShare = {
   droppedForDaysOff: number;
   /** hours − droppedForDaysOff: what counts as reserved. */
   counted: number;
-  /** Working days the activity falls on this sprint. */
+  /** Working days the activity falls on this sprint (each day once). */
   days: number;
   /** Of those, the days the person works (not off). */
   daysWorked: number;
@@ -212,10 +276,11 @@ export const reservedSharesOnWorkedDays = (
   daysOff: ReadonlySet<string>,
 ): ReservedActivityShare[] => {
   if (sprint.workingDays.length === 0) return [];
-  return reservedHoursByActivity(person, activities, sprint, teamMembers).map(({ activity, hours }) => {
-    const days = activityDays(activity, sprint);
-    const daysWorked = days.filter((day) => !daysOff.has(day)).length;
-    const droppedForDaysOff = hours * ((days.length - daysWorked) / days.length);
+  return reservedCells(person, activities, sprint, teamMembers).map(({ activity, cell, hours }) => {
+    const entries = activityDays(activity, cell, sprint, person, teamMembers);
+    const days = [...new Set(entries)];
+    const offEntries = entries.filter((day) => daysOff.has(day)).length;
+    const droppedForDaysOff = hours * (offEntries / entries.length);
     return {
       name: activity.name,
       when: activity.when,
@@ -223,7 +288,7 @@ export const reservedSharesOnWorkedDays = (
       droppedForDaysOff,
       counted: hours - droppedForDaysOff,
       days: days.length,
-      daysWorked,
+      daysWorked: days.filter((day) => !daysOff.has(day)).length,
       ...(days.length === 1 ? { date: days[0] } : {}),
     };
   });
