@@ -4,7 +4,13 @@
  */
 import type { PersonTitle } from "@/lib/access/personTitle";
 import { expandDateRange } from "@/lib/planner/personCapacity";
-import { dateKey, effectiveHoursPerDay, getSprintSlotCalendarDays, isPlanningDay } from "@/lib/scheduler/calendar";
+import {
+  dateKey,
+  effectiveHoursPerDay,
+  getSprintSlotCalendarDays,
+  isPlanningDay,
+  weekendDaysOf,
+} from "@/lib/scheduler/calendar";
 import type { Config } from "@/lib/scheduler/types";
 import { isManagerLevel, type CapacityLevel, type ReservedActivity } from "./activities";
 import type { PlannerPersonHours, PlannerStoryHours } from "./plannerHours";
@@ -37,6 +43,7 @@ export const capacitySprintFromConfig = (config: Config): CapacitySprint => {
     planningDay: planningDays[0] ?? "",
     hoursPerDay: effectiveHoursPerDay(config),
     noTaskDays: planningDays,
+    weekendDays: weekendDaysOf(config),
   };
 };
 

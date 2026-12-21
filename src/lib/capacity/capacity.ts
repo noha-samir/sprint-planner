@@ -46,6 +46,8 @@ export type CapacitySprint = {
    * Left out: just the planning day.
    */
   noTaskDays?: readonly string[];
+  /** Weekend weekdays (0 = Sunday … 6 = Saturday); the first week of the sprint ends before the first of them. */
+  weekendDays?: readonly number[];
 };
 
 const round2 = (value: number): number => Math.round(value * 100) / 100;
@@ -89,22 +91,41 @@ export type CapacityPerson = {
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+const dayTime = (day: string): number => Date.parse(`${day}T00:00:00Z`);
+
+/** Whether a weekend day lies between two working days (both left out). */
+const weekendBetween = (from: string, to: string, weekend: ReadonlySet<number>): boolean => {
+  for (let time = dayTime(from) + DAY_MS; time < dayTime(to); time += DAY_MS) {
+    if (weekend.has(new Date(time).getUTCDay())) return true;
+  }
+  return false;
+};
+
+/** Index of the last working day of the week that starts at `startIndex`: before the next weekend, within 7 days. */
+const weekEndIndex = (sprint: CapacitySprint, startIndex: number, weekend: ReadonlySet<number>): number => {
+  const days = sprint.workingDays;
+  let pick = startIndex;
+  for (let index = startIndex + 1; index < days.length; index += 1) {
+    if (dayTime(days[index]) - dayTime(days[startIndex]) > 6 * DAY_MS) break;
+    if (weekendBetween(days[pick], days[index], weekend)) break;
+    pick = index;
+  }
+  return pick;
+};
+
 /**
- * The default 1-1 day: the last working day of the sprint's first week (within 7 days of its first working day).
+ * The default 1-1 day: the last working day of the sprint's first week (before its first weekend, within 7 days of
+ * its first working day). A sprint that starts on the last working day of a week takes the end of the next week.
  * Day keys that are not dates fall back to the 5th working day (or the last, in a shorter sprint).
  * @returns The day key, or null for a sprint with no working days.
  */
 export const defaultOneToOneDay = (sprint: CapacitySprint): string | null => {
-  const [first] = sprint.workingDays;
-  if (!first) return null;
-  const start = Date.parse(`${first}T00:00:00Z`);
-  if (Number.isNaN(start)) return sprint.workingDays[Math.min(5, sprint.workingDays.length) - 1];
-  let pick = first;
-  for (const day of sprint.workingDays) {
-    if (Date.parse(`${day}T00:00:00Z`) - start > 6 * DAY_MS) break;
-    pick = day;
-  }
-  return pick;
+  const days = sprint.workingDays;
+  if (days.length === 0) return null;
+  if (days.some((day) => Number.isNaN(dayTime(day)))) return days[Math.min(5, days.length) - 1];
+  const weekend = new Set(sprint.weekendDays ?? []);
+  const firstWeekEnd = weekEndIndex(sprint, 0, weekend);
+  return days[firstWeekEnd === 0 && days.length > 1 ? weekEndIndex(sprint, 1, weekend) : firstWeekEnd];
 };
 
 /**

@@ -241,6 +241,26 @@ describe("1-1 day activities", () => {
     expect(defaultOneToOneDay({ ...sprint, workingDays: [] })).toBeNull();
   });
 
+  it("ends the first week before the sprint's first weekend", () => {
+    // Friday–Saturday weekend. 21 Dec 2026 is a Monday, 24 Dec a Thursday, 27 Dec a Sunday.
+    const days = ["2026-12-21", "2026-12-22", "2026-12-23", "2026-12-24", "2026-12-27", "2026-12-28", "2026-12-29", "2026-12-30", "2026-12-31"];
+    const weekendDays = [5, 6];
+    expect(defaultOneToOneDay({ ...sprint, weekendDays })).toBe(weekOneEnd);
+    expect(defaultOneToOneDay({ ...sprint, workingDays: days, planningDay: days[0], weekendDays })).toBe("2026-12-24");
+    // Without the weekend the 7-day window reaches the Sunday.
+    expect(defaultOneToOneDay({ ...sprint, workingDays: days, planningDay: days[0] })).toBe("2026-12-27");
+    // A sprint that starts on a Thursday takes the end of the next week.
+    const fromThursday = days.slice(3);
+    expect(defaultOneToOneDay({ ...sprint, workingDays: fromThursday, planningDay: fromThursday[0], weekendDays })).toBe(
+      "2026-12-31",
+    );
+    // A holiday inside the week does not end it.
+    const withHoliday = days.filter((day) => day !== "2026-12-22");
+    expect(defaultOneToOneDay({ ...sprint, workingDays: withHoliday, planningDay: withHoliday[0], weekendDays })).toBe(
+      "2026-12-24",
+    );
+  });
+
   it("uses the chosen day number, the last day past the sprint end, or the default", () => {
     expect(oneToOneDayOf(sprint, 3)).toBe(sprint.workingDays[2]);
     expect(oneToOneDayOf(sprint, 40)).toBe(sprint.workingDays[sprint.workingDays.length - 1]);
