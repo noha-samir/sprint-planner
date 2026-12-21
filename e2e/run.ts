@@ -5,7 +5,8 @@
  * 2. Removes leftovers of an earlier run, saves the shared settings, and creates the run's
  *    `e2e-` squads and users.
  * 3. Starts the production build (`next start`) with a one-run session secret and with every
- *    outgoing request blocked (e2e/support/blockNetwork.cjs), so Jira is never called.
+ *    outgoing request blocked (e2e/support/blockNetwork.cjs), so Jira is never called. The e2e squad's
+ *    Jira is a local fake (e2e/support/fakeJira.ts) on E2E_FAKE_JIRA_PORT (default: the server port + 1).
  * 4. Runs the tests, then always stops the server, writes the settings back and removes the
  *    run's rows.
  *
@@ -17,12 +18,15 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { encode } from "next-auth/jwt";
 import { assertTestDatabase } from "./support/env";
+import { FAKE_JIRA_SITE_HOST, startFakeJira } from "./support/fakeJira";
 import { createTestData, removeTestData, restoreSettings, snapshotSettings } from "./support/fixtures";
 import { STATE_FILE, type E2ERole, type E2EState } from "./support/state";
 import { createPrismaClient } from "../src/lib/db/createPrismaClient";
 
 const PORT = Number(process.env.E2E_PORT ?? 3210);
 const BASE_URL = `http://localhost:${PORT}`;
+const FAKE_JIRA_PORT = Number(process.env.E2E_FAKE_JIRA_PORT ?? PORT + 1);
+const FAKE_JIRA_URL = `http://127.0.0.1:${FAKE_JIRA_PORT}`;
 // Production builds use the secure cookie name (src/auth.ts); browsers accept it on localhost.
 const COOKIE_NAME = "__Secure-authjs.session-token";
 const BLOCKED_LOG = path.resolve("e2e/.blocked-hosts.log");
@@ -85,8 +89,12 @@ async function main(): Promise<number> {
   await removeTestData(prisma);
   const settings = await snapshotSettings(prisma);
   let server: ChildProcess | null = null;
+  let fakeJira: Awaited<ReturnType<typeof startFakeJira>> | null = null;
   try {
-    const { squads, emails, developer } = await createTestData(prisma, run);
+    // The test server decrypts Jira tokens with JIRA_TOKEN_ENCRYPTION_KEY, else its AUTH_SECRET (secretBox.ts).
+    const jiraTokenSecret = process.env.JIRA_TOKEN_ENCRYPTION_KEY?.trim() || sessionSecret;
+    const { squads, emails, developer, jira } = await createTestData(prisma, run, jiraTokenSecret);
+    fakeJira = await startFakeJira(FAKE_JIRA_PORT);
     const squadOf: Record<E2ERole, string> = {
       admin: squads.north,
       em: squads.north,
@@ -109,7 +117,16 @@ async function main(): Promise<number> {
     for (const role of Object.keys(emails) as E2ERole[]) {
       cookies[role] = await mintCookie(emails[role], squadOf[role], claimsOf[role]);
     }
-    const state: E2EState = { run, baseUrl: BASE_URL, squads, emails, developer, cookies, statusName: `E2E Review ${run}` };
+    const state: E2EState = {
+      run,
+      baseUrl: BASE_URL,
+      squads,
+      emails,
+      developer,
+      cookies,
+      statusName: `E2E Review ${run}`,
+      fakeJira: { baseUrl: FAKE_JIRA_URL, emAccountId: jira.emAccountId },
+    };
     writeFileSync(STATE_FILE, JSON.stringify(state));
     rmSync(BLOCKED_LOG, { force: true });
 
@@ -121,6 +138,8 @@ async function main(): Promise<number> {
         AUTH_SECRET: sessionSecret,
         AUTH_URL: BASE_URL,
         E2E_BLOCKED_LOG: BLOCKED_LOG,
+        E2E_FAKE_JIRA_HOST: FAKE_JIRA_SITE_HOST,
+        E2E_FAKE_JIRA_URL: FAKE_JIRA_URL,
         NODE_OPTIONS: "--require ./e2e/support/blockNetwork.cjs",
       },
     });
@@ -132,6 +151,7 @@ async function main(): Promise<number> {
       : await runChild(process.execPath, ["node_modules/@playwright/test/cli.js", "test", ...passThrough], childEnv);
   } finally {
     server?.kill();
+    fakeJira?.close();
     await restoreSettings(prisma, settings);
     await removeTestData(prisma);
     await prisma.$disconnect();

@@ -5,7 +5,7 @@ import { logHandledError } from "@/lib/logging/logger";
 import { prisma } from "@/lib/db/prisma";
 import { requireJiraApiCredentials } from "@/lib/authz/sessionJiraCredentials";
 import { sanitizeSquadKey } from "@/lib/authz/permissions";
-import { readSquadJiraConfig, writeSquadJiraConfig } from "./configStore";
+import { notTestSquadJiraConfig, readSquadJiraConfig, writeSquadJiraConfig } from "./configStore";
 import { searchJqlIssues } from "./jiraSearch";
 import { searchJiraUsers } from "./userSearch";
 import { optionIdMatchingName, squadOptionSearchJql, squadRestFieldId } from "./squadOptionMatch";
@@ -24,6 +24,7 @@ const templateSquadId = async (): Promise<string | null> => {
       projectKey: { not: "" },
       subtaskSquadFieldId: { not: "" },
       AND: [{ subtaskSquadOptionId: { not: null } }, { subtaskSquadOptionId: { not: "" } }],
+      ...notTestSquadJiraConfig,
     },
     orderBy: { updatedAt: "desc" },
     select: { squadId: true },

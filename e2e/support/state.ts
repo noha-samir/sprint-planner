@@ -13,6 +13,8 @@ export type E2EState = {
   developer: { email: string; accountId: string; name: string };
   cookies: Record<E2ERole, string>;
   statusName: string;
+  /** The fake Jira (T-8): its local address, and the Jira account id of the north squad's EM there. */
+  fakeJira: { baseUrl: string; emAccountId: string };
 };
 
 export const STATE_FILE = path.resolve("e2e/.state.json");

@@ -4,7 +4,9 @@
  * its board, people and history). The shared settings rows are saved before the run and written
  * back after it, so a test that edits them leaves nothing behind.
  */
+import { createCipheriv, createHash, randomBytes } from "node:crypto";
 import { Prisma, type PrismaClient } from "@prisma/client";
+import { FAKE_JIRA_FIELDS, FAKE_JIRA_PEOPLE, FAKE_JIRA_SITE_URL } from "./fakeJira";
 import type { E2ERole } from "./state";
 
 export const SQUAD_PREFIX = "e2e-";
@@ -15,6 +17,17 @@ type SettingsSnapshot = {
   board: Array<Record<string, unknown>>;
   sprint: Array<Record<string, unknown>>;
   capacity: Array<Record<string, unknown>>;
+};
+
+/**
+ * Encrypt a made-up Jira API token the way the app stores one (src/lib/crypto/secretBox.ts: AES-256-GCM, key =
+ * sha256(secret), `iv:tag:cipher` hex). Rewritten here because that file is server-only.
+ */
+const encryptLikeTheApp = (plainText: string, secret: string): string => {
+  const iv = randomBytes(12);
+  const cipher = createCipheriv("aes-256-gcm", createHash("sha256").update(secret).digest(), iv);
+  const encrypted = Buffer.concat([cipher.update(plainText, "utf8"), cipher.final()]);
+  return `${iv.toString("hex")}:${cipher.getAuthTag().toString("hex")}:${encrypted.toString("hex")}`;
 };
 
 /** Remove every row an end-to-end run may have created (also leftovers of a stopped run). */
@@ -71,7 +84,11 @@ export const restoreSettings = async (prisma: PrismaClient, snapshot: SettingsSn
  * Create the run's two squads and its users (one per role, plus one whose access gets turned off), and one Backend
  * developer at home on the north squad (no sign-in) for the Capacity tests.
  */
-export const createTestData = async (prisma: PrismaClient, run: string) => {
+/**
+ * Create the run's squads, users and people. The north squad's Jira settings point at the fake Jira, and the EM gets
+ * a made-up Jira token (encrypted with `jiraTokenSecret`, the key the test server decrypts with).
+ */
+export const createTestData = async (prisma: PrismaClient, run: string, jiraTokenSecret: string) => {
   const north = `${SQUAD_PREFIX}${run}-north`;
   const south = `${SQUAD_PREFIX}${run}-south`;
   const email = (who: string) => `${EMAIL_PREFIX}${run}-${who}${EMAIL_DOMAIN}`;
@@ -102,10 +119,30 @@ export const createTestData = async (prisma: PrismaClient, run: string) => {
   });
   await prisma.jiraAccount.create({ data: { email: developer.email, accountId: developer.accountId } });
   await prisma.personHome.create({ data: { jiraAccountId: developer.accountId, squadId: north, resourceName: developer.name } });
+  // T-8: the north squad talks to the fake Jira; the EM can push and pull there.
+  await prisma.squadJiraConfig.create({
+    data: {
+      squadId: north,
+      siteUrl: FAKE_JIRA_SITE_URL,
+      projectKey: "ABC",
+      issueTypeSubTask: "Sub-task",
+      developmentEstimateFieldId: FAKE_JIRA_FIELDS.developmentEstimate,
+      testingEstimateFieldId: FAKE_JIRA_FIELDS.testingEstimate,
+      assignees: {
+        create: FAKE_JIRA_PEOPLE.map((person) => ({ resourceName: person.displayName, jiraAccountId: person.accountId })),
+      },
+    },
+  });
+  // Oldest row on purpose: code that falls back to the most recently updated squad's site never picks the fake one.
+  await prisma.$executeRaw`UPDATE "SquadJiraConfig" SET "updatedAt" = '2000-01-01T00:00:00Z' WHERE "squadId" = ${north}`;
+  const emAccountId = `${SQUAD_PREFIX}${run}-em`;
+  await prisma.jiraAccount.create({
+    data: { email: emails.em, accountId: emAccountId, apiTokenEnc: encryptLikeTheApp("e2e-fake-token", jiraTokenSecret) },
+  });
   const realSquad = await prisma.squad.findFirst({
     where: { hidden: false, id: { not: { startsWith: SQUAD_PREFIX } } },
     select: { id: true },
     orderBy: { createdAt: "asc" },
   });
-  return { squads: { north, south, realSquadId: realSquad?.id ?? null }, emails, developer };
+  return { squads: { north, south, realSquadId: realSquad?.id ?? null }, emails, developer, jira: { emAccountId } };
 };

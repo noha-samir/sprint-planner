@@ -138,7 +138,17 @@ async function ensureSquadExists(squadId: string): Promise<void> {
 }
 
 /**
- * Resolve Jira Cloud site URL from DB (prefer squad, then default squad, then any configured squad).
+ * Squads made by the end-to-end tests have ids starting with this (the test cleanup deletes every such squad).
+ * Their Jira settings point at a fake site, so they are never used as another squad's site or template.
+ */
+export const TEST_SQUAD_ID_PREFIX = "e2e-";
+
+/** Prisma filter for Jira settings rows that leaves the end-to-end test squads out. */
+export const notTestSquadJiraConfig = { squadId: { not: { startsWith: TEST_SQUAD_ID_PREFIX } } };
+
+/**
+ * Resolve Jira Cloud site URL from DB (prefer squad, then default squad, then any configured squad that is not an
+ * end-to-end test squad).
  */
 export async function resolveJiraSiteUrl(squadId?: string | null): Promise<string> {
   const preferred = sanitizeSquadKey(squadId ?? null) || sanitizeSquadKey(appEnv.defaultSquadId);
@@ -152,7 +162,7 @@ export async function resolveJiraSiteUrl(squadId?: string | null): Promise<strin
   }
 
   const any = await prisma.squadJiraConfig.findFirst({
-    where: { siteUrl: { not: null } },
+    where: { siteUrl: { not: null }, ...notTestSquadJiraConfig },
     select: { siteUrl: true },
     orderBy: { updatedAt: "desc" },
   });

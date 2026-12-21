@@ -34,6 +34,7 @@ vi.mock("@/lib/db/prisma", () => ({
   },
 }));
 
+import { prisma } from "@/lib/db/prisma";
 import { readSquadJiraConfig, resolveJiraSiteUrl } from "./configStore";
 
 describe("readSquadJiraConfig north", () => {
@@ -58,5 +59,14 @@ describe("resolveJiraSiteUrl", () => {
   it("returns the preferred squad site URL", async () => {
     const url = await resolveJiraSiteUrl("north");
     expect(url).toBe("https://example.atlassian.net");
+  });
+
+  it("never falls back to an end-to-end test squad's (fake) site", async () => {
+    vi.mocked(prisma.squadJiraConfig.findUnique).mockResolvedValueOnce(null as never);
+    vi.mocked(prisma.squadJiraConfig.findFirst).mockResolvedValueOnce({ siteUrl: "https://example.atlassian.net" } as never);
+    await expect(resolveJiraSiteUrl("squad-without-config")).resolves.toBe("https://example.atlassian.net");
+    expect(vi.mocked(prisma.squadJiraConfig.findFirst).mock.calls[0]?.[0]?.where).toMatchObject({
+      squadId: { not: { startsWith: "e2e-" } },
+    });
   });
 });

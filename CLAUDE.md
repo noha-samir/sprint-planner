@@ -50,7 +50,8 @@ a change. Details live in [README.md](README.md) (setup, tables, API list, impro
 
 **Jira**
 
-- Jira is live and shared by every squad. **Never** test against it or load-test it. e2e blocks all outgoing network.
+- Jira is live and shared by every squad. **Never** test against it or load-test it. e2e blocks all outgoing network;
+  Push/Pull tests use the in-memory fake Jira (`e2e/support/fakeJira.ts`, made-up site `e2e-fake-jira.atlassian.net`).
 - Only `src/lib/integrations/jira/` talks to Jira. Everything else goes through `@/lib/tracker` (server) or
   `@/lib/tracker/shared` (browser-safe); ESLint enforces this.
 
@@ -177,5 +178,4 @@ AUTH_SECRET=build-only-dummy npm run e2e -- --build [spec]         # e2e: build 
 ## 7. Roadmap
 
 Open items are tracked in README §17 ("Still open"): P-9 (connection pool under load), P-10 (load test from the
-production region), A-9 (`pg` concurrent-query warning), T-8 (push/pull e2e
-needs a test Jira site), J-1 (the 3 new required Jira fields on status changes). Pick from there only when the owner asks; add new open items there, not here.
+production region), A-9 (`pg` concurrent-query warning), J-1 (the 3 new required Jira fields on status changes). Pick from there only when the owner asks; add new open items there, not here.
