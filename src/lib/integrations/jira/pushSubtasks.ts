@@ -16,6 +16,7 @@ import {
   listParentSubtasksFromIssue,
   matchAllRoleSubtasksFromSummaries,
   mergeDiscoveredIntoJiraMeta,
+  otherSubtasksFromChildren,
 } from "./discoverSubtasks";
 import { parseJiraIssueKey, projectKeyFromIssueKey } from "./issueKey";
 import { taskHasJiraDevWork } from "./syncEligibility";
@@ -334,6 +335,11 @@ export const syncTaskToJira = async (
           return status ? { ...row, status } : row;
         })
     : subtasks;
+  // Sub-tasks without a role tag are never pushed; they stay listed with Jira's current statuses.
+  let otherSubtasks = otherSubtasksFromChildren(
+    children,
+    resultSubtasks.map((row) => row.key),
+  );
 
   if (isReleasedTaskStatus(statusToPush)) {
     const statusByKey = new Map(childStatusByKey);
@@ -346,6 +352,9 @@ export const syncTaskToJira = async (
     );
     if (doneKeys.size > 0) {
       resultSubtasks = resultSubtasks.map((row) =>
+        doneKeys.has(row.key) ? { ...row, status: SUBTASK_DONE_STATUS } : row,
+      );
+      otherSubtasks = otherSubtasks.map((row) =>
         doneKeys.has(row.key) ? { ...row, status: SUBTASK_DONE_STATUS } : row,
       );
     }
@@ -366,6 +375,7 @@ export const syncTaskToJira = async (
       lastPushedAt: new Date().toISOString(),
       lastPulledAt: task.jira?.lastPulledAt ?? null,
       subtasks: resultSubtasks,
+      otherSubtasks,
       ...(syncedFields ? { syncedFields } : {}),
     },
     warnings,

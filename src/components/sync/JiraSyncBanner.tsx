@@ -17,6 +17,32 @@ const renderSegments = (segments: TextSegment[]) =>
     ),
   );
 
+/** The stories of one message: chips that open the Jira ticket when the story has a link. */
+const StoryChips = ({ group }: { group: NotificationGroup }) =>
+  group.stories.length > 0 ? (
+    <div className="jira-sync-banner-stories">
+      {group.stories.map((story) => {
+        const link = group.storyLinks?.[story];
+        return link ? (
+          <a
+            key={story}
+            href={link}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="jira-sync-banner-story-chip jira-sync-banner-story-link"
+            title={`Open ${story} in Jira`}
+          >
+            {story} ↗
+          </a>
+        ) : (
+          <span key={story} className="jira-sync-banner-story-chip" title={story}>
+            {story}
+          </span>
+        );
+      })}
+    </div>
+  ) : null;
+
 const SummaryGroups = ({ model }: { model: BulkNotificationSummary }) => {
   const errors = model.groups.filter((group) => group.severity === "error");
   const warnings = model.groups.filter((group) => group.severity === "warning");
@@ -31,15 +57,7 @@ const SummaryGroups = ({ model }: { model: BulkNotificationSummary }) => {
           {groups.map((group, index) => (
             <li key={`${title}-${index}`} className="jira-sync-banner-group">
               <div className="jira-sync-banner-group-message">{renderSegments(group.segments)}</div>
-              {group.stories.length > 0 ? (
-                <div className="jira-sync-banner-stories">
-                  {group.stories.map((story) => (
-                    <span key={story} className="jira-sync-banner-story-chip" title={story}>
-                      {story}
-                    </span>
-                  ))}
-                </div>
-              ) : null}
+              <StoryChips group={group} />
             </li>
           ))}
         </ul>
@@ -57,15 +75,7 @@ const SummaryGroups = ({ model }: { model: BulkNotificationSummary }) => {
           {info.map((group, index) => (
             <li key={`info-${index}`} className="jira-sync-banner-group">
               <div className="jira-sync-banner-group-message">{renderSegments(group.segments)}</div>
-              {group.stories.length > 0 ? (
-                <div className="jira-sync-banner-stories">
-                  {group.stories.map((story) => (
-                    <span key={story} className="jira-sync-banner-story-chip" title={story}>
-                      {story}
-                    </span>
-                  ))}
-                </div>
-              ) : null}
+              <StoryChips group={group} />
             </li>
           ))}
         </ul>

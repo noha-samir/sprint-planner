@@ -18,6 +18,8 @@ export type NotificationGroup = {
   segments: TextSegment[];
   /** Stories that share this message (grouped). */
   stories: string[];
+  /** Story label → its Jira link, for the stories that have one (the banner opens the ticket on click). */
+  storyLinks?: Record<string, string>;
 };
 
 export type BulkNotificationSummary = {
@@ -184,6 +186,41 @@ export function summaryToPlainText(model: BulkNotificationSummary): string {
  */
 export function buildBulkSummaryResult(model: BulkNotificationSummary): BulkSummaryResult {
   return { model, text: summaryToPlainText(model) };
+}
+
+/**
+ * Give each listed story its Jira link, so the banner can open the ticket. A story matches a label exactly, or the
+ * label followed by " (" ("Story name (Squad B)"). Only http(s) links are used.
+ * @param stories - Label and link of each story in the pull or push.
+ */
+export function withStoryLinks(
+  model: BulkNotificationSummary,
+  stories: ReadonlyArray<{ label: string; link: string }>,
+): BulkNotificationSummary {
+  const linkByLabel = new Map<string, string>();
+  for (const story of stories) {
+    const link = story.link.trim();
+    if (/^https?:\/\//i.test(link) && !linkByLabel.has(story.label)) linkByLabel.set(story.label, link);
+  }
+  if (linkByLabel.size === 0) return model;
+  const linkFor = (story: string): string | undefined => {
+    const exact = linkByLabel.get(story);
+    if (exact) return exact;
+    const open = story.lastIndexOf(" (");
+    return open > 0 ? linkByLabel.get(story.slice(0, open)) : undefined;
+  };
+  return {
+    ...model,
+    groups: model.groups.map((group) => {
+      const links = Object.fromEntries(
+        group.stories.flatMap((story) => {
+          const link = linkFor(story);
+          return link ? [[story, link]] : [];
+        }),
+      );
+      return Object.keys(links).length > 0 ? { ...group, storyLinks: links } : group;
+    }),
+  };
 }
 
 /**

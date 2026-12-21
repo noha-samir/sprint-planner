@@ -1,8 +1,10 @@
+/** Jira sub-tasks under a story: list them, match [FE]/[BE]/[Android]/[IOS] tags to roles, keep the rest as "other". */
 import type { JiraApiCredentials } from "./credentials";
 import { JiraApiError, jiraFetch } from "./client";
 import { publicJiraErrorMessage } from "./jiraErrors";
 import { quoteJql, searchJqlIssues, type SearchJqlIssue } from "./jiraSearch";
-import type { JiraSubtaskRole, TaskJiraMeta } from "./types";
+import { normalizeOtherSubtasks } from "./otherSubtasks";
+import type { JiraOtherSubtaskRef, JiraSubtaskRole, TaskJiraMeta } from "./types";
 import { effectiveIosHours } from "@/lib/scheduler/mobilePlatform";
 
 export interface DiscoveredFeBeKeys {
@@ -76,6 +78,22 @@ export const matchAllRoleSubtasksFromSummaries = (children: JiraSubtaskRef[]): D
     discovered[role].push(child.key);
   }
   return discovered;
+};
+
+/**
+ * Children without an [FE]/[BE]/[Android]/[IOS] tag, in Jira order: listed under the story, never counted or pushed.
+ * @param children - Every sub-task Jira lists under the parent.
+ * @param skipKeys - Keys already kept as role sub-tasks.
+ */
+export const otherSubtasksFromChildren = (
+  children: JiraSubtaskRef[],
+  skipKeys: Iterable<string> = [],
+): JiraOtherSubtaskRef[] => {
+  const skip = new Set(skipKeys);
+  const refs = children
+    .filter((child) => !skip.has(child.key) && roleFromSubtaskSummary(child.summary) === null)
+    .map((child) => ({ key: child.key, summary: child.summary, ...(child.status ? { status: child.status } : {}) }));
+  return normalizeOtherSubtasks(refs) ?? [];
 };
 
 /**

@@ -410,6 +410,7 @@ export async function writeSquadPlannerState(
           jiraSprintState: row.jiraSprintState,
           parentIssueKey: row.jiraLink?.parentIssueKey ?? null,
           syncedFields: row.jiraLink?.syncedFields ?? null,
+          otherSubtasks: row.jiraLink?.otherSubtasks ?? null,
           subtaskStatusByKey: new Map((row.jiraLink?.subtasks ?? []).map((sub) => [sub.key, sub.status])),
         },
       ]),
@@ -472,6 +473,8 @@ export async function writeSquadPlannerState(
               lastPulledAt: row.children.link.lastPulledAt,
               syncedFields:
                 row.children.link.syncedFields == null ? Prisma.DbNull : asJson(row.children.link.syncedFields),
+              otherSubtasks:
+                row.children.link.otherSubtasks.length === 0 ? Prisma.DbNull : asJson(row.children.link.otherSubtasks),
             },
           ]
         : [],

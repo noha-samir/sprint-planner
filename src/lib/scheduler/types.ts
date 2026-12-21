@@ -91,6 +91,8 @@ export interface Task {
       /** Jira status name from the last pull/push; undefined when not known yet. */
       status?: string;
     }>;
+    /** Sub-tasks without an [FE]/[BE]/[Android]/[IOS] tag: listed only, never counted or pushed. */
+    otherSubtasks?: Array<{ key: string; summary: string; status?: string }>;
     /** Push-relevant values as Jira held them after the last pull/push; undefined = never baselined. */
     syncedFields?: JiraSyncedFields;
   };

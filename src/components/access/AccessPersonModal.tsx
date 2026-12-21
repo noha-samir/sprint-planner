@@ -1,10 +1,16 @@
 "use client";
 
+/**
+ * Access Control: the Add / Edit person dialog (super admin). Names missing required fields on Save and checks
+ * the Jira name before saving.
+ */
+
 import { useState } from "react";
 import { PERSON_TITLES, titleHasNoHomeSquad, type PersonTitle } from "@/lib/access/personTitle";
 import type { Resource } from "@/lib/scheduler/types";
 import type { BoardVersionChanges } from "@/lib/planner/boardVersionRule";
 import { usePlannerStore } from "@/store/usePlannerStore";
+import { joinWithAnd, missingPersonFields } from "@/components/access/userManagement/helpers";
 
 export type AccessPersonDraft = {
   email: string;
@@ -73,24 +79,25 @@ export function AccessPersonModal({ open, editing, initial, squads, credentialSq
     setCandidates([]);
     setAccountId("");
     setStatus(null);
+    setError(null);
   };
   const semNoHome = titleHasNoHomeSquad(draft.title || null);
   const borrowOnly = Boolean(draft.noHome) || semNoHome;
   const credentialSquad = credentialSquadId || draft.homeSquadId || draft.followSquadIds[0] || "";
-  const ready =
-    draft.email.trim().includes("@") &&
-    Boolean(draft.jiraDisplayName.trim()) &&
-    Boolean(draft.title) &&
-    (semNoHome
-      ? draft.followSquadIds.length > 0
-      : borrowOnly
-        ? true
-        : Boolean(draft.homeSquadId)) &&
-    Boolean(credentialSquad) &&
-    (candidates.length === 0 || Boolean(accountId));
+  const missing = missingPersonFields(draft, {
+    semNoHome,
+    borrowOnly,
+    credentialSquad,
+    mustPickAccount: candidates.length > 0 && !accountId,
+  });
 
   const save = async () => {
-    if (!ready || saving) return;
+    if (saving) return;
+    if (missing.length > 0) {
+      setStatus(null);
+      setError(`Fill in ${joinWithAnd(missing)} before saving.`);
+      return;
+    }
     setSaving(true);
     setError(null);
     const name = draft.jiraDisplayName.trim();
@@ -340,7 +347,7 @@ export function AccessPersonModal({ open, editing, initial, squads, credentialSq
           <button
             type="button"
             className="btn-primary px-3 py-1.5 text-[13px] disabled:opacity-60"
-            disabled={!ready || saving}
+            disabled={saving}
             onClick={() => void save()}
           >
             {saving

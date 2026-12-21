@@ -65,7 +65,7 @@ beforeEach(() => {
   vi.mocked(resolveSquadEmAccountId).mockResolvedValue("acc-em");
   vi.mocked(resolveSquadPmAccountIds).mockResolvedValue(["acc-pm"]);
   vi.mocked(resolveHoursForDiscoveredTask).mockReturnValue({ feHours: 0, beHours: 4 } as never);
-  tracker.stories.discoverEmStories.mockResolvedValue({ stories: [story("NOR-5", "acc-em")], truncated: false, warning: null });
+  tracker.stories.discoverEmStories.mockResolvedValue({ stories: [story("NOR-5", "acc-em")], warning: null });
   tracker.stories.discoverStandaloneTasks.mockResolvedValue([story("NOR-5", "acc-em"), story("NOR-6", "acc-pm")]);
 });
 
@@ -79,12 +79,13 @@ describe("POST /api/tracker/stories/discovery", () => {
   it("merges stories and standalone tasks without duplicates and flags EM / PM stories", async () => {
     setSession(sessionFor("em"));
     const res = await post({ existingIssueKeys: ["NOR-1"], existingStoryLinks: ["https://north-example.atlassian.net/browse/NOR-2"] });
-    const body = (await res.json()) as { stories: Array<Record<string, unknown>>; truncated: boolean };
+    const body = (await res.json()) as { stories: Array<Record<string, unknown>>; truncated?: boolean };
     expect(body.stories.map((s) => [s.key, s.isEmStory, s.isPmStory, s.beHours])).toEqual([
       ["NOR-5", true, false, 4],
       ["NOR-6", false, true, 4],
     ]);
-    expect(body.truncated).toBe(false);
+    // No import cap any more, so no "truncated" flag.
+    expect(body).not.toHaveProperty("truncated");
     const existing = tracker.stories.discoverEmStories.mock.calls[0][2] as Set<string>;
     expect([...existing].sort()).toEqual(["NOR-1", "NOR-2"]);
     expect(tracker.stories.discoverEmStories).toHaveBeenCalledWith(TEST_TRACKER_CREDENTIALS, squadConfig, existing, "acc-em");
@@ -97,10 +98,12 @@ describe("POST /api/tracker/stories/discovery", () => {
     expect(res.status).toBe(200);
   });
 
-  it("answers 400 VALIDATION for too many keys", async () => {
+  it("takes a board of more than 500 stories, and answers 400 VALIDATION past 10,000 keys", async () => {
     setSession(sessionFor("editor"));
+    const big = await post({ existingIssueKeys: Array.from({ length: 600 }, (_, i) => `NOR-${i}`) });
+    expect(big.status).toBe(200);
     const body = await expectApiError(
-      await post({ existingIssueKeys: Array.from({ length: 501 }, (_, i) => `NOR-${i}`) }),
+      await post({ existingIssueKeys: Array.from({ length: 10_001 }, (_, i) => `NOR-${i}`) }),
       400,
       "VALIDATION",
     );
@@ -115,9 +118,9 @@ describe("POST /api/tracker/stories/discovery", () => {
 });
 
 describe("POST /api/tracker/stories/discovery (body size)", () => {
-  it("answers 413 for a body over 256 KB", async () => {
+  it("answers 413 for a body over 1 MB", async () => {
     setSession(sessionFor("em"));
-    const req = oversizedRequest("/api/tracker/stories/discovery", "POST", 256 * 1024 + 1);
+    const req = oversizedRequest("/api/tracker/stories/discovery", "POST", 1024 * 1024 + 1);
     await expectApiError(await POST(req), 413);
   });
 });

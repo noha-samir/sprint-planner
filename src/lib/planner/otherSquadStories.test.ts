@@ -30,8 +30,11 @@ describe("storiesInOtherSquads", () => {
   it("returns the stories the check put under another squad", () => {
     const tasks = [story("1", "ABC-1"), story("2", "ABC-2"), story("3", "")];
     expect(storiesInOtherSquads(tasks, { "ABC-1": "Squad B", "ABC-2": null })).toEqual([
-      { taskId: "1", key: "ABC-1", storyName: "Story 1", squad: "Squad B" },
+      { taskId: "1", key: "ABC-1", storyName: "Story 1", squad: "Squad B", link: "" },
     ]);
+    // A browse link is kept so the notice can open the ticket.
+    const linked = [story("4", "https://jira.example.com/browse/ABC-4")];
+    expect(storiesInOtherSquads(linked, { "ABC-4": "Squad B" })[0].link).toBe("https://jira.example.com/browse/ABC-4");
     expect(storiesInOtherSquads(tasks, {})).toEqual([]);
   });
 });

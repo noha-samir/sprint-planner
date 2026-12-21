@@ -8,7 +8,7 @@ import {
   JiraApiError,
 } from "./client";
 import { requireJiraApiCredentials } from "@/lib/authz/sessionJiraCredentials";
-import { listParentSubtasks, matchAllRoleSubtasksFromSummaries } from "./discoverSubtasks";
+import { listParentSubtasks, matchAllRoleSubtasksFromSummaries, otherSubtasksFromChildren } from "./discoverSubtasks";
 import { resolveParentStatusFromChildren } from "./parentStatusFromChildren";
 import { readJiraIssueSprint } from "./jiraSprintRemote";
 import { mapWithConcurrency } from "@/lib/async/mapWithConcurrency";
@@ -410,6 +410,8 @@ export const syncTaskFromJira = async (
   }
 
   const subtasks = [...feRefs, ...beRefs, ...androidRefs, ...iosRefs];
+  // Children without a role tag are listed under the story too (not counted in hours, never pushed).
+  const otherSubtasks = otherSubtasksFromChildren(children);
   // Baseline = what Jira holds: roles / fields the pull did not fill are empty in Jira, and the status is
   // Jira's own parent status, so planner-only values and child-driven moves still show "Needs push".
   const jiraHeldTask: Task = {
@@ -432,6 +434,7 @@ export const syncTaskFromJira = async (
     lastPushedAt: task.jira?.lastPushedAt ?? null,
     lastPulledAt: new Date().toISOString(),
     subtasks,
+    otherSubtasks,
     syncedFields: buildJiraSyncedFields(jiraHeldTask, status ?? jiraHeldTask.status),
   };
   patch.jira = jira;

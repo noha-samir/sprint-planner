@@ -58,7 +58,10 @@ export const searchMissingJiraStories = async (
       method: "POST",
       headers: { "Content-Type": "application/json", "x-squad-id": squadId },
       body: JSON.stringify({
-        existingStoryLinks: usePlannerStore.getState().tasks.map((task) => task.storyLink),
+        existingStoryLinks: usePlannerStore
+          .getState()
+          .tasks.map((task) => task.storyLink)
+          .filter((link) => link?.trim()),
         plannerResources: usePlannerStore.getState().resources.map((resource) => ({
           name: resource.name,
           type: resource.type,
@@ -69,7 +72,6 @@ export const searchMissingJiraStories = async (
       error?: string;
       stories?: DiscoveredBoardStory[];
       warning?: string | null;
-      truncated?: boolean;
     }>(response);
     if (!response.ok) {
       return {
@@ -78,13 +80,7 @@ export const searchMissingJiraStories = async (
         error: body.error ?? "Failed to search Jira for tickets that are not on the board.",
       };
     }
-    const warning = [
-      body.warning,
-      body.truncated ? "Jira returned more than 200 matching stories — imported the first 200." : null,
-    ]
-      .filter(Boolean)
-      .join(" ");
-    return { stories: body.stories ?? [], warning: warning || null, error: null };
+    return { stories: body.stories ?? [], warning: body.warning || null, error: null };
   } catch {
     return { stories: [], warning: null, error: "Failed to search Jira for tickets that are not on the board." };
   }

@@ -5,8 +5,8 @@ import type { Task } from "@/lib/scheduler/types";
 /** Most keys one squad check sends (the API takes up to 500). */
 export const SQUAD_CHECK_CHUNK = 500;
 
-/** A board story Jira gives to another squad. */
-export type OtherSquadStory = { taskId: string; key: string; storyName: string; squad: string };
+/** A board story Jira gives to another squad, with its Jira link (empty when the board had none) to open it. */
+export type OtherSquadStory = { taskId: string; key: string; storyName: string; squad: string; link: string };
 
 /** The Jira key of a board story (from its link, else from the stored Jira link), upper case, or null. */
 export const boardStoryJiraKey = (task: Pick<Task, "storyLink" | "jira">): string | null =>
@@ -28,5 +28,6 @@ export const storiesInOtherSquads = (
   tasks.flatMap((task) => {
     const key = boardStoryJiraKey(task);
     const squad = key ? otherSquadByKey[key] : null;
-    return key && squad ? [{ taskId: task.id, key, storyName: task.storyName, squad }] : [];
+    const link = /^https?:\/\//i.test(task.storyLink?.trim() ?? "") ? task.storyLink.trim() : "";
+    return key && squad ? [{ taskId: task.id, key, storyName: task.storyName, squad, link }] : [];
   });

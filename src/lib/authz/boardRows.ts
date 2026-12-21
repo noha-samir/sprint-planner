@@ -4,7 +4,7 @@
  * No database access here, so every rule can be unit-tested.
  */
 import type { AssigneeRole, OwnershipMode, ResourceType, TaskReplanStep } from "@prisma/client";
-import { normalizeJiraSyncedFields } from "@/lib/tracker/shared";
+import { normalizeJiraSyncedFields, normalizeOtherSubtasks } from "@/lib/tracker/shared";
 import { stableStringify } from "@/lib/history/sameSnapshot";
 import { normalizeMobileAppFlag } from "@/lib/settings/boardSettings";
 
@@ -88,6 +88,8 @@ export type TaskChildren = {
     lastPushedAt: Date | null;
     lastPulledAt: Date | null;
     syncedFields: unknown;
+    /** Sub-tasks without a role tag (listed only). */
+    otherSubtasks: Array<{ key: string; summary: string; status?: string }>;
   } | null;
   subtasks: Array<{ key: string; role: SubtaskRole; assigneeName: string; hours: number; status: string | null }>;
 };
@@ -102,6 +104,8 @@ export type StoredTaskFallback = {
   jiraSprintState: JiraSprintState | null;
   parentIssueKey: string | null;
   syncedFields: unknown;
+  /** Stored other sub-tasks; kept when a client leaves them out. */
+  otherSubtasks?: unknown;
   subtaskStatusByKey: Map<string, string | null>;
 };
 
@@ -226,11 +230,17 @@ export const buildTaskRows = (
       normalizeJiraSyncedFields(jira.syncedFields) ??
       (stored?.parentIssueKey === parentIssueKey ? normalizeJiraSyncedFields(stored.syncedFields) : undefined) ??
       null;
+    // Same for the other sub-tasks: a client that leaves them out keeps the stored list.
+    const otherSubtasks =
+      normalizeOtherSubtasks(jira.otherSubtasks) ??
+      (stored?.parentIssueKey === parentIssueKey ? normalizeOtherSubtasks(stored.otherSubtasks) : undefined) ??
+      [];
     link = {
       parentIssueKey,
       lastPushedAt: parseDateTime(jira.lastPushedAt),
       lastPulledAt: parseDateTime(jira.lastPulledAt),
       syncedFields,
+      otherSubtasks,
     };
     const seenKeys = new Set<string>();
     for (const item of Array.isArray(jira.subtasks) ? jira.subtasks : []) {
@@ -369,6 +379,7 @@ export type StoredTaskChildren = {
     lastPushedAt: Date | null;
     lastPulledAt: Date | null;
     syncedFields: unknown;
+    otherSubtasks?: unknown;
     subtasks: Array<{ key: string; role: string; assigneeName: string; hours: number; status: string | null }>;
   } | null;
 };
@@ -386,6 +397,7 @@ export const childrenFromStored = (row: StoredTaskChildren): TaskChildren => ({
         lastPushedAt: row.jiraLink.lastPushedAt,
         lastPulledAt: row.jiraLink.lastPulledAt,
         syncedFields: normalizeJiraSyncedFields(row.jiraLink.syncedFields) ?? null,
+        otherSubtasks: normalizeOtherSubtasks(row.jiraLink.otherSubtasks) ?? [],
       }
     : null,
   subtasks: (row.jiraLink?.subtasks ?? []).map((sub) => ({

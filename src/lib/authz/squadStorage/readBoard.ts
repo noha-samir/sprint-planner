@@ -3,8 +3,14 @@
  */
 import { prisma } from "@/lib/db/prisma";
 import { normalizeMobileAppFlag } from "@/lib/settings/boardSettings";
-import { buildJiraSyncedFields, normalizeJiraSyncedFields } from "@/lib/tracker/shared";
+import { buildJiraSyncedFields, normalizeJiraSyncedFields, normalizeOtherSubtasks } from "@/lib/tracker/shared";
 import { sanitizeSquadKey } from "../permissions";
+
+/** `{ otherSubtasks }` when the story has stored sub-tasks without a role tag; nothing otherwise. */
+const otherSubtasksField = (value: unknown) => {
+  const refs = normalizeOtherSubtasks(value) ?? [];
+  return refs.length > 0 ? { otherSubtasks: refs } : {};
+};
 
 const EMPTY_PLANNER_PAYLOAD = {
   tasks: [],
@@ -172,6 +178,7 @@ export async function readSquadPlannerState(squadId: string): Promise<Record<str
                 hours: sub.hours,
                 ...(sub.status ? { status: sub.status } : {}),
               })),
+              ...otherSubtasksField(task.jiraLink.otherSubtasks),
               // No snapshot yet (linked before Needs push existed): treat the saved values as in sync with Jira.
               syncedFields:
                 normalizeJiraSyncedFields(task.jiraLink.syncedFields) ??

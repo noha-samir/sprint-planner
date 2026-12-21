@@ -19,7 +19,20 @@ function StoryList({ stories }: { stories: OtherSquadStory[] }) {
     <ul className="mt-1 space-y-0.5 text-[12px] text-amber-950">
       {shown.map((story) => (
         <li key={`${story.taskId}-${story.key}`} className="truncate" title={`${story.key} ${story.storyName}`}>
-          <span className="font-semibold">{story.key}</span> {story.storyName || "Untitled story"}{" "}
+          {story.link ? (
+            <a
+              href={story.link}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-semibold underline decoration-dotted underline-offset-2"
+              title={`Open ${story.key} in Jira`}
+            >
+              {story.key}
+            </a>
+          ) : (
+            <span className="font-semibold">{story.key}</span>
+          )}{" "}
+          {story.storyName || "Untitled story"}{" "}
           <span className="text-amber-800">→ {story.squad}</span>
         </li>
       ))}

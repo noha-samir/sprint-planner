@@ -53,7 +53,7 @@ const PAGES: Array<{ name: string; desc: string }> = [
     desc: "Six sections, each hidden until you click Show (or Show all): this squad's sprint (dates, hours, release ordering), who's off this sprint, working days, hours and holidays (all squads), mobile apps, story statuses and reserved activities. Each section says whether it is for this squad or all squads, and whether you can edit it or only view it. Everyone sees every section; the super admin edits this sprint's start and end dates, the release ordering and every shared section. When this sprint's working day differs from the shared one, both are shown (the shared one applies from the next sprint, or now when saved with apply now).",
   },
   { name: "Squad → Jira fields", desc: "Super admin: Jira site, project, field ids, issue types left out of Delivery." },
-  { name: "Squad → Access Control", desc: "Super admin: squads (name, icon, EM, PMs), people, titles, roles, access on/off. Each squad icon belongs to one squad; icons other squads use are greyed out. No icon = the group avatar 👥. Capacity level per person: super admin, or the EM for people of their own squad." },
+  { name: "Squad → Access Control", desc: "Super admin: squads (name, icon, EM, PMs), people, titles, roles, access on/off. Each squad icon belongs to one squad; icons other squads use are greyed out. No icon = the group avatar 👥. Capacity level per person: super admin, or the EM for people of their own squad. Add / Edit person: Save names any missing field." },
 ];
 
 /**
@@ -194,7 +194,11 @@ export function HelpDocs() {
             no-sprint match uses the User Management EM email. New rows get a Jira sync tag. When the
             dashboard opens, and again every 3 hours, a banner offers to pull the stories Jira changed and
             add tickets that are not on the board. Other linked stories stay as they are. Stories edited in
-            the planner are left as they are. After Pull all, the banner drops what was pulled.
+            the planner are left as they are. After Pull all, the banner drops what was pulled. Every story Jira
+            returns is read (no 200 limit). The row&apos;s subtask list shows every Jira sub-task: [FE], [BE], [Android]
+            and [iOS] ones carry hours and people; any other sub-task has a dashed border and is not counted or
+            pushed. In the Pull and Push results, and in the &quot;removed from this board&quot; notice, click a story to
+            open it in Jira.
           </li>
           <li>
             <strong>Other squad&apos;s stories.</strong> When the dashboard opens, every 3 hours and on Pull, the app reads

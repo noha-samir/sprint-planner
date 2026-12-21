@@ -4,8 +4,19 @@
  * Code outside the tracker folder imports these from here, never from a tracker module, so
  * switching tools only changes what this file re-exports. Jira is the implementation today.
  */
-export { appendSummaryGroups, buildBulkSummaryResult, emphasizeMessage, isActionFailureMessage } from "@/lib/integrations/jira/bulkNotificationFormat";
-export type { BulkNotificationSummary, NotificationGroup, TextSegment } from "@/lib/integrations/jira/bulkNotificationFormat";
+export {
+  appendSummaryGroups,
+  buildBulkSummaryResult,
+  emphasizeMessage,
+  isActionFailureMessage,
+  withStoryLinks,
+} from "@/lib/integrations/jira/bulkNotificationFormat";
+export type {
+  BulkNotificationSummary,
+  BulkSummaryResult,
+  NotificationGroup,
+  TextSegment,
+} from "@/lib/integrations/jira/bulkNotificationFormat";
 export { bulkPullHasActionErrors, formatBulkPullConfirmMessage, formatBulkPullSummaryModel, withDiscoverWarning } from "@/lib/integrations/jira/bulkPullMessages";
 export type { BulkPullTaskResult } from "@/lib/integrations/jira/bulkPullMessages";
 export { bulkSyncHasActionErrors, formatBulkSyncConfirmMessage, formatBulkSyncSummaryModel } from "@/lib/integrations/jira/bulkSyncMessages";
@@ -29,10 +40,11 @@ export type { MentionSuggestion } from "@/lib/integrations/jira/mentionUsers";
 export type { RemoteChangedTask } from "@/lib/integrations/jira/remoteChanges";
 export { formatJiraStatusJumpWarning, jiraStatusJump } from "@/lib/integrations/jira/statusWalk";
 export { markSubtasksDone } from "@/lib/integrations/jira/subtaskDone";
-export { buildSubtaskStatusChips } from "@/lib/integrations/jira/subtaskStatusChips";
+export { buildSubtaskStatusChips, countJiraSubtasks } from "@/lib/integrations/jira/subtaskStatusChips";
 export { PULL_SUGGEST_INTERVAL_MS, storiesSafeToSuggestPull, tasksEligibleForPullSuggestion, tasksForSuggestedPull } from "@/lib/integrations/jira/suggestPull";
 export type { PullSuggestStory } from "@/lib/integrations/jira/suggestPull";
 export { buildJiraSyncedFields, buildRevertToJiraPatch, formatRevertToJiraHint, listJiraPendingChanges, normalizeJiraSyncedFields } from "@/lib/integrations/jira/syncedFields";
+export { normalizeOtherSubtasks } from "@/lib/integrations/jira/otherSubtasks";
 export type { JiraPendingChange } from "@/lib/integrations/jira/syncedFields";
 export { isTaskEligibleForJiraPull, isTaskEligibleForJiraSync, listBulkSyncLeftOutStories, resolveTaskForJiraSync } from "@/lib/integrations/jira/syncEligibility";
 export type { BulkSyncLeftOutStory } from "@/lib/integrations/jira/syncEligibility";

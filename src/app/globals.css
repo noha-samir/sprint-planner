@@ -324,6 +324,10 @@ body {
     @apply max-w-[12rem] truncate rounded-md border border-black/10 bg-white/70 px-1.5 py-0.5 text-[11px] font-semibold text-slate-800;
   }
 
+  .jira-sync-banner-story-link {
+    @apply cursor-pointer text-sky-800 underline decoration-dotted underline-offset-2 hover:border-sky-400 hover:bg-white;
+  }
+
   .jira-sync-banner-dismiss {
     @apply shrink-0 rounded-lg px-2 py-0.5 text-base leading-none opacity-70 hover:bg-black/5 hover:opacity-100;
   }
@@ -2642,6 +2646,11 @@ body {
 
   .subtask-status-chip {
     @apply block w-[85%] truncate rounded border px-1 py-px text-center text-[9px] font-semibold leading-tight no-underline hover:brightness-95;
+  }
+
+  /* A sub-task without a role tag: listed only, not counted in hours. */
+  .subtask-status-chip-other {
+    @apply border-dashed;
   }
 
   .release-col {

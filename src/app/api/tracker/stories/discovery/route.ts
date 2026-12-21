@@ -12,9 +12,15 @@ import { requireJiraApiCredentials } from "@/lib/authz/sessionJiraCredentials";
 import { resolveIsPmStory } from "@/lib/planner/pmStoryFlag";
 import { withRoute, validationError, toErrorResponse } from "@/lib/http/apiError";
 
+/** Jira pages through every matching issue (100 a page); a big squad needs more than the default time. */
+export const maxDuration = 60;
+
+/** Every story on the board is sent so Jira's matches already there are skipped; no small cap on the board size. */
+const MAX_BOARD_STORIES = 10_000;
+
 const discoverEmStoriesSchema = z.object({
-  existingIssueKeys: z.array(z.string().max(80)).max(500).optional(),
-  existingStoryLinks: z.array(z.string().max(2000)).max(500).optional(),
+  existingIssueKeys: z.array(z.string().max(80)).max(MAX_BOARD_STORIES).optional(),
+  existingStoryLinks: z.array(z.string().max(2000)).max(MAX_BOARD_STORIES).optional(),
   plannerResources: z
     .array(z.object({ name: z.string(), type: z.string() }))
     .max(200)
@@ -29,7 +35,7 @@ async function handlePOST(request: Request) {
 
   let body;
   try {
-    body = discoverEmStoriesSchema.parse(await readJsonBody(request).catch(unlessTooLarge({})));
+    body = discoverEmStoriesSchema.parse(await readJsonBody(request, 1024 * 1024).catch(unlessTooLarge({})));
   } catch (error) {
     if (error instanceof ZodError) {
       return validationError(error, "Invalid discover payload.");
@@ -79,7 +85,6 @@ async function handlePOST(request: Request) {
           ...hours,
         };
       }),
-      truncated: storiesResult.truncated,
       warning: storiesResult.warning,
     });
   } catch (error) {

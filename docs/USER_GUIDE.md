@@ -56,12 +56,14 @@ Messages (saving, Jira pull and push results, "Saved", errors) float in the bott
 
 | Action | What happens |
 | --- | --- |
-| **Pull** | Reads the story from Jira (status, sprint, assignee, sub-tasks) |
+| **Pull** | Reads the story from Jira (status, sprint, assignee, sub-tasks). The row's **N subtasks** list shows every sub-task Jira has: [FE], [BE], [Android] and [iOS] ones carry hours and people; any other sub-task (for example "[QC] Test cases") shows with a dashed border and is not counted in hours or pushed |
 | **Push** | Creates or updates one Jira sub-task per person and role, with the estimate hours. Before pushing, the app checks whether Jira changed, and you can pull first. When Jira refuses a change (for example a required field missing on a status change), the result shows Jira's own reason. A story whose Squad field names another squad is not pushed |
-| **Actions → Pull** (whole board) | Also finds stories that are not on the board yet: the open Jira sprint, leftovers from closed sprints, and EM stories with no sprint |
+| **Actions → Pull** (whole board) | Also finds stories that are not on the board yet: the open Jira sprint, leftovers from closed sprints, and EM stories with no sprint. Every story Jira returns is read (no 200 limit) |
 | **Add to sprint / Remove from sprint** | Moves the selected issues into the open Jira sprint or back to the backlog |
 | **Other squad's stories** | When the Dashboard opens, every 3 hours and on Pull, the app reads the Squad field of the board's Jira stories. A story Jira gives to another squad is removed from this board (soft delete) and a message lists it with that squad. A Jira link you type, paste, bulk insert or import is checked too: if the story belongs to another squad, the link is cleared from the row. If Jira is wrong, fix the Squad field in Jira and pull |
 | **QC not in your people** | When Jira's QC engineer is not one of this squad's people (home or borrowed), Pull cannot set them: the story's QC cell shows "Jira: name · not in your people" and the Pull message says to add or borrow them in My People, then pull again |
+
+In the Pull and Push results (errors, warnings and info) and in the "stories removed from this board" notice, click a story to open it in Jira.
 
 After **Pull all**, the "Jira has changes" banner drops the stories that were pulled and the tickets now on the board.
 
@@ -79,7 +81,7 @@ Push writes real Jira tickets, including from the staging site.
 | **Vacations** | Month calendar: each person has a colour and each vacation is one connected bar; the current sprint is highlighted (blue band), public holidays and weekends are shaded, and today is circled. Point at a name to see only their days off; click a bar or name to edit. Vacations reduce that person's capacity |
 | **Sprint settings** | This squad's sprint (dates, release order; a super admin can change the start and end dates here) and the **shared** settings: hours per day, workday start, sprint length, public holidays. When this sprint's working day differs from the shared one, both are shown: the shared one applies from the next sprint, or now when a super admin saves the shared settings with **apply now** |
 | **Jira fields** | Super admin: Jira site, project, field ids, issue types left out of Delivery |
-| **Access Control** | Super admin: squads, people, titles, roles, access on/off. **Add** or **Edit** a squad to pick its icon from a fixed set; each icon belongs to one squad, so icons other squads use are greyed out. A squad with no icon shows the group avatar 👥 |
+| **Access Control** | Super admin: squads, people, titles, roles, access on/off. **Add** or **Edit** a squad to pick its icon from a fixed set; each icon belongs to one squad, so icons other squads use are greyed out. A squad with no icon shows the group avatar 👥. **Add person** / **Edit person**: pressing **Save** with something missing names what to fill in (email, Jira name, title, home or follow-up squad, or the Jira account to pick) |
 
 ---
 

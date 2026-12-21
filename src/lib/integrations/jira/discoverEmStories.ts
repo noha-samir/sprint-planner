@@ -7,8 +7,6 @@ import type { SquadJiraConfig } from "./types";
 import { searchJiraUsers } from "./userSearch";
 import { STANDALONE_TASK_ISSUE_TYPES } from "./issueTypes";
 
-export const EM_STORY_DISCOVERY_LIMIT = 200;
-
 /** Open engineering statuses imported from closed sprints and from the EM backlog (not Done / Production / In Design). */
 export const EM_CARRYOVER_OPEN_STATUSES = [
   "Ready for Development",
@@ -59,7 +57,6 @@ export interface DiscoveredEmStory {
 
 export interface DiscoverEmStoriesResult {
   stories: DiscoveredEmStory[];
-  truncated: boolean;
   warning: string | null;
   jql: string | null;
 }
@@ -150,17 +147,14 @@ const discoveryInput = (config: SquadJiraConfig, emAccountId?: string | null): E
   emAccountId,
 });
 
-/**
- * Copy new parent issues into the result list.
- * @returns True when Jira returned more issues than the import cap.
- */
+/** Copy new parent issues (not on the board, not seen yet) into the result list. */
 const appendDiscoveredIssues = (
   searched: SearchJqlIssue[],
   existingKeys: Set<string>,
   siteUrl: string,
   stories: DiscoveredEmStory[],
   seen: Set<string>,
-): boolean => {
+): void => {
   for (const issue of searched) {
     const key = issue.key?.trim().toUpperCase();
     if (!key || seen.has(key) || existingKeys.has(key)) continue;
@@ -174,19 +168,14 @@ const appendDiscoveredIssues = (
       assigneeAccountId: issue.fields?.assignee?.accountId ?? null,
       estimateSeconds: issue.fields?.timeoriginalestimate ?? null,
     });
-    if (stories.length >= EM_STORY_DISCOVERY_LIMIT) break;
   }
-  return searched.length > EM_STORY_DISCOVERY_LIMIT;
 };
 
+/** Every issue the search matches, read page by page (100 a page) with no cap. */
 const searchDiscoveredIssues = async (
   credentials: JiraApiCredentials,
   jql: string,
-): Promise<SearchJqlIssue[] | null> =>
-  searchJqlIssues(credentials, jql, 100, {
-    fields: DISCOVERY_SEARCH_FIELDS,
-    maxIssues: EM_STORY_DISCOVERY_LIMIT + 1,
-  });
+): Promise<SearchJqlIssue[] | null> => searchJqlIssues(credentials, jql, 100, { fields: DISCOVERY_SEARCH_FIELDS });
 
 /**
  * Search Jira for parent stories under this squad in the current sprint or leftover open
@@ -205,7 +194,6 @@ export const discoverEmStoriesFromJira = async (
   if (!jql) {
     return {
       stories: [],
-      truncated: false,
       warning: EM_DISCOVERY_CONFIG_WARNING,
       jql: null,
     };
@@ -221,19 +209,18 @@ export const discoverEmStoriesFromJira = async (
 
   const stories: DiscoveredEmStory[] = [];
   const seen = new Set<string>();
-  let truncated = appendDiscoveredIssues(searched, existingKeys, credentials.siteUrl, stories, seen);
+  appendDiscoveredIssues(searched, existingKeys, credentials.siteUrl, stories, seen);
 
   const backlogJql = buildEmAssignedBacklogJql(input);
-  if (backlogJql && stories.length < EM_STORY_DISCOVERY_LIMIT) {
+  if (backlogJql) {
     const backlog = await searchDiscoveredIssues(credentials, backlogJql);
     if (backlog) {
-      truncated = appendDiscoveredIssues(backlog, existingKeys, credentials.siteUrl, stories, seen) || truncated;
+      appendDiscoveredIssues(backlog, existingKeys, credentials.siteUrl, stories, seen);
     }
   }
 
   return {
     stories,
-    truncated,
     warning: null,
     jql,
   };
@@ -294,7 +281,7 @@ export const discoverStandaloneTasksFromJira = async (
   appendDiscoveredIssues(searched, existingKeys, credentials.siteUrl, tasks, seen);
 
   const backlogJql = buildStandaloneAssignedBacklogJql(input);
-  if (backlogJql && tasks.length < EM_STORY_DISCOVERY_LIMIT) {
+  if (backlogJql) {
     const backlog = await searchDiscoveredIssues(credentials, backlogJql);
     if (backlog) {
       appendDiscoveredIssues(backlog, existingKeys, credentials.siteUrl, tasks, seen);

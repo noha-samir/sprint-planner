@@ -11,12 +11,22 @@ export interface JiraTaskSubtaskRef {
   status?: string;
 }
 
+/** A Jira sub-task without an [FE]/[BE]/[Android]/[IOS] tag: listed under the story, never counted or pushed. */
+export interface JiraOtherSubtaskRef {
+  key: string;
+  summary: string;
+  /** Jira status name from the last pull/push. */
+  status?: string;
+}
+
 export interface TaskJiraMeta {
   parentIssueKey: string;
   lastPushedAt: string | null;
   /** ISO timestamp of the last successful pull from Jira. */
   lastPulledAt?: string | null;
   subtasks: JiraTaskSubtaskRef[];
+  /** Every other sub-task Jira lists under the story (no role tag). Undefined = not read yet. */
+  otherSubtasks?: JiraOtherSubtaskRef[];
   /** Push-relevant values as Jira held them after the last pull/push. */
   syncedFields?: JiraSyncedFields;
 }

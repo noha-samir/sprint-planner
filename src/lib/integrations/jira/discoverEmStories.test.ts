@@ -179,4 +179,37 @@ describe("discoverEmStoriesFromJira", () => {
     expect(result.stories.map((story) => story.key)).toEqual(["BR-2", "BR-9"]);
     vi.unstubAllGlobals();
   });
+
+  it("reads every page Jira has: no 200-story cap, new stories after the 200th are found", async () => {
+    // 350 matching stories in 4 pages; the first 300 are already on the board.
+    const all = Array.from({ length: 350 }, (_, index) => ({
+      key: `BR-${index + 1}`,
+      fields: { summary: `Story ${index + 1}`, issuetype: { subtask: false } },
+    }));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init?: RequestInit) => {
+        const body = JSON.parse(String(init?.body ?? "{}")) as { nextPageToken?: string };
+        const start = Number(body.nextPageToken ?? 0);
+        const next = start + 100 < all.length ? String(start + 100) : undefined;
+        return { ok: true, json: async () => ({ issues: all.slice(start, start + 100), nextPageToken: next }) };
+      }),
+    );
+    const config = defaultSquadJiraConfig();
+    config.projectKey = "BR";
+    config.subtaskSquadFieldId = "customfield_10001";
+    config.subtaskSquadOptionId = "10001";
+    const onBoard = new Set(all.slice(0, 300).map((issue) => issue.key));
+    const result = await discoverEmStoriesFromJira(
+      { siteUrl: "https://example.atlassian.net", email: "a@b.co", apiToken: "x" },
+      config,
+      onBoard,
+    );
+    expect(result.stories).toHaveLength(50);
+    expect(result.stories[0].key).toBe("BR-301");
+    expect(result.stories[49].key).toBe("BR-350");
+    expect(result).not.toHaveProperty("truncated");
+    expect(vi.mocked(fetch).mock.calls).toHaveLength(4);
+    vi.unstubAllGlobals();
+  });
 });

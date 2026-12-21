@@ -8,7 +8,7 @@ import {
   lastWorkingWeekday,
   weekdayName,
 } from "@/lib/scheduler/calendar";
-import { isJiraStoryLink, buildJiraIssueBrowseUrl, buildSubtaskStatusChips, JIRA_NEEDS_PUSH_TAG, formatRevertToJiraHint } from "@/lib/tracker/shared";
+import { isJiraStoryLink, buildJiraIssueBrowseUrl, buildSubtaskStatusChips, countJiraSubtasks, JIRA_NEEDS_PUSH_TAG, formatRevertToJiraHint } from "@/lib/tracker/shared";
 import { formatNeedsPushRowHint } from "./needsPushHint";
 import { issueTypeChipClass } from "@/lib/ui/issueTypeChip";
 import {
@@ -132,7 +132,7 @@ export function TaskRow({ task, taskIndex, ctx }: { task: Task; taskIndex: numbe
   const canOpenEstimates = !standaloneRow && !detailsColumnsVisible;
   const showEstimateColumns = !standaloneRow && detailsColumnsVisible;
   const showEstimatePanel = !standaloneRow && !detailsColumnsVisible && detailsExpanded;
-  const subtaskCount = task.jira?.subtasks?.length ?? 0;
+  const subtaskCount = countJiraSubtasks(task);
   const rowSubtasksExpanded = expandedSubtaskTaskIdSet.has(task.id);
   const subtaskStatusChips =
     subtaskStatusesVisible || rowSubtasksExpanded ? buildSubtaskStatusChips(task) : [];
@@ -547,7 +547,7 @@ export function TaskRow({ task, taskIndex, ctx }: { task: Task; taskIndex: numbe
             ) : null}
             {subtaskStatusChips.map((chip) => {
               const href = buildJiraIssueBrowseUrl(task.storyLink, chip.key);
-              const chipClass = `subtask-status-chip ${chip.status ? statusChipClass(chip.status) : "status-chip-default"}`;
+              const chipClass = `subtask-status-chip ${chip.status ? statusChipClass(chip.status) : "status-chip-default"}${chip.other ? " subtask-status-chip-other" : ""}`;
               return href ? (
                 <a
                   key={chip.key}

@@ -1,7 +1,7 @@
 /** Clean-up of stories, people and config read from storage or the server (old field names, bad numbers). */
 import { SPRINT_SETTINGS_DEFAULTS } from "@/lib/scheduler/sharedSprintSettings";
 import { totalWorkingHoursForSprint } from "@/lib/scheduler/calendar";
-import { normalizeJiraSyncedFields } from "@/lib/tracker/shared";
+import { normalizeJiraSyncedFields, normalizeOtherSubtasks } from "@/lib/tracker/shared";
 import { coerceAssigneesForRole } from "@/lib/planner/resourceIdentity";
 import { normalizeMobileAppFlag } from "@/lib/settings/boardSettings";
 import type { Config, Resource, Task } from "@/lib/scheduler/types";
@@ -119,6 +119,9 @@ export const normalizeTask = (task: Task): Task => {
                   : {}),
               }))
             : [],
+          ...(Array.isArray(task.jira.otherSubtasks)
+            ? { otherSubtasks: normalizeOtherSubtasks(task.jira.otherSubtasks) ?? [] }
+            : {}),
           ...(task.jira.syncedFields ? { syncedFields: normalizeJiraSyncedFields(task.jira.syncedFields) } : {}),
         }
       : undefined,

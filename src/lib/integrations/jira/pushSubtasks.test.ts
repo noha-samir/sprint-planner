@@ -32,7 +32,9 @@ vi.mock("./client", () => ({
   },
 }));
 
-vi.mock("./discoverSubtasks", () => ({
+vi.mock("./discoverSubtasks", async () => ({
+  otherSubtasksFromChildren: (await vi.importActual<typeof import("./discoverSubtasks")>("./discoverSubtasks"))
+    .otherSubtasksFromChildren,
   listParentSubtasks: vi.fn(async () => []),
   listParentSubtasksFromIssue: vi.fn(async () => [
     { key: "BR-NEW", summary: "[FE] Pricing Engine", status: "Ready for Development" },
@@ -268,6 +270,35 @@ describe("syncTaskToJira", () => {
     ]);
     expect(result.jira.subtasks.find((row) => row.key === "BR-FE")?.status).toBe("Done");
     expect(result.jira.subtasks.find((row) => row.key === "BR-X")?.status).toBe("Cancelled");
+    // Untagged children already kept as role rows are not listed twice.
+    expect(result.jira.otherSubtasks).toEqual([]);
+  });
+
+  it("keeps other sub-tasks (no role tag) listed, with Done after a Production push", async () => {
+    const config = defaultSquadJiraConfig();
+    const { listParentSubtasks } = await import("./discoverSubtasks");
+    const { pushPlannerStatusToJira } = await import("./syncIssueStatus");
+    vi.mocked(listParentSubtasks).mockResolvedValueOnce([
+      { key: "BR-FE", summary: "[FE] Pricing Engine", status: "In Progress" },
+      { key: "BR-DR", summary: "Design review", status: "In Progress" },
+    ]);
+    vi.mocked(pushPlannerStatusToJira).mockClear();
+    vi.mocked(pushPlannerStatusToJira)
+      .mockResolvedValueOnce({ changed: true, fromStatus: "In Progress", toStatus: "Production" })
+      .mockResolvedValueOnce({ changed: true, fromStatus: "In Progress", toStatus: "Done" })
+      .mockResolvedValueOnce({ changed: true, fromStatus: "In Progress", toStatus: "Done" });
+    const task = baseTask({ status: "Production", feDevs: [], feHours: 0 });
+    task.jira = {
+      parentIssueKey: "BR-1",
+      lastPushedAt: null,
+      subtasks: [{ key: "BR-FE", role: "fe", assigneeName: "Jordan", hours: 4, status: "In Progress" }],
+      otherSubtasks: [{ key: "BR-DR", summary: "Design review", status: "In Progress" }],
+    };
+
+    const result = await syncTaskToJira(task, config);
+
+    expect(result.jira.subtasks.map((row) => row.key)).toEqual(["BR-FE"]);
+    expect(result.jira.otherSubtasks).toEqual([{ key: "BR-DR", summary: "Design review", status: "Done" }]);
   });
 
   it("still moves an unedited status forward from the subtasks", async () => {

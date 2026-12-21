@@ -80,6 +80,23 @@ describe("buildTaskRows", () => {
     expect(children.link?.parentIssueKey).toBe("ABC-1");
   });
 
+  it("keeps stored other sub-tasks when a client leaves them out; a sent list (even empty) replaces them", () => {
+    const others = [{ key: "ABC-5", summary: "Design review", status: "To Do" }];
+    const leftOut = buildTaskRows({ jira: { parentIssueKey: "ABC-1" } }, 0, "t1", stored({ otherSubtasks: others }));
+    expect(leftOut.children.link?.otherSubtasks).toEqual(others);
+
+    const cleared = buildTaskRows(
+      { jira: { parentIssueKey: "ABC-1", otherSubtasks: [] } },
+      0,
+      "t1",
+      stored({ otherSubtasks: others }),
+    );
+    expect(cleared.children.link?.otherSubtasks).toEqual([]);
+
+    const otherIssue = buildTaskRows({ jira: { parentIssueKey: "ABC-9" } }, 0, "t1", stored({ otherSubtasks: others }));
+    expect(otherIssue.children.link?.otherSubtasks).toEqual([]);
+  });
+
   it("has no Jira link or sub-tasks without an issue key", () => {
     const { children } = buildTaskRows({ jira: { subtasks: [{ key: "ABC-2" }] } }, 0, "t1", undefined);
     expect(children.link).toBeNull();
@@ -131,6 +148,17 @@ describe("stored rows compare equal to the rows that produced them", () => {
       },
     };
     expect(rowKey(taskDataFromStored(readBack))).toBe(rowKey(built.data));
+    expect(rowKey(sortedChildren(childrenFromStored(readBack)))).toBe(rowKey(sortedChildren(built.children)));
+  });
+
+  it("treats a stored null list of other sub-tasks as the same as an empty one", () => {
+    const built = buildTaskRows({ jira: { parentIssueKey: "ABC-1", otherSubtasks: [] } }, 0, "t1", undefined);
+    const readBack = {
+      ...built.data,
+      assignees: [],
+      tags: [],
+      jiraLink: built.children.link && { ...built.children.link, otherSubtasks: null, subtasks: [] },
+    };
     expect(rowKey(sortedChildren(childrenFromStored(readBack)))).toBe(rowKey(sortedChildren(built.children)));
   });
 });

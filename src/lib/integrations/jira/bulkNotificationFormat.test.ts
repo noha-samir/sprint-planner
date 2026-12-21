@@ -5,6 +5,7 @@ import {
   isActionFailureMessage,
   partitionMessages,
   summaryToPlainText,
+  withStoryLinks,
 } from "./bulkNotificationFormat";
 import { formatBulkPullSummary, bulkPullHasActionErrors } from "./bulkPullMessages";
 import { formatBulkSyncSummary, bulkSyncHasActionErrors } from "./bulkSyncMessages";
@@ -189,5 +190,27 @@ describe("summaryToPlainText", () => {
     expect(text).toContain("Parent Dev 8h — no role subtasks");
     expect(text).toContain("— A");
     expect(text).toContain("— B");
+  });
+});
+
+describe("withStoryLinks", () => {
+  it("links each listed story to its Jira ticket, including 'name (squad)' labels, and skips non-web links", () => {
+    const model = {
+      headline: "Pull finished",
+      groups: [
+        { severity: "error" as const, segments: [{ text: "Failed" }], stories: ["Checkout", "Local only"] },
+        { severity: "warning" as const, segments: [{ text: "Removed" }], stories: ["Search (Squad B)"] },
+        { severity: "info" as const, segments: [{ text: "Saved" }], stories: [] },
+      ],
+    };
+    const linked = withStoryLinks(model, [
+      { label: "Checkout", link: "https://jira.example.com/browse/ABC-1" },
+      { label: "Search", link: "https://jira.example.com/browse/ABC-2" },
+      { label: "Local only", link: "ABC-3" },
+    ]);
+    expect(linked.groups[0].storyLinks).toEqual({ Checkout: "https://jira.example.com/browse/ABC-1" });
+    expect(linked.groups[1].storyLinks).toEqual({ "Search (Squad B)": "https://jira.example.com/browse/ABC-2" });
+    expect(linked.groups[2]).not.toHaveProperty("storyLinks");
+    expect(withStoryLinks(model, [])).toBe(model);
   });
 });

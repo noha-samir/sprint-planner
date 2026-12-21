@@ -716,6 +716,43 @@ describe("syncTaskFromJira parent status from subtasks", () => {
     vi.unstubAllGlobals();
   });
 
+  it("keeps every sub-task without a role tag as an other sub-task (listed, not counted)", async () => {
+    mockedListParentSubtasks.mockResolvedValueOnce([
+      { key: "BR-10", summary: "[FE] Pricing", status: "In Progress" },
+      { key: "BR-11", summary: "[BE] Pricing", status: "To Do" },
+      { key: "BR-13", summary: "[QC] Test cases", status: "To Do" },
+      { key: "BR-14", summary: "Design review" },
+      { key: "BR-15", summary: "[Android] Pricing", status: "To Do" },
+    ]);
+    stubParent("In Progress");
+
+    const result = await syncTaskFromJira(baseTask(), defaultSquadJiraConfig());
+    expect(result.jira.subtasks.map((row) => row.key)).toEqual(["BR-10", "BR-11", "BR-15"]);
+    expect(result.jira.otherSubtasks).toEqual([
+      { key: "BR-13", summary: "[QC] Test cases", status: "To Do" },
+      { key: "BR-14", summary: "Design review" },
+    ]);
+    expect(result.patch.jira?.otherSubtasks).toHaveLength(2);
+    vi.unstubAllGlobals();
+  });
+
+  it("clears the other sub-tasks when Jira no longer has any", async () => {
+    mockedListParentSubtasks.mockResolvedValueOnce([{ key: "BR-10", summary: "[FE] Pricing", status: "To Do" }]);
+    stubParent("To Do");
+
+    const task = baseTask({
+      jira: {
+        parentIssueKey: "BR-1",
+        lastPushedAt: null,
+        subtasks: [],
+        otherSubtasks: [{ key: "BR-13", summary: "Design review" }],
+      },
+    });
+    const result = await syncTaskFromJira(task, defaultSquadJiraConfig());
+    expect(result.jira.otherSubtasks).toEqual([]);
+    vi.unstubAllGlobals();
+  });
+
   it("moves the parent to Ready for Testing when every subtask is ready", async () => {
     mockedListParentSubtasks.mockResolvedValueOnce([
       { key: "BR-10", summary: "[FE] Pricing", status: "Ready for Testing" },

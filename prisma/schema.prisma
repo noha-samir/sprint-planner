@@ -499,6 +499,11 @@ model TaskJiraLink {
    * Push-relevant story values as Jira held them after the last pull/push (drives "Needs push").
    */
   syncedFields   Json?
+  /**
+   * Jira sub-tasks without an [FE]/[BE]/[Android]/[IOS] tag ({ key, summary, status }[]): listed only, never
+   * counted or pushed. Null = none.
+   */
+  otherSubtasks  Json?
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
 

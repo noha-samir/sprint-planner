@@ -32,7 +32,9 @@ vi.mock("./client", () => ({
   },
 }));
 
-vi.mock("./discoverSubtasks", () => ({
+vi.mock("./discoverSubtasks", async () => ({
+  otherSubtasksFromChildren: (await vi.importActual<typeof import("./discoverSubtasks")>("./discoverSubtasks"))
+    .otherSubtasksFromChildren,
   listParentSubtasks: vi.fn(async () => [{ key: "BR-FE", summary: "[FE] Pricing Engine" }]),
   matchAllRoleSubtasksFromSummaries: vi.fn(() => ({ fe: ["BR-FE"], be: [], android: [], ios: [] })),
   mergeDiscoveredIntoJiraMeta: vi.fn(() => ({

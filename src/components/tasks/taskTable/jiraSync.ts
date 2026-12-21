@@ -10,6 +10,8 @@ import {
   isActionFailureMessage,
   withDiscoverWarning,
   withoutLegacyNeedsPushTag,
+  withStoryLinks,
+  type BulkSummaryResult,
   type BulkPullTaskResult,
   type BulkSyncTaskResult,
 } from "@/lib/tracker/shared";
@@ -22,6 +24,15 @@ import { usePlannerStore } from "@/store/usePlannerStore";
 import { useJiraSyncStore } from "@/store/useJiraSyncStore";
 import { JIRA_PULL_CONCURRENCY, JIRA_SYNC_CONCURRENCY, jiraSyncSaveFailureMessage, storyLabelForSync } from "./helpers";
 import { fetchWithOneRetry, jiraRequestFailureMessage, readJsonBody } from "./jiraRequests";
+
+/** The summary with each listed story linked to its Jira ticket (clickable in the banner). */
+const linkSummaryStories = (result: BulkSummaryResult, tasks: readonly Task[]): BulkSummaryResult => ({
+  ...result,
+  model: withStoryLinks(
+    result.model,
+    tasks.map((task) => ({ label: storyLabelForSync(task), link: task.storyLink })),
+  ),
+});
 
 /**
  * Pull stories from Jira one by one, apply patches, save the planner, and show the result banner.
@@ -139,10 +150,9 @@ export const runJiraPullForTasks = async (
   for (const id of removedIds) usePlannerStore.getState().removeTask(id);
 
   const pullPayload = { results, synced, failed, skipped: options.skippedCount };
-  const summaryResult = withDiscoverWarning(
-    formatBulkPullSummaryModel(pullPayload),
-    options.discoverWarning,
-    options.headlinePrefix,
+  const summaryResult = linkSummaryStories(
+    withDiscoverWarning(formatBulkPullSummaryModel(pullPayload), options.discoverWarning, options.headlinePrefix),
+    tasksToPull,
   );
   if (synced > 0 || options.forceSave) {
     sync.setPhase("saving");
@@ -272,12 +282,15 @@ export const runJiraPushForTasks = async (squadId: string, eligibleTasks: Task[]
   // One board recalculation for the whole push instead of one per story.
   usePlannerStore.getState().applyTaskPatches(pushedPatches);
 
-  const summaryResult = formatBulkSyncSummaryModel({
-    results,
-    synced,
-    failed,
-    skipped: skippedCount,
-  });
+  const summaryResult = linkSummaryStories(
+    formatBulkSyncSummaryModel({
+      results,
+      synced,
+      failed,
+      skipped: skippedCount,
+    }),
+    eligibleTasks,
+  );
   const syncPayload = {
     results,
     synced,
