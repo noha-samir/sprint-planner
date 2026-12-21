@@ -167,6 +167,9 @@ AUTH_SECRET=build-only-dummy npm run e2e -- --build [spec]         # e2e: build 
   and QC hours only, remaining hours.
 - Delivery report shows estimate hours, not worklogs. One Jira site for all squads.
 - Deletes are soft deletes. Squad ids come from the squad name and never change.
+- The story statuses "To Do" and "Discoped" keep their names (A-12 closed).
+- J-1: when Push moves a story or sub-task into a status that needs an hours field Jira has empty, a dialog asks for
+  those hours and Push sends them with the status change; a story's value is the sum of its sub-tasks' values.
 - Migrations are never squashed.
 
 ---
@@ -174,5 +177,5 @@ AUTH_SECRET=build-only-dummy npm run e2e -- --build [spec]         # e2e: build 
 ## 7. Roadmap
 
 Open items are tracked in README §17 ("Still open"): P-9 (connection pool under load), P-10 (load test from the
-production region), A-9 (`pg` concurrent-query warning), A-12 (To Do / Discoped names fixed), T-8 (push/pull e2e
+production region), A-9 (`pg` concurrent-query warning), T-8 (push/pull e2e
 needs a test Jira site), J-1 (the 3 new required Jira fields on status changes). Pick from there only when the owner asks; add new open items there, not here.

@@ -717,10 +717,10 @@ Done:
 
 Still open:
 
-- [ ] P-9 Each server instance has 5 database connections; requests queue under heavy load on one instance
+- [ ] P-9 Each server instance has 5 database connections; requests queue under heavy load on one instance. Since 21 Dec a `db_pool_wait` warning (numbers only, at most once a minute per instance) is logged when a request waited 0.5 s or more for a busy pool (`src/lib/db/poolWaitLog.ts`): raise `connection_limit` if production's logs show it often
 - [ ] P-10 Load test from the production region (the local test crosses the internet to the database)
 - [ ] A-9 `pg` warns that one connection runs two queries at once (inside Prisma's driver adapter); matters when moving to `pg` 9 (rechecked 21 Dec: no fixed release yet)
-- [ ] A-12 "To Do" and "Discoped" cannot be renamed (by design for now)
+- [x] A-12 "To Do" and "Discoped" keep their names: owner decision (21 Dec), the app relies on them
 - [ ] T-8 Push, Pull and subtasks end to end need a test Jira site (the live Jira is never used for tests)
 - [ ] J-1 Check the 3 new required Jira fields: that they exist and are filled on our stories, and what happens when Push moves a story's status (Jira refuses a transition that misses a required field; Push now shows Jira's reason, but does not fill those fields)
 
@@ -819,7 +819,7 @@ Done: **Capacity page** (replaces the reserved-hours sheet).
 | P-6 | Medium | ✅ The 12 dashboard dialogs load with `next/dynamic` on first open. `TaskTable` is split into `taskTable/` modules (helpers, parts, Jira requests and sync, story dialogs, toolbar menus, the row, its estimate cells, the header, the toolbar, the dialogs, Jira push/pull and the bulk actions): 4,620 → 2,116 lines; no module over 750. Then its state and effects moved into hooks (A-10): 2,116 → 1,377 lines | Done | Smaller first load |
 | P-7 | Medium | ✅ The board is written to localStorage at most every 500 ms (pending writes flushed when the tab is hidden or closed). The stored content is unchanged, so a reload still restores the board | `src/store/throttledStorage.ts` | Smoother typing |
 | P-8 | Low | ✅ Dropped five indexes that were prefixes of a unique index (`Task.squadId`, `TaskTag.taskId`, `TaskAssignee(taskId, role)`, `SquadHoliday.squadId`, `TaskEstimatedBaseline.squadId`) | Migration `20261213230000_drop_redundant_indexes` | Cheaper writes |
-| P-9 | Low | ⏳ 5 database connections per server instance (Vercel scales out with more instances) | Raise `connection_limit` only if production shows queuing |
+| P-9 | Low | ⏳ 5 database connections per server instance (Vercel scales out with more instances). 21 Dec: the pool is built in `createPrismaClient` and logs `db_pool_wait` (wait in ms, pool size, busy and waiting counts; no query or data) when a request waited 0.5 s or more because every connection was busy, at most once a minute per instance | Raise `connection_limit` only if production's logs show `db_pool_wait` often |
 | P-10 | Low | ⏳ Load numbers from a PC include about 90 ms per query to the database | Run the load test from the production region if needed |
 
 ### Endpoints and errors
@@ -874,6 +874,6 @@ Done: **Capacity page** (replaces the reserved-hours sheet).
 4. ✅ **Batch 4 (Medium):** A-2 settings, E-5 endpoint layout, P-4 to P-7, S-5 to S-9, A-3
 5. ✅ **Batch 5:** A-1 tracker interface, A-4 splits, docs and comments, Low items
 6. ✅ **Batch 6 (14 Dec):** API 401/403, A-2 settings and squad ids (D-11), A-8, TaskTable and store splits, T-6 and T-7, E-7 and E-8
-7. ⏳ **Later:** P-9, P-10, A-9, A-12, T-8, J-1
+7. ⏳ **Later:** P-9, P-10, A-9, T-8, J-1 (A-12 closed 21 Dec: the two names stay fixed)
 
 Each batch: explain → change → tests, typecheck, build → staging → merge to `master`.
