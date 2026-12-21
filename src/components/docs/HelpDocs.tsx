@@ -49,8 +49,8 @@ const PAGES: Array<{ name: string; desc: string }> = [
   { name: "Squad → My People", desc: "Everyone on the squad by title, with each person's capacity (reserved, days off, Jira, hours left, 🚩). An EM can Borrow someone from another squad." },
   { name: "Squad → Vacations", desc: "Month calendar: a colour per person, each vacation one connected bar, the current sprint highlighted, holidays and weekends shaded. Point at a name to see only their days off. Editors edit their own days off; an EM or super admin edits anyone on the squad." },
   {
-    name: "Squad → Sprint",
-    desc: "This squad's sprint dates and release order, and the shared settings: hours per day, development hours per day, workday start, sprint length, public holidays.",
+    name: "Squad → Sprint settings",
+    desc: "Six sections, each hidden until you click Show (or Show all): this squad's sprint (dates, hours, release ordering), who's off this sprint, working days, hours and holidays (all squads), mobile apps, story statuses and reserved activities. Each section says whether it is for this squad or all squads, and whether you can edit it or only view it. Everyone sees every section; the super admin edits the release ordering and every shared section.",
   },
   { name: "Squad → Jira fields", desc: "Super admin: Jira site, project, field ids, issue types left out of Delivery." },
   { name: "Squad → Access Control", desc: "Super admin: squads (name, icon, EM, PMs), people, titles, roles, access on/off. Each squad icon belongs to one squad; icons other squads use are greyed out. No icon = the group avatar 👥. Capacity level per person: super admin, or the EM for people of their own squad." },
@@ -231,11 +231,11 @@ export function HelpDocs() {
           </li>
           <li>
             The weekend (Friday and Saturday by default) and the production release times (after 16:00 a release moves to
-            10:00 the next working day) are shared settings under Squad → Sprint. The planning day is the first working
+            10:00 the next working day) are shared settings under Squad → Sprint settings. The planning day is the first working
             day after the weekend, and releases on the last working day before it are flagged.
           </li>
           <li>
-            Mobile apps and story statuses are shared lists under Squad → Sprint (a super admin edits them). Status
+            Mobile apps and story statuses are shared lists under Squad → Sprint settings (a super admin edits them). Status
             names match Jira; each status behaves like one of the planner&apos;s statuses for phases and dates.
           </li>
           <li>
@@ -263,7 +263,7 @@ export function HelpDocs() {
         <h2 className="text-lg font-bold text-slate-900">Capacity</h2>
         <ol className="list-decimal space-y-2 pl-5 text-sm text-slate-700">
           <li>
-            <strong>Super admin, once:</strong> check the reserved activities under Squad → Sprint (one list for all
+            <strong>Super admin, once:</strong> check the reserved activities under Squad → Sprint settings (one list for all
             squads: hours per level, which track, which days).
           </li>
           <li>

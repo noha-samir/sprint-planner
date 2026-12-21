@@ -47,8 +47,8 @@ export type SharedSprintValues = { hoursPerDay: number; workdayStartHour: number
 
 /**
  * What an engineering manager's save would change that only a super admin may change:
- * hours per day, workday start and holidays. A new sprint (new start date) may take the shared values.
- * Empty when allowed. Sprint dates, length, release ordering, Mark Progress and buffer are the EM's.
+ * the squad's release ordering, and hours per day, workday start and holidays (a new sprint, with a new start
+ * date, may take the shared values). Empty when allowed. Sprint dates, length, Mark Progress and buffer are the EM's.
  */
 export const sharedSettingsViolations = (
   stored: StoredSprintState,
@@ -57,17 +57,20 @@ export const sharedSettingsViolations = (
 ): string[] => {
   const config = stored.config;
   if (!config) return [];
+  const violations = next.config.releaseStrategy !== config.releaseStrategy ? ["release ordering"] : [];
   const keepsStored =
     next.config.hoursPerDay === config.hoursPerDay &&
     (config.workdayStartHour == null || next.config.workdayStartHour === config.workdayStartHour) &&
     sameDates(next.holidays, stored.holidays);
-  if (keepsStored) return [];
+  if (keepsStored) return violations;
   const newSprint = next.config.sprintStartDate !== config.sprintStartDate;
   const takesShared =
     next.config.hoursPerDay === shared.hoursPerDay &&
     next.config.workdayStartHour === shared.workdayStartHour &&
     sameDates(next.holidays, shared.holidays);
-  return newSprint && takesShared ? [] : ["hours per day, workday start or holidays (shared sprint settings)"];
+  return newSprint && takesShared
+    ? violations
+    : [...violations, "hours per day, workday start or holidays (shared sprint settings)"];
 };
 
 /**

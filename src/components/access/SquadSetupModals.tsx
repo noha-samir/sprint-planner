@@ -250,7 +250,7 @@ export function SprintDefaultsModal({ squadName, onClose, onSave }: SprintDefaul
         />
       </label>
       <p className="mt-2 text-xs text-slate-500">
-        Hours per day, workday start, sprint length and holidays come from the shared sprint settings (Squad → Sprint).
+        Hours per day, workday start, sprint length and holidays come from the shared sprint settings (Squad → Sprint settings).
       </p>
       {error ? (
         <p className="mt-3 rounded-lg border border-rose-200 bg-rose-50 px-2 py-1.5 text-xs text-rose-800">{error}</p>

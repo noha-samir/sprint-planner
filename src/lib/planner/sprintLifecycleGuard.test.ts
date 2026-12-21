@@ -88,14 +88,19 @@ describe("sprintLifecycleViolations", () => {
 describe("sharedSettingsViolations (engineering manager)", () => {
   const shared = { hoursPerDay: 8, workdayStartHour: 10, holidays: ["2027-01-07"] };
 
-  it("allows sprint dates, length, release ordering and Mark Progress", () => {
+  it("allows sprint dates, length and Mark Progress", () => {
     const later = "2026-12-10T09:00:00.000Z";
     const next = incoming({
-      config: { ...config, sprintEndDate: "2026-12-20", sprintWorkingDays: 8, releaseStrategy: "latestReleaseOnly", replanAsOf: later },
+      config: { ...config, sprintEndDate: "2026-12-20", sprintWorkingDays: 8, replanAsOf: later },
       metaReplanAsOf: later,
       tasks: [{ id: "t1", bufferHours: 5 }],
     });
     expect(sharedSettingsViolations(stored(), next, shared)).toEqual([]);
+  });
+
+  it("refuses the release ordering (super admin only)", () => {
+    const next = incoming({ config: { ...config, releaseStrategy: "latestReleaseOnly" } });
+    expect(sharedSettingsViolations(stored(), next, shared)).toEqual(["release ordering"]);
   });
 
   it("refuses hours, workday start or holidays inside the current sprint", () => {

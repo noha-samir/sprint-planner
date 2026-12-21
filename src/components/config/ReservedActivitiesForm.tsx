@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Squad → Sprint: the reserved activities every squad shares (meetings and recurring work taken from each
+ * Squad → Sprint settings: the reserved activities every squad shares (meetings and recurring work taken from each
  * person's sprint hours before story work). Everyone sees them; a super admin edits.
  */
 import { Fragment, useMemo, useState } from "react";
@@ -28,6 +28,7 @@ import {
 import { reservedHoursPerLevel, type CapacitySprint } from "@/lib/capacity/capacity";
 import { saveReservedActivities, useCapacitySettingsState } from "@/lib/capacity/capacitySettingsClient";
 import { MessageToast } from "@/components/layout/FloatingToast";
+import { SettingsSection } from "@/components/config/SettingsSection";
 
 const PER_SHORT: Record<ActivityPer, string> = { sprint: "h / sprint", workingDay: "h / day", teamMember: "h / member" };
 
@@ -149,17 +150,28 @@ export function ReservedActivitiesForm({
   };
 
   return (
-    <section className="squad-panel space-y-4 p-4" aria-labelledby="reserved-activities-title">
-      <div>
-        <h3 id="reserved-activities-title" className="text-sm font-semibold text-slate-900">
-          Reserved activities (all squads)
-        </h3>
-        <p className="text-[13px] text-slate-500">
-          {canEdit
-            ? "Hours each level spends on meetings and recurring work, taken from the sprint before story work, grouped by when they happen. Leave a level empty when it does not take part. Per day = every working day except the planning day (0.5 h = 30 min); per member = for each leveled team member (EM 1-1s)."
-            : "Set by a super admin. These hours come out of each person's sprint before story work."}
-        </p>
-      </div>
+    <SettingsSection
+      id="reserved-activities"
+      icon="⏳"
+      title="Reserved activities"
+      scope="all"
+      canEdit={canEdit}
+      editNote="Set by a super admin."
+      dirty={dirty}
+      summary={
+        draft && totals
+          ? `${draft.length} activities · ${totals
+              .filter((row) => row.level !== "seniorEngineeringManager")
+              .map((row) => `${CAPACITY_LEVEL_LABELS[row.level]} ${formatHours(row.hours)}`)
+              .join(" · ")} in a ${normalWorkingDays}-day sprint`
+          : "Loading…"
+      }
+    >
+      <p className="text-[13px] text-slate-600">
+        Hours each level spends on meetings and recurring work, taken from the sprint before story work, grouped by when
+        they happen. Leave a level empty when it does not take part. Per day = every working day except the planning day
+        (0.5 h = 30 min); per member = for each leveled team member (EM 1-1s).
+      </p>
       {loadError ? <p className="text-sm text-rose-700">{loadError}</p> : null}
 
       {totals ? (
@@ -463,6 +475,6 @@ export function ReservedActivitiesForm({
           autoHideMs={message.tone === "error" ? undefined : 4000}
         />
       ) : null}
-    </section>
+    </SettingsSection>
   );
 }

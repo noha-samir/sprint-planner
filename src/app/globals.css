@@ -4356,6 +4356,11 @@ html.color-scheme-dark .sign-in-main {
 }
 
 html.color-scheme-dark .page-card,
+/* Squad page title box: the light accent mixed with the dark surface, so the light title text stays readable. */
+html.color-scheme-dark .squad-accent-head {
+  background: color-mix(in srgb, var(--squad-accent, #e2e8f0) 14%, #1e1e1e);
+}
+
 html.color-scheme-dark .squad-panel,
 html.color-scheme-dark .table-shell,
 html.color-scheme-dark .user-mgmt-squad-card,

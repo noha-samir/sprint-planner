@@ -64,3 +64,34 @@ test("History is readable for the squad", async ({ request }) => {
   const response = await getAs(request, "reviewer", "/api/history");
   expect(response.status()).toBe(200);
 });
+
+test("only a super admin changes the squad's release ordering", async ({ request }) => {
+  const board = await (await getAs(request, "em", "/api/board")).json();
+  const current = board.config?.releaseStrategy ?? "earliestStoriesFirst";
+  const other = current === "latestReleaseOnly" ? "earliestStoriesFirst" : "latestReleaseOnly";
+  const byEm = await sendAs(request, "post", "em", "/api/board", {
+    tasks: board.tasks,
+    resources: board.resources,
+    config: { ...board.config, releaseStrategy: other },
+    baseUpdatedAt: board.updatedAt,
+  });
+  expect(byEm.status()).toBe(403);
+  expect((await byEm.json()).error).toContain("release ordering");
+
+  const byAdmin = await sendAs(request, "post", "admin", "/api/board", {
+    tasks: board.tasks,
+    resources: board.resources,
+    config: { ...board.config, releaseStrategy: other },
+    baseUpdatedAt: board.updatedAt,
+  });
+  expect(byAdmin.status()).toBe(200);
+  const changed = await (await getAs(request, "em", "/api/board")).json();
+  expect(changed.config.releaseStrategy).toBe(other);
+  const back = await sendAs(request, "post", "admin", "/api/board", {
+    tasks: changed.tasks,
+    resources: changed.resources,
+    config: { ...changed.config, releaseStrategy: current },
+    baseUpdatedAt: changed.updatedAt,
+  });
+  expect(back.status()).toBe(200);
+});

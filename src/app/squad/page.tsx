@@ -16,7 +16,7 @@ import { usePlannerStore } from "@/store/usePlannerStore";
 const SECTION_DESCRIPTIONS: Record<SquadSectionId, string> = {
   people: "Squad members by title. Titles and squads are managed in Access Control. Borrowed people are listed at the bottom.",
   vacation: "Days off for the squad that is open. Adding days off uses the same vacation dialog as My People.",
-  sprint: "This sprint’s window and the fields that set its start, end, hours, and holiday dates.",
+  sprint: "This squad’s sprint and the settings every squad shares, in sections. Open a section to see or change it.",
   jira: "Site, project, and field ids for the squad that is open.",
   access: "Add or remove people, set titles and squads, and create squads.",
 };

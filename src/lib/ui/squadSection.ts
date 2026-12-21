@@ -1,7 +1,7 @@
 export const SQUAD_SECTIONS = [
   { id: "people", label: "My People", icon: "👥", accent: "#D8F3F0" },
   { id: "vacation", label: "Vacations", icon: "🏖️", accent: "#FDECC8" },
-  { id: "sprint", label: "Sprint", icon: "🏁", accent: "#DCECFA" },
+  { id: "sprint", label: "Sprint settings", icon: "🏁", accent: "#DCECFA" },
   { id: "jira", label: "Jira fields", icon: "🔧", accent: "#E8E0F7" },
   { id: "access", label: "Access Control", icon: "🔐", accent: "#F8DDE4" },
 ] as const;

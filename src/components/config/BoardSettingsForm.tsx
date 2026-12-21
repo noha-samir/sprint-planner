@@ -1,10 +1,11 @@
 "use client";
 
-/** Squad → Sprint: board settings every squad shares (mobile apps). Everyone sees them; a super admin edits. */
+/** Squad → Sprint settings: board settings every squad shares (mobile apps). Everyone sees them; a super admin edits. */
 import { useState } from "react";
 import { mobileAppIdFromName, mobileAppsErrors, type BoardSettings, type MobileApp } from "@/lib/settings/boardSettings";
 import { saveBoardSettings, useBoardSettingsState } from "@/lib/settings/boardSettingsClient";
 import { MessageToast } from "@/components/layout/FloatingToast";
+import { SettingsSection } from "@/components/config/SettingsSection";
 
 const sameSettings = (a: BoardSettings, b: BoardSettings) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -52,15 +53,26 @@ export function BoardSettingsForm({ canEdit }: { canEdit: boolean }) {
   };
 
   return (
-    <section className="squad-panel space-y-4 p-4">
-      <div>
-        <h3 className="text-sm font-semibold text-slate-900">Mobile apps (all squads)</h3>
-        <p className="text-[13px] text-slate-500">
-          {canEdit
-            ? "Names show on the board and in Jira mobile sub-task titles. Hide an app to stop offering it; stories that already use it keep it."
-            : "Set by a super admin."}
-        </p>
-      </div>
+    <SettingsSection
+      id="mobile-apps"
+      icon="📱"
+      title="Mobile apps"
+      scope="all"
+      canEdit={canEdit}
+      editNote="Set by a super admin."
+      dirty={dirty}
+      summary={
+        draft
+          ? `${draft.mobileApps.filter((app) => !app.hidden).length} shown${
+              draft.mobileApps.some((app) => app.hidden) ? ` · ${draft.mobileApps.filter((app) => app.hidden).length} hidden` : ""
+            }: ${draft.mobileApps.filter((app) => !app.hidden).map((app) => app.name).join(", ") || "none"}`
+          : "Loading…"
+      }
+    >
+      <p className="text-[13px] text-slate-600">
+        Names show on the board and in Jira mobile sub-task titles. Hide an app to stop offering it; stories that already
+        use it keep it.
+      </p>
       {loadError ? <p className="text-sm text-rose-700">{loadError}</p> : null}
       {draft ? (
         <div className="max-w-xl space-y-2">
@@ -145,6 +157,6 @@ export function BoardSettingsForm({ canEdit }: { canEdit: boolean }) {
           autoHideMs={message.tone === "error" ? undefined : 4000}
         />
       ) : null}
-    </section>
+    </SettingsSection>
   );
 }

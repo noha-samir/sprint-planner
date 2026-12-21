@@ -74,16 +74,36 @@ test("a person from another squad does not see this squad's stories", async ({ p
   expect(await page.evaluate((text) => document.body.innerText.includes(text), STORY_TWO)).toBe(false);
 });
 
-test("the super admin sees the shared settings under Squad → Sprint", async ({ page, context }) => {
+test("the super admin sees the shared settings under Squad → Sprint settings, each section hidden until shown", async ({ page, context }) => {
   await signIn(context, "admin");
   await page.goto("/squad?tab=sprint");
-  await expect(page.getByText("Weekend days")).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByText("Mobile apps (all squads)")).toBeVisible();
-  await expect(page.getByText("Story statuses (all squads)")).toBeVisible();
-  await expect(page.getByText("Reserved activities (all squads)")).toBeVisible();
+  const reserved = page.getByRole("region", { name: "Reserved activities", exact: true });
+  await expect(reserved.getByRole("heading", { name: "Reserved activities" })).toBeVisible({ timeout: 30_000 });
+  await expect(reserved.getByText("You can edit")).toBeVisible();
+  await expect(page.getByLabel("Name of Daily standup")).toBeHidden();
+  await reserved.getByRole("button", { name: "Show Reserved activities" }).click();
   await expect(page.getByLabel("Name of Daily standup")).toHaveValue("Daily standup");
   await expect(page.getByRole("button", { name: "Save reserved activities" })).toBeDisabled();
+
+  await page.getByRole("button", { name: "Show all" }).click();
+  await expect(page.getByRole("group", { name: "Weekend days" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Mobile apps" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Story statuses" })).toBeVisible();
+  await expect(page.getByLabel("Release ordering (stories without PO priority)")).toBeEnabled();
   await expect(page.getByText("Development hours per day")).toHaveCount(0);
+  await page.getByRole("button", { name: "Hide all" }).click();
+  await expect(page.getByLabel("Name of Daily standup")).toBeHidden();
+});
+
+test("an EM sees every Sprint settings section read-only, release ordering included", async ({ page, context }) => {
+  await signIn(context, "em");
+  await page.goto("/squad?tab=sprint");
+  await expect(page.getByRole("heading", { name: "This squad's sprint" })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText("You can edit")).toHaveCount(1); // only the legend at the top
+  await page.getByRole("button", { name: "Show all" }).click();
+  await expect(page.getByLabel("Release ordering (stories without PO priority)")).toBeDisabled();
+  await expect(page.getByText("Only a super admin can change the release ordering.", { exact: false })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Save reserved activities" })).toHaveCount(0);
 });
 
 test("an EM opens Capacity from the menu and sees the sprint and the squad totals", async ({ page, context }) => {

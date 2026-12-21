@@ -11,6 +11,7 @@ import {
 } from "@/lib/planner/squadPeopleClient";
 import { dateKey, getSprintSlotCalendarDays, isNonWorkingDay } from "@/lib/scheduler/calendar";
 import { usePlannerStore } from "@/store/usePlannerStore";
+import { SettingsSection } from "@/components/config/SettingsSection";
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
@@ -54,15 +55,19 @@ export function SprintWindowCalendar() {
   }, [config, snapshot, squadId]);
 
   return (
-    <section className="squad-panel space-y-3 p-4">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h3 className="text-sm font-semibold text-slate-900">This sprint</h3>
-        <p className="text-xs text-slate-600">
-          {report.off.length === 0
-            ? "No one is off on a working day in this sprint."
-            : `${report.off.length} ${report.off.length === 1 ? "person" : "people"} off on a working day.`}
-        </p>
-      </div>
+    <SettingsSection
+      id="who-is-off"
+      icon="🗓️"
+      title="Who's off this sprint"
+      scope="squad"
+      canEdit={false}
+      editNote="Days off are added on Vacations or My People; holidays in the shared settings below."
+      summary={
+        report.off.length === 0
+          ? "No one is off on a working day in this sprint."
+          : `${report.off.length} ${report.off.length === 1 ? "person" : "people"} off on a working day.`
+      }
+    >
       <div className="grid grid-cols-7 gap-1">
         {WEEKDAYS.map((label) => (
           <p key={label} className="text-center text-[10px] font-semibold uppercase tracking-wide text-slate-500">
@@ -123,6 +128,6 @@ export function SprintWindowCalendar() {
           ))}
         </ul>
       ) : null}
-    </section>
+    </SettingsSection>
   );
 }

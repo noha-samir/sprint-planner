@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Squad → Sprint: the story statuses every squad shares. Names must match the Jira workflow; each status follows
+ * Squad → Sprint settings: the story statuses every squad shares. Names must match the Jira workflow; each status follows
  * the rules of a built-in status. Everyone sees the list; a super admin edits it.
  */
 import { useState } from "react";
@@ -9,6 +9,7 @@ import { storyStatusesErrors, type StoryStatusEdit } from "@/lib/settings/boardS
 import { saveBoardSettings, useBoardSettingsState } from "@/lib/settings/boardSettingsClient";
 import { BUILT_IN_STORY_STATUSES, FIXED_STORY_STATUSES } from "@/lib/scheduler/taskStatus";
 import { MessageToast } from "@/components/layout/FloatingToast";
+import { SettingsSection } from "@/components/config/SettingsSection";
 
 const isFixed = (row: StoryStatusEdit) => FIXED_STORY_STATUSES.includes(row.previousName ?? "");
 
@@ -68,21 +69,27 @@ export function StoryStatusesForm({ canEdit }: { canEdit: boolean }) {
   };
 
   return (
-    <section className="squad-panel space-y-4 p-4">
-      <div>
-        <h3 className="text-sm font-semibold text-slate-900">Story statuses (all squads)</h3>
-        <p className="text-[13px] text-slate-500">
-          {canEdit
-            ? "Names must match your Jira workflow. Each status follows the rules of the planner status it behaves like (phase, release dates, Jira steps). Renaming a status renames it on every story. A status still used by stories cannot be removed. To Do and Discoped keep their names."
-            : "Set by a super admin."}
-        </p>
-      </div>
+    <SettingsSection
+      id="story-statuses"
+      icon="🏷️"
+      title="Story statuses"
+      scope="all"
+      canEdit={canEdit}
+      editNote="Set by a super admin."
+      dirty={dirty}
+      summary={rows ? `${rows.length} statuses, in board order` : "Loading…"}
+    >
+      <p className="text-[13px] text-slate-600">
+        Names must match your Jira workflow. Each status follows the rules of the planner status it behaves like (phase,
+        release dates, Jira steps). Renaming a status renames it on every story. A status still used by stories cannot be
+        removed. To Do and Discoped keep their names.
+      </p>
       {loadError ? <p className="text-sm text-rose-700">{loadError}</p> : null}
       {rows ? (
-        <div className="overflow-x-auto">
+        <div className="overflow-x-auto rounded-lg border border-slate-200">
           <table className="text-sm">
-            <thead>
-              <tr className="text-left text-[12px] text-slate-500">
+            <thead className="bg-slate-100">
+              <tr className="text-left text-[12px] text-slate-600">
                 <th className="px-2 py-1 font-medium">Name (as in Jira)</th>
                 <th className="px-2 py-1 font-medium">Behaves like</th>
                 <th className="px-2 py-1 font-medium">Hidden by default</th>
@@ -201,6 +208,6 @@ export function StoryStatusesForm({ canEdit }: { canEdit: boolean }) {
           autoHideMs={message.tone === "error" ? undefined : 4000}
         />
       ) : null}
-    </section>
+    </SettingsSection>
   );
 }
