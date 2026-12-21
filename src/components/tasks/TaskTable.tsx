@@ -1,18 +1,15 @@
 "use client";
 
 /** Dashboard task table: the sprint's stories, their hours, people and Jira actions. */
-import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { createPortal } from "react-dom";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSession } from "next-auth/react";
 import { sessionCapabilities } from "@/lib/access/control";
-import { parseJiraIssueKey, listBoardOpenSprints, taskMatchesJiraSprintFilter, type JiraSprintFilter, isTaskEligibleForJiraPull, isTaskEligibleForJiraSync, listBulkSyncLeftOutStories, resolveTaskForJiraSync, listJiraPendingChanges, type JiraPendingChange, PULL_SUGGEST_INTERVAL_MS, storiesSafeToSuggestPull, tasksEligibleForPullSuggestion, tasksForSuggestedPull } from "@/lib/tracker/shared";
+import { parseJiraIssueKey, listBoardOpenSprints, taskMatchesJiraSprintFilter, type JiraSprintFilter, isTaskEligibleForJiraPull, isTaskEligibleForJiraSync, resolveTaskForJiraSync, tasksForSuggestedPull } from "@/lib/tracker/shared";
 import {
-  buildIssueTypeFilterOptions,
   effectiveIssueType,
   isParentlessPlannerTask,
   taskMatchesIssueTypeFilter,
 } from "@/lib/planner/taskIssueFilters";
-import { getPlannerServerReadySquadId, subscribePlannerServerReady } from "@/lib/planner/plannerServerReady";
 import { getCurrentStoryPhase } from "@/lib/scheduler/currentPhase";
 import { getTasksNeedingRemark } from "@/lib/planner/pendingMarkProgress";
 import {
@@ -21,13 +18,7 @@ import {
   type DashboardSortMode,
 } from "@/lib/planner/dashboardTaskOrder";
 import { isOwnerPmStory } from "@/lib/planner/pmStoryFlag";
-import {
-  buildOwnerPeopleMatchSet,
-  isOwnerPeopleMatch,
-  listOwnerPeopleGroups,
-  taskMatchesOwnerBuckets,
-  type OwnerBucket,
-} from "@/lib/planner/ownerPeopleFilter";
+import { listOwnerPeopleGroups, taskMatchesOwnerBuckets } from "@/lib/planner/ownerPeopleFilter";
 import { taskMatchesBoardSearch } from "@/lib/planner/boardSearch";
 import { gatherZeroHourTickets } from "@/lib/planner/zeroHourTickets";
 import { buildReleaseGroupColorMap } from "@/lib/planner/releaseGroupColors";
@@ -51,22 +42,11 @@ import { markProgressTaskIds } from "@/lib/planner/markProgressScope";
 import { JiraPullSuggestBanner } from "@/components/sync/JiraPullSuggestBanner";
 import { JiraSyncBanner } from "@/components/sync/JiraSyncBanner";
 import { JiraSyncLoadingScreen } from "@/components/sync/JiraSyncLoadingScreen";
-import {
-  JiraPushConflictDialog,
-  type JiraPushConflictChoice,
-  type JiraPushConflictStory,
-} from "@/components/sync/JiraPushConflictDialog";
+import { JiraPushConflictDialog } from "@/components/sync/JiraPushConflictDialog";
 import { activeSprintTasks } from "@/store/taskRules";
 import { usePlannerStore } from "@/store/usePlannerStore";
-import { useBoardSettings } from "@/lib/settings/boardSettingsClient";
 import { useJiraSyncStore } from "@/store/useJiraSyncStore";
-import {
-  DEFAULT_TASK_STATUS,
-  buildStatusFilterOptions,
-  defaultVisibleStatusFilter,
-  isHiddenByDefaultStatusFilter,
-  noReleaseDateLabel,
-} from "@/lib/scheduler/taskStatus";
+import { DEFAULT_TASK_STATUS, noReleaseDateLabel } from "@/lib/scheduler/taskStatus";
 import dynamic from "next/dynamic";
 
 /** Dialogs load on first open, so their code stays out of the dashboard's first download. */
@@ -77,28 +57,28 @@ const JiraPushConfirmDialog = dynamic(() => import("@/components/sync/JiraPushCo
 import {
   COMMENTS_PREFETCH_DELAY_MS,
   DETAILS_ESTIMATE_COLUMNS,
-  PM_REFRESH_DEBOUNCE_MS,
-  defaultVisibleStatuses,
   openAssigneeInsight,
-  pendingChangesSignature,
-  storyDisplayName,
   type AssigneePickerKind,
-  type AssigneePickerOpen,
-  type BulkStorySubmenu,
-  type PullSuggestModel,
 } from "./taskTable/helpers";
 import {
   TableHeaderToggle,
 } from "./taskTable/parts";
-import {
-  checkRemoteJiraChanges,
-  searchMissingJiraStories,
-} from "./taskTable/jiraRequests";
+import { searchMissingJiraStories } from "./taskTable/jiraRequests";
 import { runJiraPullForTasks } from "./taskTable/jiraSync";
 import { TaskRow } from "./taskTable/TaskRow";
 import { TaskTableToolbar, type TaskTableToolbarContext } from "./taskTable/TaskTableToolbar";
 import { useJiraPushPull } from "./taskTable/jiraPushPull";
 import { useSelectionActions } from "./taskTable/selectionActions";
+import { useAssigneePicker } from "./taskTable/useAssigneePicker";
+import { useBulkStoryMenu } from "./taskTable/useBulkStoryMenu";
+import { useJiraPushPrompts } from "./taskTable/useJiraPushPrompts";
+import { useMobileOptionsMenu } from "./taskTable/useMobileOptionsMenu";
+import { useNeedsPush } from "./taskTable/useNeedsPush";
+import { useOwnerFilter } from "./taskTable/useOwnerFilter";
+import { usePullSuggestion } from "./taskTable/usePullSuggestion";
+import { useSquadPmFlags } from "./taskTable/useSquadPmFlags";
+import { useStatusTypeFilters } from "./taskTable/useStatusTypeFilters";
+import { useStoryFieldsMenu } from "./taskTable/useStoryFieldsMenu";
 import { TaskTableDialogs, type TaskTableDialogsContext } from "./taskTable/TaskTableDialogs";
 import { TaskTableHead, type TaskTableHeadContext } from "./taskTable/TaskTableHead";
 import type { TaskRowContext } from "./taskTable/rowContext";
@@ -160,22 +140,9 @@ export function TaskTable() {
   const jiraSyncPhase = useJiraSyncStore((state) => state.phase);
   const jiraSyncPreparing = useJiraSyncStore((state) => state.preparing);
   const setJiraSyncPreparing = useJiraSyncStore((state) => state.setPreparing);
-  const [pushConflict, setPushConflict] = useState<{
-    eligibleCount: number;
-    changed: JiraPushConflictStory[];
-    leftOut: ReturnType<typeof listBulkSyncLeftOutStories>;
-    statusJump: string | null;
-  } | null>(null);
-  const pushConflictResolveRef = useRef<((choice: JiraPushConflictChoice) => void) | null>(null);
-  const [pushConfirm, setPushConfirm] = useState<{ message: string; statusJump: string | null } | null>(null);
-  const pushConfirmResolveRef = useRef<((confirmed: boolean) => void) | null>(null);
-  const [pullSuggest, setPullSuggest] = useState<PullSuggestModel | null>(null);
-  const plannerReadySquadId = useSyncExternalStore(
-    subscribePlannerServerReady,
-    getPlannerServerReadySquadId,
-    getPlannerServerReadySquadId,
-  );
-  const pullSuggestRequestRef = useRef(0);
+  const { pushConflict, pushConfirm, askPushConflict, resolvePushConflict, askPushConfirm, resolvePushConfirm } =
+    useJiraPushPrompts();
+  const { pullSuggest, dismissPullSuggestion } = usePullSuggestion({ isEditor, hasHydrated, activeSquadId });
   const [isMarkingProgress, setIsMarkingProgress] = useState(false);
   const [markProgressOpen, setMarkProgressOpen] = useState(false);
   const [zeroHourOpen, setZeroHourOpen] = useState(false);
@@ -185,56 +152,69 @@ export function TaskTable() {
   const [detailsColumnsOpen, setDetailsColumnsOpen] = useState(false);
   const [subtaskStatusesVisible, setSubtaskStatusesVisible] = useState(false);
   const [expandedSubtaskTaskIds, setExpandedSubtaskTaskIds] = useState<string[]>([]);
-  const [mobileOptionsOpen, setMobileOptionsOpen] = useState<{
-    taskId: string;
-    trigger: HTMLElement;
-  } | null>(null);
-  const mobileOptionsPanelRef = useRef<HTMLDivElement | null>(null);
-  const [mobileOptionsPos, setMobileOptionsPos] = useState({ top: 0, left: 0, width: 260 });
-  const [storyFieldsOpen, setStoryFieldsOpen] = useState<{ taskId: string; trigger: HTMLElement } | null>(null);
-  const [storyFieldsDraft, setStoryFieldsDraft] = useState({ storyName: "", storyLink: "" });
-  const storyFieldsDraftRef = useRef(storyFieldsDraft);
-  useLayoutEffect(() => {
-    storyFieldsDraftRef.current = storyFieldsDraft;
-  });
+  const { mobileOptionsOpen, setMobileOptionsOpen, mobileOptionsPanelRef, mobileOptionsPos, positionMobileOptions } =
+    useMobileOptionsMenu();
+  const {
+    storyFieldsOpen,
+    setStoryFieldsOpen,
+    storyFieldsDraft,
+    setStoryFieldsDraft,
+    storyFieldsMenuRef,
+    storyFieldsMenuPos,
+    commitOpenStoryFields,
+  } = useStoryFieldsMenu(updateTask);
   const [focusTaskId, setFocusTaskId] = useState<string | null>(null);
-  const storyFieldsMenuRef = useRef<HTMLFormElement | null>(null);
-  const [storyFieldsMenuPos, setStoryFieldsMenuPos] = useState({ top: 0, left: 0, width: 248 });
-  const [isBulkStoryMenuOpen, setIsBulkStoryMenuOpen] = useState(false);
-  const [bulkStorySubmenu, setBulkStorySubmenu] = useState<BulkStorySubmenu | null>(null);
-  const bulkStoryMenuRef = useRef<HTMLDivElement | null>(null);
-  const bulkStoryMenuPanelRef = useRef<HTMLDivElement | null>(null);
-  const bulkStoryButtonRef = useRef<HTMLButtonElement | null>(null);
-  const [bulkStoryMenuPos, setBulkStoryMenuPos] = useState({ top: 0, left: 0 });
-  const assigneePickerRef = useRef<HTMLDivElement | null>(null);
-  const [assigneePickerOpen, setAssigneePickerOpen] = useState<AssigneePickerOpen>(null);
-  const [assigneePickerPos, setAssigneePickerPos] = useState<{
-    top?: number;
-    bottom?: number;
-    left: number;
-    width: number;
-    maxHeight: number;
-  }>({
-    top: 0,
-    left: 0,
-    width: 180,
-    maxHeight: 240,
-  });
-  const [visibleStatuses, setVisibleStatuses] = useState<string[]>(defaultVisibleStatuses);
-  const { storyStatuses } = useBoardSettings();
-  const statusNames = useMemo(() => storyStatuses.map((status) => status.name), [storyStatuses]);
-  // The saved status list arrived or changed: start from its default filter (during render, not in an effect).
-  const [statusCatalogSeen, setStatusCatalogSeen] = useState(storyStatuses);
-  if (statusCatalogSeen !== storyStatuses) {
-    setStatusCatalogSeen(storyStatuses);
-    setVisibleStatuses(defaultVisibleStatusFilter(storyStatuses.map((status) => status.name)));
-  }
+  const {
+    isBulkStoryMenuOpen,
+    setIsBulkStoryMenuOpen,
+    bulkStorySubmenu,
+    bulkStoryMenuRef,
+    bulkStoryMenuPanelRef,
+    bulkStoryButtonRef,
+    bulkStoryMenuPos,
+    closeBulkStoryMenu,
+    toggleBulkStorySubmenu,
+    runAfterBulkMenuClose,
+  } = useBulkStoryMenu();
+  const { assigneePickerOpen, setAssigneePickerOpen, positionAssigneePicker, renderTablePickerPortal } =
+    useAssigneePicker();
+  const {
+    visibleStatuses,
+    setVisibleStatuses,
+    statusNames,
+    typeFilter,
+    setTypeFilter,
+    statusFilterOptions,
+    defaultVisibleStatusOptions,
+    typeFilterOptions,
+    isTypeFilterCustom,
+    isStatusFilterCustom,
+    toggleVisibleStatus,
+    revealStatusInFilter,
+  } = useStatusTypeFilters(tasks);
   const [jiraSprintFilter, setJiraSprintFilter] = useState<JiraSprintFilter>("open");
-  const [ownerBuckets, setOwnerBuckets] = useState<OwnerBucket[]>([]);
-  const [ownerPeople, setOwnerPeople] = useState<string[]>([]);
-  const [squadPmNames, setSquadPmNames] = useState<string[]>([]);
-  const [squadPmReady, setSquadPmReady] = useState(false);
-  const [typeFilter, setTypeFilter] = useState<string[]>(() => buildIssueTypeFilterOptions([]));
+  const {
+    ownerBuckets,
+    setOwnerBuckets,
+    ownerPeople,
+    setOwnerPeople,
+    teamPeopleGroups,
+    pmPeopleGroups,
+    pickedTeamPeople,
+    pickedPmPeople,
+    teamPeopleMatchSet,
+    pmPeopleMatchSet,
+    ownerPeopleMatchSet,
+    ownerBucketSet,
+    ownerFilterSummary,
+    ownerFilterHint,
+    clearOwnerFilter,
+    toggleOwnerBucket,
+    clearScopePeople,
+    toggleOwnerPerson,
+    assigneeTagClass,
+  } = useOwnerFilter(resources);
+  const { squadPmNames, squadPmReady } = useSquadPmFlags(activeSquadId, tasks);
   const [kindFilter, setKindFilter] = useState<"all" | "stories" | "standalone">("all");
   const [boardSearch, setBoardSearch] = useState("");
   const [dashboardSort, setDashboardSort] = useState<DashboardSortMode>("default");
@@ -249,7 +229,6 @@ export function TaskTable() {
   const kindFilterRef = useRef<HTMLDivElement | null>(null);
   const sortMenuRef = useRef<HTMLDivElement | null>(null);
   const tasksMenuRef = useRef<HTMLDivElement | null>(null);
-  /** Row order captured when Unpushed is turned on, so later edits do not jump the list. */
   /** Row order frozen when the "needs push" filter turns on, so rows do not jump while you push them. */
   const [unpushedOrder, setUnpushedOrder] = useState<string[] | null>(null);
   const [isSprintFilterOpen, setIsSprintFilterOpen] = useState(false);
@@ -268,7 +247,7 @@ export function TaskTable() {
       return hasToDo ? current : [...current, DEFAULT_TASK_STATUS];
     });
     setActionFeedback("New sprint started. All stories stayed on the board.");
-  }, [sprintBoardGeneration]);
+  }, [sprintBoardGeneration, setVisibleStatuses]);
 
   useEffect(() => {
     if (!actionFeedback) {
@@ -277,111 +256,6 @@ export function TaskTable() {
     const timer = window.setTimeout(() => setActionFeedback(null), 5000);
     return () => window.clearTimeout(timer);
   }, [actionFeedback]);
-
-  // No squad open: no PM names (reset during render, not in an effect).
-  const [pmNamesSquadId, setPmNamesSquadId] = useState(activeSquadId);
-  if (pmNamesSquadId !== activeSquadId) {
-    setPmNamesSquadId(activeSquadId);
-    if (!activeSquadId) {
-      setSquadPmNames([]);
-      setSquadPmReady(false);
-    }
-  }
-
-  useEffect(() => {
-    if (!activeSquadId) return;
-    let cancelled = false;
-    const loadSquadPms = async () => {
-      try {
-        const response = await fetch(`/api/squads/pms?squadId=${encodeURIComponent(activeSquadId)}`, {
-          headers: { "x-squad-id": activeSquadId },
-          cache: "no-store",
-        });
-        if (cancelled) return;
-        if (!response.ok) {
-          setSquadPmNames([]);
-          setSquadPmReady(false);
-          return;
-        }
-        const body = (await response.json()) as {
-          pmNames?: string[];
-          pmAccountIds?: string[];
-        };
-        const names = Array.isArray(body.pmNames) ? body.pmNames : [];
-        const accountIds = Array.isArray(body.pmAccountIds) ? body.pmAccountIds : [];
-        setSquadPmNames(names);
-        setSquadPmReady(names.length > 0 || accountIds.length > 0);
-      } catch {
-        if (!cancelled) {
-          setSquadPmNames([]);
-          setSquadPmReady(false);
-        }
-      }
-    };
-    void loadSquadPms();
-    return () => {
-      cancelled = true;
-    };
-  }, [activeSquadId]);
-
-  const issueKeyFingerprint = useMemo(
-    () =>
-      tasks
-        .map((task) => parseJiraIssueKey(task.storyLink))
-        .filter((key): key is string => Boolean(key))
-        .sort()
-        .join(","),
-    [tasks],
-  );
-
-  // Jira keys whose PM flag was already refreshed for the open squad (all keys refresh once per squad open).
-  const pmRefreshedRef = useRef<{ squadId: string | null; keys: Set<string> }>({ squadId: null, keys: new Set() });
-
-  useEffect(() => {
-    if (!activeSquadId || !issueKeyFingerprint) return;
-    let cancelled = false;
-    const refreshPmFlags = async () => {
-      if (pmRefreshedRef.current.squadId !== activeSquadId) {
-        pmRefreshedRef.current = { squadId: activeSquadId, keys: new Set() };
-      }
-      const refreshed = pmRefreshedRef.current.keys;
-      // Only ask Jira about links that are new since the last refresh.
-      const issueKeys = issueKeyFingerprint.split(",").filter((key) => key && !refreshed.has(key));
-      if (issueKeys.length === 0) return;
-      try {
-        const response = await fetch("/api/squads/pms/story-flags", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "x-squad-id": activeSquadId,
-          },
-          body: JSON.stringify({ issueKeys }),
-        });
-        if (!response.ok || cancelled) return;
-        const body = (await response.json()) as { flags?: Record<string, boolean> };
-        const flags = body.flags ?? {};
-        for (const key of issueKeys) refreshed.add(key);
-        const { tasks: latest, applyTaskPatches } = usePlannerStore.getState();
-        const patches: Array<{ id: string; patch: { isPmStory: boolean } }> = [];
-        for (const task of latest) {
-          const key = parseJiraIssueKey(task.storyLink);
-          if (!key || !Object.prototype.hasOwnProperty.call(flags, key)) continue;
-          const next = Boolean(flags[key]);
-          if (Boolean(task.isPmStory) !== next) patches.push({ id: task.id, patch: { isPmStory: next } });
-        }
-        // One store update (one re-render, one autosave) instead of one per task.
-        if (patches.length > 0) applyTaskPatches(patches);
-      } catch {
-        // Keep existing flags when Jira refresh is unavailable.
-      }
-    };
-    // Wait until link edits settle so typing a link does not call Jira on every keystroke.
-    const timer = setTimeout(() => void refreshPmFlags(), PM_REFRESH_DEBOUNCE_MS);
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-    };
-  }, [activeSquadId, issueKeyFingerprint]);
 
   const feOptions = assignableResources.filter(
     (item) => item.type === "FE" && !isBlockedEngineeringAssignee(item.name, resources),
@@ -452,14 +326,7 @@ export function TaskTable() {
     const withTechnical = markProgressTaskIds(activeTasks, "em-and-technical").length;
     return { em, technical: withTechnical - em };
   }, [activeTasks]);
-  const pendingJiraChangesById = useMemo(() => {
-    const byId = new Map<string, JiraPendingChange[]>();
-    for (const task of tasks) {
-      const changes = listJiraPendingChanges(task);
-      if (changes.length > 0) byId.set(task.id, changes);
-    }
-    return byId;
-  }, [tasks]);
+  const { pendingJiraChangesById, needsPushCount, needsPushToolbarHint } = useNeedsPush(tasks, isEditor, needsPushOnly);
   const needsPushFilterActive = needsPushOnly;
   const anyEmStoryMarked = useMemo(() => tasks.some((task) => Boolean(task.isEmStory)), [tasks]);
   const anyPmStoryMarked = useMemo(
@@ -521,7 +388,7 @@ export function TaskTable() {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
+  }, [setAssigneePickerOpen, setIsBulkStoryMenuOpen, setStoryFieldsOpen]);
 
   useEffect(() => {
     const onPointerDown = (event: MouseEvent) => {
@@ -632,157 +499,11 @@ export function TaskTable() {
     }
   };
 
-  const teamPeopleGroups = useMemo(() => listOwnerPeopleGroups("team", resources), [resources]);
-  const pmPeopleGroups = useMemo(() => listOwnerPeopleGroups("pm", resources), [resources]);
-  const teamRosterNames = useMemo(
-    () => new Set(teamPeopleGroups.flatMap((group) => group.names)),
-    [teamPeopleGroups],
-  );
-  const pmRosterNames = useMemo(
-    () => new Set(pmPeopleGroups.flatMap((group) => group.names)),
-    [pmPeopleGroups],
-  );
-  // Ignore picks that are no longer on this squad's roster (renamed, removed, or squad switched).
-  const pickedTeamPeople = useMemo(
-    () => (ownerBuckets.includes("team") ? ownerPeople.filter((name) => teamRosterNames.has(name)) : []),
-    [ownerBuckets, ownerPeople, teamRosterNames],
-  );
-  const pickedPmPeople = useMemo(
-    () => (ownerBuckets.includes("pm") ? ownerPeople.filter((name) => pmRosterNames.has(name)) : []),
-    [ownerBuckets, ownerPeople, pmRosterNames],
-  );
-  const pickedOwnerPeople = useMemo(
-    () => [...pickedTeamPeople, ...pickedPmPeople],
-    [pickedTeamPeople, pickedPmPeople],
-  );
-  const teamPeopleMatchSet = useMemo(
-    () => buildOwnerPeopleMatchSet(pickedTeamPeople, resources),
-    [pickedTeamPeople, resources],
-  );
-  const pmPeopleMatchSet = useMemo(
-    () => buildOwnerPeopleMatchSet(pickedPmPeople, resources),
-    [pickedPmPeople, resources],
-  );
-  const ownerPeopleMatchSet = useMemo(
-    () => buildOwnerPeopleMatchSet(pickedOwnerPeople, resources),
-    [pickedOwnerPeople, resources],
-  );
-  const ownerBucketSet = useMemo(() => new Set(ownerBuckets), [ownerBuckets]);
-  const ownerBucketLabel = (["em", "team", "pm"] as const)
-    .filter((bucket) => ownerBuckets.includes(bucket))
-    .map((bucket) => (bucket === "em" ? "EM" : bucket === "team" ? "Team" : "PM"))
-    .join("·");
-  const ownerFilterSummary =
-    ownerBuckets.length === 0
-      ? ""
-      : pickedOwnerPeople.length === 1
-        ? pickedOwnerPeople[0].split(/\s+/)[0]
-        : pickedOwnerPeople.length > 1
-          ? `${ownerBucketLabel}·${pickedOwnerPeople.length}`
-          : ownerBucketLabel;
-  const ownerFilterHint =
-    ownerBuckets.length === 0
-      ? "Tick EM, Team, and PM together. All clears them."
-      : pickedOwnerPeople.length > 0
-        ? `Jira work assigned to:\n${pickedOwnerPeople.join("\n")}`
-        : `Owner: ${ownerBucketLabel}`;
-  const clearOwnerFilter = () => {
-    setOwnerBuckets([]);
-    setOwnerPeople([]);
-  };
-  const toggleOwnerBucket = (bucket: OwnerBucket) => {
-    if (ownerBuckets.includes(bucket)) {
-      setOwnerBuckets(ownerBuckets.filter((item) => item !== bucket));
-      const roster = bucket === "team" ? teamRosterNames : bucket === "pm" ? pmRosterNames : null;
-      if (roster) setOwnerPeople((people) => people.filter((name) => !roster.has(name)));
-      return;
-    }
-    const next = [...ownerBuckets, bucket];
-    if (next.length === 3 && pickedOwnerPeople.length === 0) {
-      clearOwnerFilter();
-      return;
-    }
-    setOwnerBuckets(next);
-  };
-  const clearScopePeople = (bucket: "team" | "pm") => {
-    const roster = bucket === "team" ? teamRosterNames : pmRosterNames;
-    setOwnerPeople((people) => people.filter((name) => !roster.has(name)));
-  };
-  const toggleOwnerPerson = (name: string) =>
-    setOwnerPeople((current) =>
-      current.includes(name) ? current.filter((picked) => picked !== name) : [...current, name],
-    );
-  const assigneeTagClass = (name: string) =>
-    isOwnerPeopleMatch(name, ownerPeopleMatchSet)
-      ? "assignee-selected-tag assignee-selected-tag-match"
-      : "assignee-selected-tag";
   const kindFilterSummary =
     kindFilter === "stories" ? "Stories" : kindFilter === "standalone" ? "Standalone" : "";
-
-  const statusFilterOptions = useMemo(
-    () => buildStatusFilterOptions(statusNames, tasks.map((task) => task.status)),
-    [statusNames, tasks],
-  );
-  const defaultVisibleStatusOptions = useMemo(
-    () => defaultVisibleStatusFilter(statusFilterOptions),
-    [statusFilterOptions],
-  );
-  const typeFilterOptions = useMemo(
-    () => buildIssueTypeFilterOptions(tasks.map((task) => task.issueType)),
-    [tasks],
-  );
-
-  // Include unknown Jira statuses from tasks so they are not permanently hidden
-  // (adjusted during render when the options change, not in an effect).
-  const [statusOptionsSeen, setStatusOptionsSeen] = useState<typeof statusFilterOptions | null>(null);
-  if (statusOptionsSeen !== statusFilterOptions) {
-    setStatusOptionsSeen(statusFilterOptions);
-    setVisibleStatuses((current) => {
-      if (current.length === 0) {
-        return current;
-      }
-      const currentKeys = new Set(current.map((status) => status.trim().toLowerCase()));
-      const knownKeys = new Set(statusNames.map((status) => status.trim().toLowerCase()));
-      const toAdd = statusFilterOptions.filter((status) => {
-        const key = status.trim().toLowerCase();
-        if (currentKeys.has(key) || knownKeys.has(key)) {
-          return false;
-        }
-        return !isHiddenByDefaultStatusFilter(status);
-      });
-      return toAdd.length === 0 ? current : [...current, ...toAdd];
-    });
-  }
-
-  // Keep newly seen issue types selected when the filter is not cleared (adjusted during render).
-  const [typeOptionsSeen, setTypeOptionsSeen] = useState<typeof typeFilterOptions | null>(null);
-  if (typeOptionsSeen !== typeFilterOptions) {
-    setTypeOptionsSeen(typeFilterOptions);
-    setTypeFilter((current) => {
-      if (current.length === 0) {
-        return current;
-      }
-      const currentKeys = new Set(current.map((type) => type.trim().toLowerCase()));
-      const toAdd = typeFilterOptions.filter((type) => !currentKeys.has(type.trim().toLowerCase()));
-      return toAdd.length === 0 ? current : [...current, ...toAdd];
-    });
-  }
-
   const jiraSprintFilterSummary =
     jiraSprintFilter === "open" ? "Open" : jiraSprintFilter === "none" ? "None" : "All";
   const boardOpenSprints = useMemo(() => listBoardOpenSprints(tasks), [tasks]);
-
-  const isTypeFilterCustom = useMemo(() => {
-    if (typeFilter.length !== typeFilterOptions.length) return true;
-    const selectedKeys = new Set(typeFilter.map((type) => type.trim().toLowerCase()));
-    return typeFilterOptions.some((type) => !selectedKeys.has(type.trim().toLowerCase()));
-  }, [typeFilter, typeFilterOptions]);
-
-  const isStatusFilterCustom = useMemo(() => {
-    if (visibleStatuses.length !== defaultVisibleStatusOptions.length) return true;
-    const visibleKeys = new Set(visibleStatuses.map((status) => status.trim().toLowerCase()));
-    return !defaultVisibleStatusOptions.every((status) => visibleKeys.has(status.trim().toLowerCase()));
-  }, [visibleStatuses, defaultVisibleStatusOptions]);
 
   const markProgressHoverHint = useMemo(() => {
     const pendingCount = pendingMarkProgressIds.size;
@@ -795,199 +516,6 @@ export function TaskTable() {
     }
     return "Start release tracking. Choose EM stories only, or EM stories and technical tasks.";
   }, [pendingMarkProgressIds.size, isUatTrackingEnabled]);
-
-  useEffect(() => {
-    if (!assigneePickerOpen) return;
-    const onPointerDown = (event: MouseEvent) => {
-      const target = event.target as Node;
-      if (assigneePickerRef.current?.contains(target)) {
-        return;
-      }
-      if (assigneePickerOpen.trigger?.contains(target)) {
-        return;
-      }
-      setAssigneePickerOpen(null);
-    };
-    document.addEventListener("mousedown", onPointerDown);
-    return () => document.removeEventListener("mousedown", onPointerDown);
-  }, [assigneePickerOpen]);
-
-  useEffect(() => {
-    if (!mobileOptionsOpen) return;
-    const onPointerDown = (event: MouseEvent) => {
-      const target = event.target as Node;
-      if (mobileOptionsPanelRef.current?.contains(target)) {
-        return;
-      }
-      if (mobileOptionsOpen.trigger?.contains(target)) {
-        return;
-      }
-      setMobileOptionsOpen(null);
-    };
-    document.addEventListener("mousedown", onPointerDown);
-    return () => document.removeEventListener("mousedown", onPointerDown);
-  }, [mobileOptionsOpen]);
-
-  // Closing the bulk story menu also closes its submenu (during render, not in an effect).
-  if (!isBulkStoryMenuOpen && bulkStorySubmenu !== null) setBulkStorySubmenu(null);
-
-  useEffect(() => {
-    if (!isBulkStoryMenuOpen) return;
-    const onPointerDown = (event: MouseEvent) => {
-      const target = event.target as Node;
-      if (bulkStoryMenuRef.current?.contains(target) || bulkStoryMenuPanelRef.current?.contains(target)) {
-        return;
-      }
-      setIsBulkStoryMenuOpen(false);
-      setBulkStorySubmenu(null);
-    };
-    document.addEventListener("mousedown", onPointerDown);
-    return () => document.removeEventListener("mousedown", onPointerDown);
-  }, [isBulkStoryMenuOpen]);
-
-  const commitOpenStoryFields = useCallback(
-    (close: boolean) => {
-      const openId = storyFieldsOpen?.taskId;
-      if (!openId) return;
-      const task = usePlannerStore.getState().tasks.find((item) => item.id === openId);
-      const draft = storyFieldsDraftRef.current;
-      if (task) {
-        const patch: Partial<Task> = {};
-        if ((task.storyName ?? "") !== draft.storyName) {
-          patch.storyName = draft.storyName;
-        }
-        if (task.storyLink !== draft.storyLink) {
-          patch.storyLink = draft.storyLink;
-        }
-        if (Object.keys(patch).length > 0) {
-          updateTask(task.id, patch);
-        }
-      }
-      if (close) {
-        setStoryFieldsOpen(null);
-      }
-    },
-    [storyFieldsOpen, updateTask],
-  );
-
-  useEffect(() => {
-    if (!storyFieldsOpen) return;
-    const onPointerDown = (event: MouseEvent) => {
-      const target = event.target as Node;
-      if (storyFieldsMenuRef.current?.contains(target)) {
-        return;
-      }
-      if (storyFieldsOpen.trigger?.isConnected && storyFieldsOpen.trigger.contains(target)) {
-        return;
-      }
-      commitOpenStoryFields(true);
-    };
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        setStoryFieldsOpen(null);
-      }
-    };
-    document.addEventListener("mousedown", onPointerDown);
-    document.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.removeEventListener("mousedown", onPointerDown);
-      document.removeEventListener("keydown", onKeyDown);
-    };
-  }, [storyFieldsOpen, commitOpenStoryFields]);
-
-  useEffect(() => {
-    if (!storyFieldsOpen?.trigger) {
-      return;
-    }
-    const updatePosition = () => {
-      const trigger = storyFieldsOpen.trigger;
-      if (!trigger?.isConnected) {
-        setStoryFieldsOpen(null);
-        return;
-      }
-      const rect = trigger.getBoundingClientRect();
-      const width = Math.min(Math.max(rect.width, 220), Math.min(248, window.innerWidth - 16));
-      const menuHeight = storyFieldsMenuRef.current?.offsetHeight || 210;
-      const spaceBelow = window.innerHeight - rect.bottom - 8;
-      const spaceAbove = rect.top - 8;
-      const placeBelow = spaceBelow >= 96 || spaceBelow >= spaceAbove;
-      const top = placeBelow
-        ? rect.bottom + 2
-        : Math.max(8, rect.top - Math.min(menuHeight, spaceAbove) - 2);
-      const left = Math.min(Math.max(8, rect.left), window.innerWidth - width - 8);
-      setStoryFieldsMenuPos({ top, left, width });
-    };
-    updatePosition();
-    const frame = window.requestAnimationFrame(updatePosition);
-    window.addEventListener("resize", updatePosition);
-    window.addEventListener("scroll", updatePosition, true);
-    return () => {
-      window.cancelAnimationFrame(frame);
-      window.removeEventListener("resize", updatePosition);
-      window.removeEventListener("scroll", updatePosition, true);
-    };
-  }, [storyFieldsOpen]);
-
-  useEffect(() => {
-    if (!isBulkStoryMenuOpen || !bulkStoryButtonRef.current) {
-      return;
-    }
-    const updatePosition = () => {
-      const rect = bulkStoryButtonRef.current?.getBoundingClientRect();
-      if (!rect) {
-        return;
-      }
-      const menuWidth = 352;
-      const menuHeight = 520;
-      const left = Math.min(Math.max(8, rect.left), window.innerWidth - menuWidth - 8);
-      const spaceBelow = window.innerHeight - rect.bottom - 8;
-      const top =
-        spaceBelow >= menuHeight ? rect.bottom + 4 : Math.max(8, rect.top - menuHeight - 4);
-      setBulkStoryMenuPos({ top, left });
-    };
-    updatePosition();
-    window.addEventListener("resize", updatePosition);
-    window.addEventListener("scroll", updatePosition, true);
-    return () => {
-      window.removeEventListener("resize", updatePosition);
-      window.removeEventListener("scroll", updatePosition, true);
-    };
-  }, [isBulkStoryMenuOpen]);
-
-  const positionAssigneePicker = (trigger: HTMLElement) => {
-    const rect = trigger.getBoundingClientRect();
-    const width = Math.min(
-      Math.max(rect.width, 152),
-      Math.min(220, Math.max(152, window.innerWidth - 16)),
-    );
-    const gap = 2;
-    const viewportPad = 8;
-    const spaceBelow = window.innerHeight - rect.bottom - viewportPad;
-    const spaceAbove = rect.top - viewportPad;
-    const placeBelow = spaceBelow >= 96 || spaceBelow >= spaceAbove;
-    const available = placeBelow ? spaceBelow : spaceAbove;
-    const maxHeight = Math.max(72, Math.min(280, available));
-    const left = Math.min(Math.max(viewportPad, rect.left), window.innerWidth - width - viewportPad);
-
-    // Anchor above with `bottom` so short menus sit against the trigger (not maxHeight above it).
-    if (placeBelow) {
-      setAssigneePickerPos({
-        top: rect.bottom + gap,
-        bottom: undefined,
-        left,
-        width,
-        maxHeight,
-      });
-      return;
-    }
-    setAssigneePickerPos({
-      top: undefined,
-      bottom: window.innerHeight - rect.top + gap,
-      left,
-      width,
-      maxHeight,
-    });
-  };
 
   const toggleAssigneePicker = (
     taskId: string,
@@ -1004,100 +532,12 @@ export function TaskTable() {
     setAssigneePickerOpen({ taskId, kind, trigger });
   };
 
-  const renderTablePickerPortal = (
-    taskId: string,
-    kind: AssigneePickerKind,
-    content: ReactNode,
-    options?: { multiselectable?: boolean; ariaLabel?: string; statusPanel?: boolean },
-  ) => {
-    if (!assigneePickerOpen || assigneePickerOpen.taskId !== taskId || assigneePickerOpen.kind !== kind) {
-      return null;
-    }
-    if (typeof document === "undefined") {
-      return null;
-    }
-    return createPortal(
-      <div
-        ref={assigneePickerRef}
-        className={
-          options?.statusPanel
-            ? "task-status-picker-panel task-status-picker-panel-portal"
-            : "assignee-picker-panel assignee-picker-panel-portal"
-        }
-        role="listbox"
-        aria-multiselectable={options?.multiselectable ? true : undefined}
-        aria-label={options?.ariaLabel}
-        style={{
-          position: "fixed",
-          top: assigneePickerPos.top,
-          bottom: assigneePickerPos.bottom,
-          left: assigneePickerPos.left,
-          width: assigneePickerPos.width,
-          maxHeight: assigneePickerPos.maxHeight,
-          zIndex: 1000,
-        }}
-      >
-        {content}
-      </div>,
-      document.body,
-    );
-  };
-
   const getTaskForJiraSync = (taskId: string): Task | null => {
     const fresh = usePlannerStore.getState().tasks.find((item) => item.id === taskId);
     if (!fresh) {
       return null;
     }
     return resolveTaskForJiraSync(fresh, linkInputsRef.current[taskId]?.value);
-  };
-
-  const closeBulkStoryMenu = () => {
-    setIsBulkStoryMenuOpen(false);
-    setBulkStorySubmenu(null);
-  };
-
-  const toggleBulkStorySubmenu = (submenu: BulkStorySubmenu) => {
-    setBulkStorySubmenu((current) => (current === submenu ? null : submenu));
-  };
-
-  /** Close the Actions menu first so the UI unlocks before confirms / long work. */
-  const runAfterBulkMenuClose = (action: () => void | Promise<void>) => {
-    closeBulkStoryMenu();
-    window.setTimeout(() => {
-      void action();
-    }, 0);
-  };
-
-
-  /** Open the push-conflict dialog and wait for Pull first / Push anyway / Cancel. */
-  const askPushConflict = (
-    eligibleCount: number,
-    changed: JiraPushConflictStory[],
-    leftOut: ReturnType<typeof listBulkSyncLeftOutStories>,
-    statusJump: string | null,
-  ): Promise<JiraPushConflictChoice> =>
-    new Promise((resolve) => {
-      pushConflictResolveRef.current = resolve;
-      setPushConflict({ eligibleCount, changed, leftOut, statusJump });
-    });
-
-  const resolvePushConflict = (choice: JiraPushConflictChoice) => {
-    pushConflictResolveRef.current?.(choice);
-    pushConflictResolveRef.current = null;
-    setPushConflict(null);
-  };
-
-  /** One confirm for the push and any status walk. */
-  const askPushConfirm = (message: string, statusJump: string | null): Promise<boolean> =>
-    new Promise((resolve) => {
-      pushConfirmResolveRef.current = resolve;
-      setPushConfirm({ message, statusJump });
-    });
-
-  const resolvePushConfirm = (confirmed: boolean) => {
-    pushConfirmResolveRef.current?.(confirmed);
-    pushConfirmResolveRef.current = null;
-    setPushConfirm(null);
   };
 
 
@@ -1121,64 +561,6 @@ export function TaskTable() {
     setBoardSearch("");
   };
 
-  useEffect(() => {
-    const clearPullNotice = () => {
-      pullSuggestRequestRef.current += 1;
-      setPullSuggest(null);
-    };
-    window.addEventListener("squad-switch-started", clearPullNotice);
-    return () => window.removeEventListener("squad-switch-started", clearPullNotice);
-  }, []);
-
-  /**
-   * On dashboard open, and every 3 hours after that, offer to pull the stories Jira changed
-   * and add tickets that are not on the board.
-   */
-  useEffect(() => {
-    if (!isEditor || !hasHydrated || !activeSquadId) return;
-    if (plannerReadySquadId !== activeSquadId) return;
-
-    let cancelled = false;
-    const run = async () => {
-      if (useJiraSyncStore.getState().active || useJiraSyncStore.getState().preparing) return;
-      const requestId = ++pullSuggestRequestRef.current;
-      const squadId = activeSquadId;
-      const board = usePlannerStore.getState().tasks;
-      const candidates = tasksEligibleForPullSuggestion(board);
-      const [remote, found] = await Promise.all([
-        candidates.length > 0 ? checkRemoteJiraChanges(squadId, candidates) : Promise.resolve([]),
-        searchMissingJiraStories(squadId),
-      ]);
-      if (cancelled || requestId !== pullSuggestRequestRef.current) return;
-      if (usePlannerStore.getState().activeSquadId !== squadId) return;
-      const latest = usePlannerStore.getState().tasks;
-      const changed = remote ? storiesSafeToSuggestPull(latest, remote) : [];
-      const newStories = found.stories.map((story) => ({ key: story.key, summary: story.summary }));
-      if (changed.length === 0 && newStories.length === 0) {
-        setPullSuggest(null);
-        return;
-      }
-      setPullSuggest({ changed, newStories });
-    };
-
-    // The previous run's cleanup already cleared the suggestion.
-    void run();
-    const intervalId = window.setInterval(() => {
-      void run();
-    }, PULL_SUGGEST_INTERVAL_MS);
-    return () => {
-      cancelled = true;
-      window.clearInterval(intervalId);
-      setPullSuggest(null);
-    };
-  }, [isEditor, hasHydrated, activeSquadId, plannerReadySquadId]);
-
-  /** Hide the pull banner until the next dashboard open or the next 3-hour check. */
-  const dismissPullSuggestion = () => {
-    pullSuggestRequestRef.current += 1;
-    setPullSuggest(null);
-  };
-
   /**
    * Pull the stories the banner sensed, and add tickets Jira has that are not here yet.
    * Stories edited in the planner, and stories Jira did not change, are left as they are.
@@ -1188,8 +570,7 @@ export function TaskTable() {
     if (useJiraSyncStore.getState().active || useJiraSyncStore.getState().preparing) return;
     const squadId = activeSquadId;
     const suggestedChanged = pullSuggest.changed;
-    pullSuggestRequestRef.current += 1;
-    setPullSuggest(null);
+    dismissPullSuggestion();
     void (async () => {
       setJiraSyncPreparing({
         mode: "pull",
@@ -1383,26 +764,6 @@ export function TaskTable() {
 
   const jiraSyncInProgress = jiraSyncActive || jiraSyncPreparing !== null;
 
-  const needsPushCount = pendingJiraChangesById.size;
-  const needsPushToolbarHint = useMemo(() => {
-    if (needsPushCount === 0) return "";
-    const names = tasks
-      .filter((task) => pendingJiraChangesById.has(task.id))
-      .slice(0, 6)
-      .map((task) => `• ${storyDisplayName(task)} (${pendingJiraChangesById.get(task.id)?.length ?? 0} changes)`);
-    const more = needsPushCount > names.length ? [`• …and ${needsPushCount - names.length} more`] : [];
-    const noun = needsPushCount === 1 ? "story was" : "stories were";
-    return [
-      `Filter — ${needsPushCount} ${noun} edited in the planner since the last Jira sync; Jira still shows the old values:`,
-      ...names,
-      ...more,
-      needsPushFilterActive
-        ? "Click again to turn this off and restore the default filters."
-        : "Click to show only these stories. Other filters open to All. This does not push anything.",
-      "To push: select the stories, then Actions → Push to Jira.",
-    ].join("\n");
-  }, [needsPushCount, tasks, pendingJiraChangesById, needsPushFilterActive]);
-
   const toggleUnpushedFilter = () => {
     setIsSprintFilterOpen(false);
     setIsStatusFilterOpen(false);
@@ -1424,31 +785,6 @@ export function TaskTable() {
     setBoardSearch("");
   };
 
-  // Pending changes per story the first time it was seen this session; leaving warns only about newer edits.
-  const firstSeenPendingRef = useRef(new Map<string, string>());
-  const latestPendingRef = useRef(pendingJiraChangesById);
-  useEffect(() => {
-    latestPendingRef.current = pendingJiraChangesById;
-    const seen = firstSeenPendingRef.current;
-    for (const task of tasks) {
-      if (!seen.has(task.id)) seen.set(task.id, pendingChangesSignature(pendingJiraChangesById.get(task.id)));
-    }
-  }, [tasks, pendingJiraChangesById]);
-
-  useEffect(() => {
-    if (!isEditor) return;
-    const onBeforeUnload = (event: BeforeUnloadEvent) => {
-      const seen = firstSeenPendingRef.current;
-      const editedThisSession = [...latestPendingRef.current].some(
-        ([taskId, changes]) => seen.get(taskId) !== pendingChangesSignature(changes),
-      );
-      if (!editedThisSession) return;
-      event.preventDefault();
-      event.returnValue = "";
-    };
-    window.addEventListener("beforeunload", onBeforeUnload);
-    return () => window.removeEventListener("beforeunload", onBeforeUnload);
-  }, [isEditor]);
   const allVisibleSelected =
     orderedTasks.length > 0 && visibleSelectedCount === orderedTasks.length;
 
@@ -1552,61 +888,6 @@ export function TaskTable() {
     />
   );
 
-  const positionMobileOptions = (trigger: HTMLElement) => {
-    const rect = trigger.getBoundingClientRect();
-    const width = Math.min(Math.max(280, rect.width), Math.min(320, window.innerWidth - 16));
-    const top = Math.min(rect.bottom + 4, window.innerHeight - 140);
-    const left = Math.min(Math.max(8, rect.right - width), window.innerWidth - width - 8);
-    setMobileOptionsPos({ top, left, width });
-  };
-
-  // Keep the open popovers next to their trigger while the page scrolls or resizes.
-  useEffect(() => {
-    if (!mobileOptionsOpen?.trigger) {
-      return;
-    }
-    const updatePosition = () => {
-      const trigger = mobileOptionsOpen.trigger;
-      if (!trigger?.isConnected) {
-        setMobileOptionsOpen(null);
-        return;
-      }
-      positionMobileOptions(trigger);
-    };
-    updatePosition();
-    const frame = window.requestAnimationFrame(updatePosition);
-    window.addEventListener("resize", updatePosition);
-    window.addEventListener("scroll", updatePosition, true);
-    return () => {
-      window.cancelAnimationFrame(frame);
-      window.removeEventListener("resize", updatePosition);
-      window.removeEventListener("scroll", updatePosition, true);
-    };
-  }, [mobileOptionsOpen]);
-
-  useEffect(() => {
-    if (!assigneePickerOpen?.trigger) {
-      return;
-    }
-    const updatePosition = () => {
-      const trigger = assigneePickerOpen.trigger;
-      if (!trigger?.isConnected) {
-        setAssigneePickerOpen(null);
-        return;
-      }
-      positionAssigneePicker(trigger);
-    };
-    updatePosition();
-    const frame = window.requestAnimationFrame(updatePosition);
-    window.addEventListener("resize", updatePosition);
-    window.addEventListener("scroll", updatePosition, true);
-    return () => {
-      window.cancelAnimationFrame(frame);
-      window.removeEventListener("resize", updatePosition);
-      window.removeEventListener("scroll", updatePosition, true);
-    };
-  }, [assigneePickerOpen]);
-
   const toggleMobileOptions = (taskId: string, trigger: HTMLElement) => {
     setAssigneePickerOpen(null);
     setStoryFieldsOpen(null);
@@ -1685,29 +966,6 @@ export function TaskTable() {
   });
   const totalStoryCount = tasks.length;
   const visibleStoryCount = orderedTasks.length;
-
-  const toggleVisibleStatus = (status: string) => {
-    setVisibleStatuses((current) => {
-      if (current.includes(status)) {
-        return current.filter((item) => item !== status);
-      }
-      return [...current, status];
-    });
-  };
-
-  /**
-   * Keep a status the user just chose in the filter, so that story stays on the dashboard.
-   * Production stays off, matching the default filter.
-   */
-  const revealStatusInFilter = (status: string) => {
-    const key = status.trim().toLowerCase();
-    if (!key || key === "production" || key === "released") return;
-    setVisibleStatuses((current) => {
-      if (current.some((item) => item.trim().toLowerCase() === key)) return current;
-      const known = statusFilterOptions.find((item) => item.trim().toLowerCase() === key) ?? status;
-      return [...current, known];
-    });
-  };
 
   const updateIntegrationFlags = (
     task: Task,

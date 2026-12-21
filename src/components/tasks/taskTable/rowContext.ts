@@ -1,3 +1,4 @@
+/** What each dashboard table row reads from the table (state, lookups and handlers). */
 import type { Dispatch, ReactNode, RefObject, SetStateAction } from "react";
 import type { NudeReleaseGroupColor } from "@/lib/planner/releaseGroupColors";
 import type { Config, Resource, ScheduledTask, Task } from "@/lib/scheduler/types";

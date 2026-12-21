@@ -662,7 +662,7 @@ Unit and route tests sit next to the code (`*.test.ts`, route tests in `src/app/
 | Unit tests | `npm test` | 128 files, 865 tests passing |
 | Types | `npm run typecheck` | Clean |
 | Build | `npm run build` (also run by the pre-commit hook) | Passing |
-| Lint | `npm run lint` | Errors remain in files not yet cleaned (mostly `TaskTable.tsx`) |
+| Lint | `npm run lint` | Clean: no errors or warnings |
 
 Tests sit next to the code (`*.test.ts`). There are no route, proxy or end-to-end tests yet.
 
@@ -704,7 +704,7 @@ Done:
 - [x] Data integrity: D-1 to D-11 (soft delete only, one-transaction sprint start, locks, version checks, squad ids from names)
 - [x] Performance: P-1 to P-8 (write only what changed, indexes, 304 polling, lazy dialogs, throttled local save)
 - [x] Endpoints and errors: E-1 to E-8 (one error map, clean 401/403/400/413, no leaked internals)
-- [x] Architecture: A-1 to A-8 and A-11 (Jira behind one tracker layer, shared settings, one person service, large files split, a status rename no longer shows "needs push")
+- [x] Architecture: A-1 to A-8, A-10 and A-11 (Jira behind one tracker layer, shared settings, one person service, large files split, the dashboard table's state in hooks, a status rename no longer shows "needs push")
 - [x] Docs and tests: T-1 to T-9 (route tests, end-to-end API + browser tests, load test, neutral test data, Help in step, no company data in code or migrations)
 - [x] Every change goes to `staging` first; `master` moves only with the owner's OK
 
@@ -713,7 +713,6 @@ Still open:
 - [ ] P-9 Each server instance has 5 database connections; requests queue under heavy load on one instance
 - [ ] P-10 Load test from the production region (the local test crosses the internet to the database)
 - [ ] A-9 `pg` warns that one connection runs two queries at once (inside Prisma's driver adapter); matters when moving to `pg` 9
-- [ ] A-10 `TaskTable.tsx` is still 2,116 lines (state, filters and effects)
 - [ ] A-12 "To Do" and "Discoped" cannot be renamed (by design for now)
 - [ ] T-8 Push, Pull and subtasks end to end need a test Jira site (the live Jira is never used for tests)
 
@@ -751,6 +750,7 @@ Done: **Capacity page** (replaces the reserved-hours sheet).
 - ✅ Reserved activities: a new "One day of the sprint" choice puts the whole activity on the working day you pick (day 1 = first working day; a day past the sprint's end becomes the last day), e.g. a 1-1. Activities are ordered and grouped by when they happen (last day → planning day → one day → every day → spread) in Squad → Sprint and in each person's Reserved breakdown, with the hours of each group; ↑/↓ move within a group; hours under an hour also show in minutes (0.5 h a day = 30 min a day). The list scrolls in its own box under a fixed header row (Activity, Group, Applies to, When, the levels, Notes). Stored in the same JSON list (`day` field), no migration (19 Dec).
 - ✅ Capacity: when the squad's sprint has ended, a warning links to Start New Sprint on the Dashboard (Capacity still shows the old sprint); each person's Days off shows "+N after this sprint" for working days off after the sprint, with the dates on hover (`daysOffAfterSprint` in `squadCapacity.ts`; the dashboard's sprint-ended check is shared as `useDaysPastSprintEnd`) (19 Dec).
 - ✅ Status rename without a false "Needs push" (A-11, 21 Dec): renaming a story status in Sprint settings also renames it in each Jira-linked story's stored copy of what Jira last held, in the same save, so those stories no longer show "Needs push" until the next pull. No migration.
+- ✅ Dashboard table split (A-10, 21 Dec): `TaskTable.tsx` 2,116 → 1,377 lines. Its filters, popups, pull banner, "needs push" and PM flags are hooks in `src/components/tasks/taskTable/use*.ts`; nothing changes on screen. `npm run lint` is now clean.
 - ✅ Capacity review fixes (19 Dec): planning days (every one in sprints longer than two weeks) have no story work, so what their meetings leave is not counted as free (shown as "Planning day, no story work"); someone off the whole sprint is not flagged; a sprint with no working days has no meetings; Jira hours are read for the squad's current sprint (the one most board stories are in) instead of every open sprint; a saved Jira read older than the sprint start is read again by itself; a slow load no longer overwrites a fresh refresh; lent hours show when they were read; boards take lent hours off home people and give borrowed people only the hours their squad was given, skipping their home days off; tiny remainders show as 0 h; the person dialog explains why past-development stories still count on Capacity.
 - ✅ Squads with no icon picked show the group avatar 👥 (in Add squad and Edit squad you pick an icon or leave the avatar) (16 Dec).
 - ✅ Vacations page: month calendar with a colour per person, connected bars for each vacation, the current sprint highlighted, today circled, and hover to focus one person (16 Dec).
@@ -801,10 +801,10 @@ Done: **Capacity page** (replaces the reserved-hours sheet).
 | --- | --- | --- | --- | --- |
 | P-1 | **High** | ✅ The board save writes only rows that changed (no change = no row writes); large changes (over 25 rows) are rewritten in bulk. Removing `pgbouncer=true` from the pooled URL also made inserts about 17x faster | `src/lib/authz/boardRows.ts`, `src/lib/db/poolConfig.ts` | Much faster saves, fewer conflicts |
 | P-2 | **High** | ✅ Added indexes: `JiraAccount.accountId`, `JiraAssigneeMap.jiraAccountId`, `TaskAssignee.resourceId`, `JiraAssigneeMap.resourceId` | Migration `20261213200000_add_lookup_indexes` | No table scans on save and person lookups |
-| P-3 | **High** | ✅ PM flags refresh 800 ms after link edits settle, ask Jira only about new links, and apply in one store update | `TaskTable.tsx` | Fewer Jira calls and re-renders |
+| P-3 | **High** | ✅ PM flags refresh 800 ms after link edits settle, ask Jira only about new links, and apply in one store update | `taskTable/useSquadPmFlags.ts` | Fewer Jira calls and re-renders |
 | P-4 | Medium | ✅ Read-only polling sends the board version (`If-None-Match`); an unchanged board answers 304 without reading the board. Hidden tabs do not poll and refresh when shown; a full reload still happens every 5 minutes | `PlannerServerSync.tsx`, `GET /api/board` | Less traffic |
 | P-5 | Medium | ✅ The per-user `updateMany` loop in the board save is one statement; the Access save writes only new or changed squads (no upsert per squad); "Add to Jira sprint" moves up to 50 stories per Jira call and retries one by one only when a batch is rejected | `registry.ts`, `jiraSprintRemote.ts` | Fewer round trips |
-| P-6 | Medium | ✅ The 12 dashboard dialogs load with `next/dynamic` on first open. `TaskTable` is split into `taskTable/` modules (helpers, parts, Jira requests and sync, story dialogs, toolbar menus, the row, its estimate cells, the header, the toolbar, the dialogs, Jira push/pull and the bulk actions): 4,620 → 2,116 lines; no module over 750 | The rest of `TaskTable` is state, filters and effects | Smaller first load |
+| P-6 | Medium | ✅ The 12 dashboard dialogs load with `next/dynamic` on first open. `TaskTable` is split into `taskTable/` modules (helpers, parts, Jira requests and sync, story dialogs, toolbar menus, the row, its estimate cells, the header, the toolbar, the dialogs, Jira push/pull and the bulk actions): 4,620 → 2,116 lines; no module over 750. Then its state and effects moved into hooks (A-10): 2,116 → 1,377 lines | Done | Smaller first load |
 | P-7 | Medium | ✅ The board is written to localStorage at most every 500 ms (pending writes flushed when the tab is hidden or closed). The stored content is unchanged, so a reload still restores the board | `src/store/throttledStorage.ts` | Smoother typing |
 | P-8 | Low | ✅ Dropped five indexes that were prefixes of a unique index (`Task.squadId`, `TaskTag.taskId`, `TaskAssignee(taskId, role)`, `SquadHoliday.squadId`, `TaskEstimatedBaseline.squadId`) | Migration `20261213230000_drop_redundant_indexes` | Cheaper writes |
 | P-9 | Low | ⏳ 5 database connections per server instance (Vercel scales out with more instances) | Raise `connection_limit` only if production shows queuing |
@@ -837,7 +837,7 @@ Done: **Capacity page** (replaces the reserved-hours sheet).
 | A-7 | Low | ✅ All 33 fixed: the frozen "needs push" order is now state, so nothing reads a ref while rendering | Done |
 | A-8 | Medium | ✅ The Delivery report groups statuses through the saved status list: an added or renamed status counts as the built-in status it behaves like | `normalizeStatus` in `src/lib/integrations/jira/delivery/statuses.ts` |
 | A-9 | Low | ⏳ `pg` deprecation warning (two queries on one connection) comes from Prisma's driver adapter, not our code | Recheck when upgrading Prisma or `pg` |
-| A-10 | Low | ⏳ `TaskTable.tsx` 2,116 lines | Move filters and effects into hooks, with the end-to-end tests as the safety net |
+| A-10 | Low | ✅ `TaskTable.tsx` 2,116 → 1,377 lines: filters, popups, the pull banner, "needs push" and the squad's PM flags moved into hooks in `taskTable/` (`useStatusTypeFilters`, `useOwnerFilter`, `useSquadPmFlags`, `useNeedsPush`, `usePullSuggestion`, `useJiraPushPrompts`, `useStoryFieldsMenu`, `useBulkStoryMenu`, `useAssigneePicker`, `useMobileOptionsMenu`). Pure moves, no behaviour change; checked by the end-to-end tests | Done |
 | A-11 | Medium | ✅ A status rename showed "needs push" on Jira-linked stories until the next pull: each story keeps a copy of what Jira last held, and that copy kept the old name. The rename now updates the copy in the same transaction (case ignored, swaps safe) | `writeBoardSettings` in `src/lib/settings/boardSettingsStore.ts` |
 
 ### Docs and tests
@@ -862,6 +862,6 @@ Done: **Capacity page** (replaces the reserved-hours sheet).
 4. ✅ **Batch 4 (Medium):** A-2 settings, E-5 endpoint layout, P-4 to P-7, S-5 to S-9, A-3
 5. ✅ **Batch 5:** A-1 tracker interface, A-4 splits, docs and comments, Low items
 6. ✅ **Batch 6 (14 Dec):** API 401/403, A-2 settings and squad ids (D-11), A-8, TaskTable and store splits, T-6 and T-7, E-7 and E-8
-7. ⏳ **Later:** P-9, P-10, A-9, A-10, A-12, T-8
+7. ⏳ **Later:** P-9, P-10, A-9, A-12, T-8
 
 Each batch: explain → change → tests, typecheck, build → staging → merge to `master`.

@@ -2,7 +2,6 @@
 
 /** Task table dialogs and popovers, rendered by TaskTable. */
 
-/** Dashboard task table: the sprint's stories, their hours, people and Jira actions. */
 import { Fragment } from "react";
 import { createPortal } from "react-dom";
 import { isTaskEligibleForJiraSync } from "@/lib/tracker/shared";
@@ -23,7 +22,6 @@ import {
 } from "./helpers";
 import { DeleteStoryDialog, StoryTagsDialog, StoryTimelineDialog, StoryTodoDialog } from "./storyDialogs";
 
-/** Main sprint table on the dashboard. */
 import type { Dispatch, RefObject, SetStateAction } from "react";
 import type { ScheduledTask } from "@/lib/scheduler/types";
 import type { NoReleaseDateLabel } from "@/lib/scheduler/taskStatus";

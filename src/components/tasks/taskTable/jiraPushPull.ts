@@ -1,6 +1,5 @@
 /** Handlers for Push to Jira and Pull from Jira on the dashboard. */
 
-/** Dashboard task table: the sprint's stories, their hours, people and Jira actions. */
 import { parseJiraIssueKey, isTaskEligibleForJiraPull, isTaskEligibleForJiraSync, listBulkSyncLeftOutStories, JIRA_SYNC_ADDED_TAG, type RemoteChangedTask, formatBulkSyncConfirmMessage, formatJiraStatusJumpWarning, jiraStatusJump, formatBulkPullConfirmMessage } from "@/lib/tracker/shared";
 import {
   type Resource,
@@ -28,7 +27,6 @@ import {
 } from "./jiraRequests";
 import { runJiraPullForTasks, runJiraPushForTasks } from "./jiraSync";
 
-/** Main sprint table on the dashboard. */
 import type { Dispatch, SetStateAction } from "react";
 import type { JiraSyncPreparing } from "@/store/useJiraSyncStore";
 import type { BulkSyncLeftOutStory } from "@/lib/tracker/shared";

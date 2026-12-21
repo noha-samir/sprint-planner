@@ -1,5 +1,6 @@
 "use client";
 
+/** Dashboard table header: select-all, the Actions menu and the column titles. */
 import { createPortal } from "react-dom";
 import {
   ACTIONS_MENU_PULL_HOVER,

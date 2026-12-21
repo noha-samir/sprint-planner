@@ -1,6 +1,5 @@
 /** Handlers for actions on the selected stories (dashboard Actions menu). */
 
-/** Dashboard task table: the sprint's stories, their hours, people and Jira actions. */
 import { partitionJiraSprintAdd, partitionJiraSprintClear, buildRevertToJiraPatch, formatRevertToJiraHint, type JiraPendingChange } from "@/lib/tracker/shared";
 import { copySelectedStoriesToClipboard } from "@/lib/planner/copySelectedStories";
 import {
@@ -18,7 +17,6 @@ import {
   clampHours,
 } from "./helpers";
 
-/** Main sprint table on the dashboard. */
 import type { Dispatch, RefObject, SetStateAction } from "react";
 import type { JiraSyncPreparing } from "@/store/useJiraSyncStore";
 

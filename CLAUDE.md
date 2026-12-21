@@ -87,7 +87,7 @@ Postgres, Vitest, Playwright e2e. Hosted on Vercel Hobby (`fra1`); mind function
 | Board load/save | Client: `src/components/sync/PlannerServerSync.tsx` (debounced save, `baseUpdatedAt`, 409 = reload). Server: `src/lib/authz/squadStorage.ts` + `squadStorage/*`; role guards in `src/lib/planner/sprintLifecycleGuard.ts` |
 | Board state | `src/store/usePlannerStore.ts` + `src/store/planner/*` (actions, normalize, persistence); `derive()` reruns the schedule |
 | Schedule engine | `src/lib/scheduler/` (pure, no I/O): `engine.ts` + `engine/*`, `calendar.ts` (working days, planning day, windows), `remainingEffort.ts`, `utilization.ts`, `taskStatus.ts` |
-| Dashboard table | `src/components/tasks/TaskTable.tsx` (large) + `taskTable/*`, modals in `src/components/tasks/` |
+| Dashboard table | `src/components/tasks/TaskTable.tsx` (wires state to the view) + `taskTable/*`: hooks `use*.ts` (filters, popups, pull banner, needs push, PM flags), row, header, toolbar, dialogs, Jira push/pull, bulk actions; modals in `src/components/tasks/` |
 | Capacity | Numbers: `src/lib/capacity/capacity.ts` (per person, per day), `squadCapacity.ts` (rows, totals, `storyHoursByPerson` for the board), `plannerHours.ts` (planner estimates), `activities.ts` (reserved-activity model). Jira hours: `jiraHoursService.ts`, `jiraHoursStore.ts`, `capacityJiraClient.ts`. UI: `src/components/capacity/*` (`useSquadCapacity` feeds every view) |
 | Sprint settings page | `src/components/config/ConfigForm.tsx` + `SettingsSection.tsx` (collapsible sections) + `BoardSettingsForm`, `StoryStatusesForm`, `ReservedActivitiesForm`, `SprintWindowCalendar`, `PublicHolidays` |
 | Shared settings | Sprint: `src/lib/planner/sprintSettingsStore.ts`, `src/lib/scheduler/sharedSprintSettings.ts`. Board (apps, statuses): `src/lib/settings/*`. Capacity: `src/lib/capacity/capacitySettingsStore.ts`. Each is one DB row (id 1) + a browser cache client |
@@ -173,5 +173,5 @@ AUTH_SECRET=build-only-dummy npm run e2e -- --build [spec]         # e2e: build 
 ## 7. Roadmap
 
 Open items are tracked in README §17 ("Still open"): P-9 (connection pool under load), P-10 (load test from the
-production region), A-9 (`pg` concurrent-query warning), A-10 (`TaskTable.tsx` is very large), A-12 (To Do / Discoped names fixed), T-8 (push/pull e2e needs a test Jira
-site). Pick from there only when the owner asks; add new open items there, not here.
+production region), A-9 (`pg` concurrent-query warning), A-12 (To Do / Discoped names fixed), T-8 (push/pull e2e
+needs a test Jira site). Pick from there only when the owner asks; add new open items there, not here.

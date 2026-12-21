@@ -1,5 +1,6 @@
 "use client";
 
+/** Dashboard table: one story row and its details row. */
 import { Fragment } from "react";
 import { format } from "date-fns";
 import {

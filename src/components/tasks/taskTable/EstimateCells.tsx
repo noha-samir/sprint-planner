@@ -1,5 +1,6 @@
 "use client";
 
+/** Dashboard table estimate cells: hours, people and flags for each part of a story. */
 import { Fragment } from "react";
 import { createPortal } from "react-dom";
 import { type StoryPhase } from "@/lib/scheduler/currentPhase";
