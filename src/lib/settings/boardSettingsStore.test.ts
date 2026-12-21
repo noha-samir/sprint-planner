@@ -1,4 +1,7 @@
-/** Saving board settings: app ids are never removed, a renamed status is renamed on stories, a used status stays. */
+/**
+ * Saving board settings: app ids are never removed, a renamed status is renamed on stories and their Jira snapshots,
+ * a used status stays.
+ */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { defaultStoryStatusCatalog, isTestingTaskStatus, setStoryStatusCatalog } from "@/lib/scheduler/taskStatus";
 import { mobileAppsFromFlags } from "./boardSettings";
@@ -9,6 +12,7 @@ const db = vi.hoisted(() => {
     task: { count: vi.fn(), findMany: vi.fn(), updateMany: vi.fn() },
     sprintConfig: { updateMany: vi.fn() },
     boardSettings: { upsert: vi.fn() },
+    $executeRaw: vi.fn(),
   };
   return {
     tx,
@@ -32,7 +36,11 @@ beforeEach(() => {
   db.tx.task.count.mockResolvedValue(0);
   db.tx.task.findMany.mockResolvedValue([{ squadId: "north" }, { squadId: "south" }]);
   db.tx.task.updateMany.mockResolvedValue({ count: 3 });
+  db.tx.$executeRaw.mockResolvedValue(2);
 });
+
+/** Values passed to each raw SQL call (the template parts are left out). */
+const rawSqlValues = () => db.tx.$executeRaw.mock.calls.map((call: unknown[]) => call.slice(1));
 
 afterEach(() => setStoryStatusCatalog(null));
 
@@ -77,6 +85,35 @@ describe("writeBoardSettings", () => {
     });
     expect(result.storiesRenamed).toBe(3);
     expect(isTestingTaskStatus("QA")).toBe(true);
+  });
+
+  it("renames the status in the stored Jira snapshots too, so linked stories do not show Needs push", async () => {
+    await writeBoardSettings({ storyStatuses: withEdits((name) => (name === "Testing" ? "QA" : name)) });
+    expect(String(db.tx.$executeRaw.mock.calls[0][0].join("?"))).toContain('UPDATE "TaskJiraLink"');
+    // [new value, old value]: old → placeholder, then placeholder → new.
+    expect(rawSqlValues()).toEqual([
+      ["__status_rename_0__", "Testing"],
+      ["QA", "__status_rename_0__"],
+    ]);
+  });
+
+  it("swaps two status names in the snapshots without merging them", async () => {
+    await writeBoardSettings({
+      storyStatuses: withEdits((name) => (name === "Testing" ? "STAGING" : name === "STAGING" ? "Testing" : name)),
+    });
+    const values = rawSqlValues();
+    expect(values).toHaveLength(4);
+    expect(values.slice(2)).toEqual(
+      expect.arrayContaining([
+        ["STAGING", values[0][0]],
+        ["Testing", values[1][0]],
+      ]),
+    );
+  });
+
+  it("leaves the snapshots alone when no status is renamed", async () => {
+    await writeBoardSettings({ storyStatuses: withEdits((name) => name) });
+    expect(db.tx.$executeRaw).not.toHaveBeenCalled();
   });
 
   it("refuses to remove a status that stories still use", async () => {

@@ -173,6 +173,5 @@ AUTH_SECRET=build-only-dummy npm run e2e -- --build [spec]         # e2e: build 
 ## 7. Roadmap
 
 Open items are tracked in README §17 ("Still open"): P-9 (connection pool under load), P-10 (load test from the
-production region), A-9 (`pg` concurrent-query warning), A-10 (`TaskTable.tsx` is very large), A-11 (status rename
-shows "needs push" until the next pull), A-12 (To Do / Discoped names fixed), T-8 (push/pull e2e needs a test Jira
+production region), A-9 (`pg` concurrent-query warning), A-10 (`TaskTable.tsx` is very large), A-12 (To Do / Discoped names fixed), T-8 (push/pull e2e needs a test Jira
 site). Pick from there only when the owner asks; add new open items there, not here.

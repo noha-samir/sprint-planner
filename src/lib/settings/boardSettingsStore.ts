@@ -1,6 +1,7 @@
 /** Reads and saves the shared board settings (one `BoardSettings` row, id 1). */
 import "server-only";
 
+import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
 import { logHandledError } from "@/lib/logging/logger";
 import { PublicError } from "@/lib/http/publicError";
@@ -20,6 +21,19 @@ import {
 } from "./boardSettings";
 
 const SETTINGS_ID = 1;
+
+/**
+ * Rename a status inside the stored Jira snapshots ("Needs push" compares the story with this copy), ignoring case,
+ * so a renamed status does not show as a change Jira is missing.
+ * @returns How many snapshots changed.
+ */
+const renameSnapshotStatus = (tx: Prisma.TransactionClient, from: string, to: string): Promise<number> =>
+  tx.$executeRaw`
+    UPDATE "TaskJiraLink"
+    SET "syncedFields" = jsonb_set("syncedFields", '{status}', to_jsonb(${to}::text)),
+        "updatedAt" = (NOW() AT TIME ZONE 'UTC')
+    WHERE jsonb_typeof("syncedFields") = 'object'
+      AND lower(btrim("syncedFields"->>'status')) = lower(${from})`;
 
 /** Apps for a board that never saved a list: the app flags its stories already use. */
 const appsFromStories = async (): Promise<MobileApp[]> => {
@@ -47,8 +61,8 @@ export type BoardSettingsChange = {
 /**
  * Save the shared board settings (super admin). Throws `PublicError(400)` when a list is not valid, when a saved
  * app is missing (apps are hidden, never removed) or when a removed status is still used by stories.
- * A renamed status is renamed on every story that has it, in the same transaction; those squads' boards get a
- * new version so an open tab reloads instead of saving the old name back.
+ * A renamed status is renamed on every story that has it and in the stories' stored Jira snapshots, in the same
+ * transaction; those squads' boards get a new version so an open tab reloads instead of saving the old name back.
  * @returns The saved settings and how many stories were renamed.
  */
 export const writeBoardSettings = async (
@@ -93,10 +107,12 @@ export const writeBoardSettings = async (
           where: { status: { equals: from, mode: "insensitive" } },
           data: { status: placeholders[index] },
         });
+        await renameSnapshotStatus(tx, from, placeholders[index]);
       }
       for (const [index, { to }] of renames.entries()) {
         const result = await tx.task.updateMany({ where: { status: placeholders[index] }, data: { status: to } });
         renamed += result.count;
+        await renameSnapshotStatus(tx, placeholders[index], to);
       }
       const squadIds = squads.map((row) => row.squadId);
       if (squadIds.length > 0) {

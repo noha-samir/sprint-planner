@@ -1,6 +1,6 @@
 /**
- * Shared settings through the API: the story status list (add, rename on stories, blocked removal)
- * and validation. The runner writes the original settings back after the run.
+ * Shared settings through the API: the story status list (add, rename on stories and their Jira snapshots, blocked
+ * removal) and validation. The runner writes the original settings back after the run.
  */
 import { expect, test } from "@playwright/test";
 import { getAs, sendAs, state, story } from "../support/api";
@@ -32,8 +32,17 @@ test("a new status can be added, used, renamed on stories and only then removed"
 
   const board = await (await getAs(request, "editor", "/api/board")).json();
   const storyId = `e2e-${state.run}-status`;
+  // Linked to a placeholder issue with a snapshot that matches, so it starts without "Needs push" (no Jira call).
+  const linked = { ...story(storyId, "E2E status story", state.statusName), storyLink: "https://example.com/browse/ABC-1" };
+  const snapshot = {
+    storyName: linked.storyName,
+    status: state.statusName,
+    feHours: linked.feHours,
+    beHours: linked.beHours,
+    qcHours: linked.qcHours,
+  };
   const saved = await sendAs(request, "post", "editor", "/api/board", {
-    tasks: [...board.tasks, story(storyId, "E2E status story", state.statusName)],
+    tasks: [...board.tasks, { ...linked, jira: { parentIssueKey: "ABC-1", subtasks: [], syncedFields: snapshot } }],
     baseUpdatedAt: board.updatedAt,
   });
   expect(saved.status()).toBe(200);
@@ -48,7 +57,11 @@ test("a new status can be added, used, renamed on stories and only then removed"
   expect(renamed.status()).toBe(200);
   expect((await renamed.json()).storiesRenamed).toBe(1);
   const after = await (await getAs(request, "editor", "/api/board")).json();
-  expect((after.tasks as Array<{ id: string; status: string }>).find((task) => task.id === storyId)?.status).toBe(renamedTo);
+  const renamedStory = (
+    after.tasks as Array<{ id: string; status: string; jira?: { syncedFields?: { status: string } } }>
+  ).find((task) => task.id === storyId);
+  expect(renamedStory?.status).toBe(renamedTo);
+  expect(renamedStory?.jira?.syncedFields?.status).toBe(renamedTo);
 
   const blocked = await sendAs(request, "put", "admin", "/api/settings/board", { storyStatuses: original });
   expect(blocked.status()).toBe(400);

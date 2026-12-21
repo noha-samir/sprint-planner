@@ -503,7 +503,7 @@ All routes are under `src/app/api/`. All except `/api/auth/*` need a session. Th
 | `/api/access/people` | POST, DELETE | Super admin | Create/update a person · remove (soft delete) |
 | `/api/access/level` | PUT | Super admin · EM of the person's home squad | Set or clear one person's capacity level (changes nothing else on the person) |
 | `/api/settings/app` | GET · PUT | Public · super admin | Allowed email domain (GET is public for the sign-in page) |
-| `/api/settings/board` | GET · PUT | Session · super admin | Shared board settings: mobile apps (ids never change; hide, never remove) and story statuses (a rename also renames stories; a used status cannot be removed) |
+| `/api/settings/board` | GET · PUT | Session · super admin | Shared board settings: mobile apps (ids never change; hide, never remove) and story statuses (a rename also renames stories and their stored Jira copy; a used status cannot be removed) |
 | `/api/settings/capacity` | GET · PUT | Session · super admin | Shared reserved activities for the Capacity page (names unique; hours per level per sprint, per working day or per team member; which days) |
 | `/api/capacity/jira-hours` | GET · POST | Squad member (read access) | GET: the saved open-sprint Jira hours of the squad, plus its home people's hours on squads that borrow them. POST: read Jira again for the squad and those borrowing squads with the caller's own Jira key and save (each squad's current sprint: the active sprint most of its board's stories are in; a squad read in the last minute is reused) |
 | `/api/settings/sprint` | GET · PUT | Session · super admin | Shared sprint settings (`apply: now / next_sprint`) |
@@ -653,7 +653,7 @@ Unit and route tests sit next to the code (`*.test.ts`, route tests in `src/app/
 - **Jira is never called:** the test server is started with `e2e/support/blockNetwork.cjs`, which refuses every outgoing HTTP(S) request; the browser aborts every request that leaves the machine; the test squads have no Jira settings. The run ends with the list of refused hosts (so far: none).
 - **Data:** each run creates two `e2e-<run>-…` squads and `e2e-<run>-…@example.com` users (super admin, EM, editor, reviewer, an EM of the other squad, and one whose access is turned off), saves the shared settings first, and always writes the settings back and deletes its own rows at the end, also after a failure. A run removes leftovers of an earlier stopped run.
 - **Sign-in:** the runner signs each test user in with a session cookie made with a one-run secret (no Jira sign-in), shaped like the one Auth.js issues.
-- **What is covered:** 401 when signed out, roles and squad scope (403), cross-site writes, Access scope, turning access off signs the person out, board save round trip, 409 on stale saves, 304 polling, 413 and 400 limits, shared status list (add, rename on stories, blocked removal), starting a sprint (EM only, archived to History, stale start refused), tracker routes failing cleanly without Jira, Delivery role check, and in the browser: sign-in redirect, dashboard, editing a story name saved to the database, reviewer read-only, another squad's stories hidden, the shared settings page, and every page opening without a page error.
+- **What is covered:** 401 when signed out, roles and squad scope (403), cross-site writes, Access scope, turning access off signs the person out, board save round trip, 409 on stale saves, 304 polling, 413 and 400 limits, shared status list (add, rename on stories and their stored Jira copy, blocked removal), starting a sprint (EM only, archived to History, stale start refused), tracker routes failing cleanly without Jira, Delivery role check, and in the browser: sign-in redirect, dashboard, editing a story name saved to the database, reviewer read-only, another squad's stories hidden, the shared settings page, and every page opening without a page error.
 - Add `--build` to build first (the runner also builds when there is no build). Other arguments go to Playwright, e.g. `npm run e2e -- --project=api`.
 
 **Load test** (`e2e/load/loadTest.ts`, same runner and safeguards): rising readers (`E2E_LOAD_STAGES`, default 5, 10, 25, 50; `E2E_LOAD_SECONDS` per stage, default 20) on the test squad plus read-only loads of one real squad, two writers saving a 60-story board throughout, then a burst of 10 saves from one version. It reports requests, p50/p95/p99/max and failures per endpoint. Run from a PC, every database query crosses the internet (about 90 ms to the Frankfurt database), so the times are far above production, where Vercel (`fra1`) and Neon (eu-central-1) are in the same region; what it shows is stability, conflict handling and where requests queue (5 database connections per server instance).
@@ -704,7 +704,7 @@ Done:
 - [x] Data integrity: D-1 to D-11 (soft delete only, one-transaction sprint start, locks, version checks, squad ids from names)
 - [x] Performance: P-1 to P-8 (write only what changed, indexes, 304 polling, lazy dialogs, throttled local save)
 - [x] Endpoints and errors: E-1 to E-8 (one error map, clean 401/403/400/413, no leaked internals)
-- [x] Architecture: A-1 to A-8 (Jira behind one tracker layer, shared settings, one person service, large files split)
+- [x] Architecture: A-1 to A-8 and A-11 (Jira behind one tracker layer, shared settings, one person service, large files split, a status rename no longer shows "needs push")
 - [x] Docs and tests: T-1 to T-9 (route tests, end-to-end API + browser tests, load test, neutral test data, Help in step, no company data in code or migrations)
 - [x] Every change goes to `staging` first; `master` moves only with the owner's OK
 
@@ -714,7 +714,6 @@ Still open:
 - [ ] P-10 Load test from the production region (the local test crosses the internet to the database)
 - [ ] A-9 `pg` warns that one connection runs two queries at once (inside Prisma's driver adapter); matters when moving to `pg` 9
 - [ ] A-10 `TaskTable.tsx` is still 2,116 lines (state, filters and effects)
-- [ ] A-11 After a status rename, Jira-linked stories show "needs push" until the next pull
 - [ ] A-12 "To Do" and "Discoped" cannot be renamed (by design for now)
 - [ ] T-8 Push, Pull and subtasks end to end need a test Jira site (the live Jira is never used for tests)
 
@@ -751,6 +750,7 @@ Done: **Capacity page** (replaces the reserved-hours sheet).
 - ✅ Sprint settings (21 Dec): Squad → Sprint is now **Sprint settings**, in six sections that start hidden, each with Show/Hide, a one-line summary and tags for who it is for and whether you can edit it; Show all / Hide all at the top. Shared settings are grouped (working time, weekend as day chips, releases, public holidays) and this squad's sprint shows as fact cards. Release ordering is now super admin only (the EM board-save check refuses it: `sharedSettingsViolations`). Squad page title boxes are readable in dark mode.
 - ✅ Reserved activities: a new "One day of the sprint" choice puts the whole activity on the working day you pick (day 1 = first working day; a day past the sprint's end becomes the last day), e.g. a 1-1. Activities are ordered and grouped by when they happen (last day → planning day → one day → every day → spread) in Squad → Sprint and in each person's Reserved breakdown, with the hours of each group; ↑/↓ move within a group; hours under an hour also show in minutes (0.5 h a day = 30 min a day). The list scrolls in its own box under a fixed header row (Activity, Group, Applies to, When, the levels, Notes). Stored in the same JSON list (`day` field), no migration (19 Dec).
 - ✅ Capacity: when the squad's sprint has ended, a warning links to Start New Sprint on the Dashboard (Capacity still shows the old sprint); each person's Days off shows "+N after this sprint" for working days off after the sprint, with the dates on hover (`daysOffAfterSprint` in `squadCapacity.ts`; the dashboard's sprint-ended check is shared as `useDaysPastSprintEnd`) (19 Dec).
+- ✅ Status rename without a false "Needs push" (A-11, 21 Dec): renaming a story status in Sprint settings also renames it in each Jira-linked story's stored copy of what Jira last held, in the same save, so those stories no longer show "Needs push" until the next pull. No migration.
 - ✅ Capacity review fixes (19 Dec): planning days (every one in sprints longer than two weeks) have no story work, so what their meetings leave is not counted as free (shown as "Planning day, no story work"); someone off the whole sprint is not flagged; a sprint with no working days has no meetings; Jira hours are read for the squad's current sprint (the one most board stories are in) instead of every open sprint; a saved Jira read older than the sprint start is read again by itself; a slow load no longer overwrites a fresh refresh; lent hours show when they were read; boards take lent hours off home people and give borrowed people only the hours their squad was given, skipping their home days off; tiny remainders show as 0 h; the person dialog explains why past-development stories still count on Capacity.
 - ✅ Squads with no icon picked show the group avatar 👥 (in Add squad and Edit squad you pick an icon or leave the avatar) (16 Dec).
 - ✅ Vacations page: month calendar with a colour per person, connected bars for each vacation, the current sprint highlighted, today circled, and hover to focus one person (16 Dec).
@@ -829,7 +829,7 @@ Done: **Capacity page** (replaces the reserved-hours sheet).
 | ID | Priority | Issue | Fix |
 | --- | --- | --- | --- |
 | A-1 | Medium | Jira is not swappable (see section 14) | ✅ Wrapped: `Tracker` interface (sign-in included), `@/lib/tracker` and `@/lib/tracker/shared` are the only way in, enforced by ESLint; one Jira client. Sign-in stays Jira API key while Jira is used. The steps for another tool are the TODO list in section 14 |
-| A-2 | Medium | ✅ (parts 1–5) No squad id is built into the code. A super admin edits, under Squad → Sprint settings: weekend days (the release warning and the planning day follow from them) and the production cutoff and next-day release times (same apply mode as the hours); the mobile apps (rename, add, hide; stored ids never change); the story statuses (names match Jira, each behaves like a built-in status; a rename also renames stories). Squad ids come from squad names (new squads, and a one-time migration for the `squad-N` ones) | Settings edited by the super admin |
+| A-2 | Medium | ✅ (parts 1–5) No squad id is built into the code. A super admin edits, under Squad → Sprint settings: weekend days (the release warning and the planning day follow from them) and the production cutoff and next-day release times (same apply mode as the hours); the mobile apps (rename, add, hide; stored ids never change); the story statuses (names match Jira, each behaves like a built-in status; a rename also renames stories and their stored Jira copy). Squad ids come from squad names (new squads, and a one-time migration for the `squad-N` ones) | Settings edited by the super admin |
 | A-3 | Medium | ✅ One person service: routes use `@/lib/people` (join, borrow, move home, choose home, Access person, days off). The PersonHome row is written only by `src/lib/people/personHomeStore.ts`, enforced by ESLint. One Jira client (`jiraFetch` / `jiraAgileFetch`). Each flow keeps its own rules | Done |
 | A-4 | Medium | ✅ `deliveryReport.ts`, `bulkTaskPaste.ts`, `squadStorage.ts`, `engine.ts`, `pullFromJira.ts`, `deliveryReportFetch.ts`, `usePlannerStore.ts` (→ `store/planner/`, task and people actions as slices: 860 → 430 lines), `TaskTable.tsx` (→ `taskTable/`), and the My People, Delivery and User Management pages are split into modules (pure moves) | Done |
 | A-5 | Medium | ✅ Replaced by the Capacity page: reserved activities per level take the place of the development-hours split. The setting is gone from the app; the unused `SprintSettings.devHoursPerDay` column is kept (no destructive migration) | Done |
@@ -838,6 +838,7 @@ Done: **Capacity page** (replaces the reserved-hours sheet).
 | A-8 | Medium | ✅ The Delivery report groups statuses through the saved status list: an added or renamed status counts as the built-in status it behaves like | `normalizeStatus` in `src/lib/integrations/jira/delivery/statuses.ts` |
 | A-9 | Low | ⏳ `pg` deprecation warning (two queries on one connection) comes from Prisma's driver adapter, not our code | Recheck when upgrading Prisma or `pg` |
 | A-10 | Low | ⏳ `TaskTable.tsx` 2,116 lines | Move filters and effects into hooks, with the end-to-end tests as the safety net |
+| A-11 | Medium | ✅ A status rename showed "needs push" on Jira-linked stories until the next pull: each story keeps a copy of what Jira last held, and that copy kept the old name. The rename now updates the copy in the same transaction (case ignored, swaps safe) | `writeBoardSettings` in `src/lib/settings/boardSettingsStore.ts` |
 
 ### Docs and tests
 
@@ -861,6 +862,6 @@ Done: **Capacity page** (replaces the reserved-hours sheet).
 4. ✅ **Batch 4 (Medium):** A-2 settings, E-5 endpoint layout, P-4 to P-7, S-5 to S-9, A-3
 5. ✅ **Batch 5:** A-1 tracker interface, A-4 splits, docs and comments, Low items
 6. ✅ **Batch 6 (14 Dec):** API 401/403, A-2 settings and squad ids (D-11), A-8, TaskTable and store splits, T-6 and T-7, E-7 and E-8
-7. ⏳ **Later:** P-9, P-10, A-9 to A-12, T-8
+7. ⏳ **Later:** P-9, P-10, A-9, A-10, A-12, T-8
 
 Each batch: explain → change → tests, typecheck, build → staging → merge to `master`.
