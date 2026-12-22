@@ -6,6 +6,8 @@ import { buildJiraSyncedFields, listJiraPendingChanges } from "./syncedFields";
 import { defaultSquadJiraConfig } from "./types";
 import * as client from "./client";
 import * as discoverSubtasks from "./discoverSubtasks";
+import { applyTransitionHours } from "./transitionHours";
+import { EMPTY_JIRA_HOURS_RULES } from "@/lib/settings/jiraHoursRules";
 
 vi.mock("@/lib/settings/boardSettingsStore", async () => {
   const { BOARD_SETTINGS_DEFAULTS } = await import("@/lib/settings/boardSettings");
@@ -53,6 +55,8 @@ vi.mock("./userSearch", async () => {
     ),
   };
 });
+
+vi.mock("./transitionHours", () => ({ applyTransitionHours: vi.fn() }));
 
 vi.mock("./syncIssueStatus", () => ({
   pushPlannerStatusToJira: vi.fn(async () => ({
@@ -386,6 +390,24 @@ describe("syncTaskToJira", () => {
     expect(fields.customfield_test).toBe(0);
     expect(fields).not.toHaveProperty("customfield_dev");
     expect(pushPlannerStatusToJira).toHaveBeenCalledWith(expect.anything(), "BR-1", "To Do");
+  });
+
+  it("writes the typed hours first and sends the ones Jira refused with the status change (J-1)", async () => {
+    vi.mocked(applyTransitionHours).mockResolvedValueOnce({
+      pendingByIssue: { "BR-1": { customfield_13: 2 } },
+      warnings: ["Could not read the hours of BR-9."],
+    });
+    const rules = { ...EMPTY_JIRA_HOURS_RULES, fieldIds: { ...EMPTY_JIRA_HOURS_RULES.fieldIds, reviewTime: "customfield_13" } };
+    const values = { "BR-FE": { reviewTime: 2 } };
+
+    const result = await syncTaskToJira({ ...task(), status: "Ready for Testing" }, defaultSquadJiraConfig(), undefined, {
+      rules,
+      values,
+    });
+
+    expect(applyTransitionHours).toHaveBeenCalledWith(expect.anything(), "BR-1", values, rules, expect.anything());
+    expect(pushPlannerStatusToJira).toHaveBeenCalledWith(expect.anything(), "BR-1", "Ready for Testing", { customfield_13: 2 });
+    expect(result.warnings).toContain("Could not read the hours of BR-9.");
   });
 
   it("reports statusSynced false when Jira cannot transition to the planner status", async () => {

@@ -25,6 +25,7 @@ import { suggestMentionUsers } from "@/lib/integrations/jira/mentionUsers";
 import { verifyJiraEmailAndApiKey } from "@/lib/integrations/jira/signIn";
 import { syncTaskFromJira } from "@/lib/integrations/jira/pullFromJira";
 import { syncTaskToJira } from "@/lib/integrations/jira/pushSubtasks";
+import { checkTransitionHours } from "@/lib/integrations/jira/transitionHours";
 import { findRemoteJiraChanges } from "@/lib/integrations/jira/remoteChanges";
 import { findOtherSquadStories } from "@/lib/integrations/jira/storySquads";
 import { fetchJiraUserByAccountId, searchJiraUsers } from "@/lib/integrations/jira/userSearch";
@@ -38,6 +39,7 @@ export const jiraTracker: Tracker = {
   stories: {
     pull: syncTaskFromJira,
     push: syncTaskToJira,
+    checkHours: checkTransitionHours,
     findRemoteChanges: findRemoteJiraChanges,
     findOtherSquads: findOtherSquadStories,
     discoverEmStories: discoverEmStoriesFromJira,

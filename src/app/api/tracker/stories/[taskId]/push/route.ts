@@ -1,4 +1,7 @@
-/** POST /api/tracker/stories/[taskId]/push: pushes one task's subtasks to Jira. Needs write access to the squad. */
+/**
+ * POST /api/tracker/stories/[taskId]/push: pushes one task's subtasks to Jira. Needs write access to the squad.
+ * Optional `transitionHours` (J-1): hours typed in the Push dialog, issue key → field → hours.
+ */
 import { readJsonBody, unreadableBodyResponse } from "@/lib/http/readJsonBody";
 import { NextResponse } from "next/server";
 import { ZodError } from "zod";
@@ -6,6 +9,8 @@ import type { Task } from "@/lib/scheduler/types";
 import { getTracker, requireWriteAccess, readSquadJiraConfig } from "@/lib/tracker";
 import { parseJiraSingleTaskBody } from "@/lib/validation/apiBodies";
 import { withRoute, validationError, toErrorResponse } from "@/lib/http/apiError";
+import { normalizeTransitionHoursValues } from "@/lib/settings/jiraHoursRules";
+import { readJiraHoursRules } from "@/lib/settings/jiraHoursRulesStore";
 
 async function handlePOST(request: Request, context: { params: Promise<{ taskId: string }> }) {
   const authResult = await requireWriteAccess(request);
@@ -15,8 +20,10 @@ async function handlePOST(request: Request, context: { params: Promise<{ taskId:
 
   const { taskId } = await context.params;
   let body;
+  let rawBody: unknown;
   try {
-    body = parseJiraSingleTaskBody(await readJsonBody(request));
+    rawBody = await readJsonBody(request);
+    body = parseJiraSingleTaskBody(rawBody);
   } catch (error) {
     if (error instanceof ZodError) {
       return validationError(error, "Invalid push payload.");
@@ -30,12 +37,16 @@ async function handlePOST(request: Request, context: { params: Promise<{ taskId:
   }
 
   const squadConfig = await readSquadJiraConfig(authResult.squadId);
+  const transitionHours = normalizeTransitionHoursValues((rawBody as { transitionHours?: unknown } | null)?.transitionHours);
 
   try {
-    const result = await getTracker().stories.push(task, squadConfig, {
-      squadId: authResult.squadId,
-      email: authResult.access.email,
-    });
+    const hoursRules = await readJiraHoursRules();
+    const result = await getTracker().stories.push(
+      task,
+      squadConfig,
+      { squadId: authResult.squadId, email: authResult.access.email },
+      { rules: hoursRules, values: transitionHours },
+    );
     return NextResponse.json(result);
   } catch (error) {
     return toErrorResponse(error, "Failed to push subtasks to Jira", "api.integrations.jira.tasks.taskId.push.post");

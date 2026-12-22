@@ -38,6 +38,8 @@ import {
 import { warningsForUnmappedPlannerNames } from "./userSearch";
 import { fetchIssueFields } from "./pull/issueFields";
 import { otherSquadFromField, squadRestFieldId } from "./squadOptionMatch";
+import { applyTransitionHours } from "./transitionHours";
+import type { JiraHoursRules, TransitionHoursValues } from "@/lib/settings/jiraHoursRules";
 import type { JiraApiCredentials } from "./credentials";
 import type { SquadJiraConfig, TaskJiraMeta } from "./types";
 
@@ -63,6 +65,10 @@ export interface SyncTaskToJiraResult {
 
 export { isTaskEligibleForJiraSync } from "./syncEligibility";
 
+/** The status change's extra argument: hours still to send for this issue (J-1), or nothing. */
+const hoursFor = (byKey: Record<string, Record<string, unknown>>, key: string): [] | [Record<string, unknown>] =>
+  byKey[key] ? [byKey[key]] : [];
+
 /**
  * Move each open subtask to Done. Cancelled, Discoped, Closed, and Done stay as they are.
  * @returns Keys Jira confirmed as Done.
@@ -72,6 +78,8 @@ const closeSubtasksAsDone = async (
   keys: string[],
   statusByKey: Map<string, string | undefined>,
   warnings: string[],
+  /** J-1: hours Jira did not take as an edit, sent with each sub-task's status change. */
+  fieldsByKey: Record<string, Record<string, unknown>> = {},
 ): Promise<Set<string>> => {
   const done = new Set<string>();
   const seen = new Set<string>();
@@ -81,7 +89,7 @@ const closeSubtasksAsDone = async (
     seen.add(issueKey);
     if (subtaskStatusLeftAlone(statusByKey.get(issueKey))) continue;
     try {
-      const result = await pushPlannerStatusToJira(credentials, issueKey, SUBTASK_DONE_STATUS);
+      const result = await pushPlannerStatusToJira(credentials, issueKey, SUBTASK_DONE_STATUS, ...hoursFor(fieldsByKey, issueKey));
       if (result.warning) {
         warnings.push(`Subtask ${issueKey}: ${result.warning}`);
         continue;
@@ -141,6 +149,8 @@ export const syncTaskToJira = async (
   squadConfig: SquadJiraConfig,
   /** Squad and signed-in email, so the squad's own Jira site is used (not the first configured one). */
   scope?: { squadId?: string | null; email?: string },
+  /** J-1: the shared hours rules and the hours typed in the Push dialog (issue key → field → hours). */
+  hours?: { rules: JiraHoursRules; values?: TransitionHoursValues },
 ): Promise<SyncTaskToJiraResult> => {
   if (isDiscopedTaskStatus(task.status)) {
     throw new JiraApiError("Discoped stories are not synced to Jira", 400);
@@ -298,6 +308,18 @@ export const syncTaskToJira = async (
     }
   }
 
+  // J-1: the hours typed in the Push dialog, and the story's actual / review hours as the sum of its sub-tasks.
+  let pendingHours: Record<string, Record<string, number>> = {};
+  if (hours) {
+    try {
+      const applied = await applyTransitionHours(credentials, parentIssueKey, hours.values ?? {}, hours.rules, squadConfig);
+      pendingHours = applied.pendingByIssue;
+      warnings.push(...applied.warnings);
+    } catch (error) {
+      warnings.push(error instanceof Error ? error.message : `Could not save the hours on ${parentIssueKey}.`);
+    }
+  }
+
   // A new subtask whose status could not be read blocks the subtask rule (conservative).
   const childStatuses = [
     ...children.map((child) => child.status),
@@ -313,7 +335,12 @@ export const syncTaskToJira = async (
   let statusSynced = false;
   let jiraStatusAfterPush: string | null = null;
   try {
-    const statusResult = await pushPlannerStatusToJira(credentials, parentIssueKey, statusToPush);
+    const statusResult = await pushPlannerStatusToJira(
+      credentials,
+      parentIssueKey,
+      statusToPush,
+      ...hoursFor(pendingHours, parentIssueKey),
+    );
     if (statusResult.warning) {
       warnings.push(statusResult.warning);
       jiraStatusAfterPush = statusResult.toStatus || statusResult.fromStatus || null;
@@ -349,6 +376,7 @@ export const syncTaskToJira = async (
       [...children.map((child) => child.key), ...resultSubtasks.map((row) => row.key)],
       statusByKey,
       warnings,
+      pendingHours,
     );
     if (doneKeys.size > 0) {
       resultSubtasks = resultSubtasks.map((row) =>

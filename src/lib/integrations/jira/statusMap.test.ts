@@ -75,6 +75,25 @@ describe("pushPlannerStatusToJira", () => {
     expect(result).toEqual({ changed: true, fromStatus: "To Do", toStatus: "Ready for Testing" });
   });
 
+  it("sends a refused step once more with the hours Jira needs (J-1), and only when there are some", async () => {
+    vi.spyOn(client, "getJiraIssueStatusName").mockResolvedValue("Testing");
+    vi.spyOn(client, "listJiraIssueTransitions").mockResolvedValue([{ id: "41", name: "Stage", toStatusName: "Staging" }]);
+    const transition = vi
+      .spyOn(client, "transitionJiraIssue")
+      .mockImplementation(async (_credentials, _key, _id, fields) => {
+        if (!fields) throw new Error("customfield_12 is required.");
+      });
+
+    const result = await pushPlannerStatusToJira(credentials, "BR-1", "Staging", { customfield_12: 3 });
+    expect(transition.mock.calls.map((call) => call.slice(2))).toEqual([["41"], ["41", { customfield_12: 3 }]]);
+    expect(result).toEqual({ changed: true, fromStatus: "Testing", toStatus: "Staging" });
+
+    transition.mockClear();
+    const refused = await pushPlannerStatusToJira(credentials, "BR-1", "Staging");
+    expect(transition).toHaveBeenCalledTimes(1);
+    expect(refused.warning).toContain("customfield_12 is required.");
+  });
+
   it("takes the next status on the path when Jira also offers a later one", async () => {
     vi.spyOn(client, "getJiraIssueStatusName").mockResolvedValue("To Do");
     vi.spyOn(client, "listJiraIssueTransitions")

@@ -1,6 +1,7 @@
 /** Browser-side request helpers for the task table's Jira actions. */
 import type { RemoteChangedTask } from "@/lib/tracker/shared";
 import type { Task } from "@/lib/scheduler/types";
+import type { TransitionHoursStory } from "@/lib/settings/jiraHoursRules";
 import { usePlannerStore } from "@/store/usePlannerStore";
 import { JIRA_RETRY_DELAY_MS, type DiscoveredBoardStory } from "./helpers";
 
@@ -109,6 +110,34 @@ export const checkStorySquads = async (
   } catch {
     return null;
   }
+};
+
+const HOURS_CHECK_CHUNK = 100;
+
+/**
+ * J-1: ask which hours Jira needs for the status changes this push makes and has empty.
+ * @param squadId - Active squad.
+ * @param tasksToCheck - Stories about to be pushed.
+ * @returns Stories with empty hours to ask for; [] when nothing is needed, no rules are set, or the check failed
+ * (the push then goes on and Jira's refusals are reported as before).
+ */
+export const checkPushHours = async (squadId: string, tasksToCheck: Task[]): Promise<TransitionHoursStory[]> => {
+  const stories: TransitionHoursStory[] = [];
+  for (let start = 0; start < tasksToCheck.length; start += HOURS_CHECK_CHUNK) {
+    try {
+      const response = await fetch("/api/tracker/stories/hours-check", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-squad-id": squadId },
+        body: JSON.stringify({ tasks: tasksToCheck.slice(start, start + HOURS_CHECK_CHUNK) }),
+      });
+      if (!response.ok) continue;
+      const body = await readJsonBody<{ stories: TransitionHoursStory[] }>(response);
+      if (Array.isArray(body.stories)) stories.push(...body.stories);
+    } catch {
+      // A failed check only means no dialog for these stories.
+    }
+  }
+  return stories;
 };
 
 /**

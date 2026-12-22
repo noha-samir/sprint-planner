@@ -95,6 +95,11 @@ export const jiraSingleTaskSchema = z.object({
 /** Validates a single-task Jira request body (task plus optional planner people and names). */
 export const parseJiraSingleTaskBody = (body: unknown) => jiraSingleTaskSchema.parse(body);
 
+const jiraHoursCheckSchema = z.object({ tasks: z.array(taskSchema).min(1).max(100) });
+
+/** Validates a Push hours check body (J-1): the stories about to be pushed. */
+export const parseJiraHoursCheckBody = (body: unknown) => jiraHoursCheckSchema.parse(body);
+
 export const jiraRemoteChangesSchema = z.object({
   tasks: z
     .array(

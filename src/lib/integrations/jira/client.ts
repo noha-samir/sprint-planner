@@ -299,13 +299,15 @@ export const transitionJiraIssue = async (
   credentials: JiraApiCredentials,
   issueKey: string,
   transitionId: string,
+  /** Field values sent with the status change (J-1: hours Jira only takes on the transition screen). */
+  fields?: Record<string, unknown>,
 ): Promise<void> => {
   const response = await jiraFetch(
     credentials,
     `/issue/${encodeURIComponent(issueKey)}/transitions`,
     {
       method: "POST",
-      body: JSON.stringify({ transition: { id: transitionId } }),
+      body: JSON.stringify({ transition: { id: transitionId }, ...(fields && Object.keys(fields).length > 0 ? { fields } : {}) }),
     },
   );
   if (!response.ok) {

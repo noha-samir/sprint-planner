@@ -183,9 +183,11 @@ export function HelpDocs() {
           <li>
             <strong>Push to Jira.</strong> {PUSH_ACTION_HINT} {PUSH_CREATES_NOTE} A Technical Task does not
             get those subtasks; its Development estimate stays on the story. An existing subtask for the same
-            person is updated instead of creating another one. When Jira refuses a change (for example a required
-            field is missing on a status change), the result shows Jira&apos;s own reason. A story whose Squad field in
-            Jira names another squad is not pushed.
+            person is updated instead of creating another one. When a status change needs hours Jira has empty (set
+            by the super admin under Squad → Sprint settings → Jira hours on status changes), a dialog asks for them
+            per story and sub-task: Push with these hours, Push without hours, or Cancel. A story&apos;s actual and
+            review hours are the sum of its sub-tasks, filled for you. When Jira refuses a change, the result shows
+            Jira&apos;s own reason. A story whose Squad field in Jira names another squad is not pushed.
           </li>
           <li>
             <strong>Pull from Jira.</strong> {PULL_ACTION_HINT} Closed-sprint leftovers are not Done,

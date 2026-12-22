@@ -57,7 +57,7 @@ Messages (saving, Jira pull and push results, "Saved", errors) float in the bott
 | Action | What happens |
 | --- | --- |
 | **Pull** | Reads the story from Jira (status, sprint, assignee, sub-tasks). The row's **N subtasks** list shows every sub-task Jira has: [FE], [BE], [Android] and [iOS] ones carry hours and people; any other sub-task (for example "[QC] Test cases") shows with a dashed border and is not counted in hours or pushed |
-| **Push** | Creates or updates one Jira sub-task per person and role, with the estimate hours. Before pushing, the app checks whether Jira changed, and you can pull first. When Jira refuses a change (for example a required field missing on a status change), the result shows Jira's own reason. A story whose Squad field names another squad is not pushed |
+| **Push** | Creates or updates one Jira sub-task per person and role, with the estimate hours. Before pushing, the app checks whether Jira changed, and you can pull first. When a status change needs hours Jira has empty (set under Sprint settings → Jira hours on status changes), a dialog asks for them per story and sub-task: **Push with these hours**, **Push without hours** or **Cancel**. A story's actual and review hours are the sum of its sub-tasks, filled for you. When Jira refuses a change, the result shows Jira's own reason. A story whose Squad field names another squad is not pushed |
 | **Actions → Pull** (whole board) | Also finds stories that are not on the board yet: the open Jira sprint, leftovers from closed sprints, and EM stories with no sprint. Every story Jira returns is read (no 200 limit) |
 | **Add to sprint / Remove from sprint** | Moves the selected issues into the open Jira sprint or back to the backlog |
 | **Other squad's stories** | When the Dashboard opens, every 3 hours and on Pull, the app reads the Squad field of the board's Jira stories. A story Jira gives to another squad is removed from this board (soft delete) and a message lists it with that squad. A Jira link you type, paste, bulk insert or import is checked too: if the story belongs to another squad, the link is cleared from the row. If Jira is wrong, fix the Squad field in Jira and pull |
@@ -104,6 +104,8 @@ Open **Squad → Sprint settings**, click **Show** on **Working days, hours and 
 - **From each squad's next sprint:** each squad gets the new values when its EM starts the next sprint.
 
 Public holidays are one calendar for all squads. A sprint only counts the holidays inside its own dates.
+
+**Jira hours on status changes.** Jira won't move a story or sub-task into some statuses while an hours field is empty. Under **Squad → Sprint settings → Jira hours on status changes**, type the Jira field ids of Development Actual, Testing Actual and Review Time in Hours (`customfield_…`; the estimates use each squad's Jira fields), tick the statuses each field is needed for, and click **Save Jira hours**. Until something is ticked, Push asks for nothing.
 
 ---
 

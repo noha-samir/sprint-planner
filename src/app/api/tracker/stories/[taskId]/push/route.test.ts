@@ -17,10 +17,13 @@ import {
 import { readAccessRegistry } from "@/lib/access/registry";
 import { getTracker, JiraApiError, readSquadJiraConfig } from "@/lib/tracker";
 import { defaultSquadJiraConfig } from "@/lib/tracker/shared";
+import { EMPTY_JIRA_HOURS_RULES } from "@/lib/settings/jiraHoursRules";
+import { readJiraHoursRules } from "@/lib/settings/jiraHoursRulesStore";
 import { POST } from "./route";
 
 vi.mock("@/auth", () => ({ auth: vi.fn() }));
 vi.mock("@/lib/db/prisma", () => ({ prisma: {} }));
+vi.mock("@/lib/settings/jiraHoursRulesStore", () => ({ readJiraHoursRules: vi.fn() }));
 vi.mock("@/lib/access/registry", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/access/registry")>()),
   readAccessRegistry: vi.fn(),
@@ -47,6 +50,7 @@ beforeEach(() => {
   isolateRouteTest();
   vi.mocked(readAccessRegistry).mockResolvedValue(testRegistry());
   vi.mocked(readSquadJiraConfig).mockResolvedValue(squadConfig);
+  vi.mocked(readJiraHoursRules).mockResolvedValue(EMPTY_JIRA_HOURS_RULES);
   tracker.stories.push.mockResolvedValue({ created: 2, updated: 0 });
 });
 
@@ -61,9 +65,23 @@ describe("POST /api/tracker/stories/[taskId]/push", () => {
     setSession(sessionFor("em"));
     expect(await (await push({ task })).json()).toEqual({ created: 2, updated: 0 });
     expect(readSquadJiraConfig).toHaveBeenCalledWith(HOME_SQUAD);
-    expect(tracker.stories.push).toHaveBeenCalledWith(expect.objectContaining({ id: "t1" }), squadConfig, {
-      squadId: HOME_SQUAD,
-      email: "em@example.com",
+    expect(tracker.stories.push).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "t1" }),
+      squadConfig,
+      { squadId: HOME_SQUAD, email: "em@example.com" },
+      { rules: EMPTY_JIRA_HOURS_RULES, values: {} },
+    );
+  });
+
+  it("passes the shared hours rules and only the valid typed hours (J-1)", async () => {
+    setSession(sessionFor("em"));
+    const rules = { ...EMPTY_JIRA_HOURS_RULES, neededFor: { ...EMPTY_JIRA_HOURS_RULES.neededFor, reviewTime: ["Ready for Testing"] } };
+    vi.mocked(readJiraHoursRules).mockResolvedValue(rules);
+    const transitionHours = { "NOR-2": { reviewTime: 1.5, developmentActual: -1 }, "not a key": { reviewTime: 2 } };
+    await push({ task, transitionHours });
+    expect(tracker.stories.push).toHaveBeenCalledWith(expect.anything(), squadConfig, expect.anything(), {
+      rules,
+      values: { "NOR-2": { reviewTime: 1.5 } },
     });
   });
 

@@ -19,6 +19,21 @@ export type SyncIssueStatusResult = {
 /** One transition per status on the release path, plus a detour when Jira's next step is an earlier release status. */
 const MAX_FORWARD_STEPS = 16;
 
+/** One status step; when Jira refuses it and hours are waiting (J-1), the step is sent once more with them. */
+const transitionWithFieldsOnRefusal = async (
+  credentials: JiraApiCredentials,
+  issueKey: string,
+  transitionId: string,
+  fields: Record<string, unknown> | undefined,
+): Promise<void> => {
+  try {
+    await transitionJiraIssue(credentials, issueKey, transitionId);
+  } catch (error) {
+    if (!fields || Object.keys(fields).length === 0) throw error;
+    await transitionJiraIssue(credentials, issueKey, transitionId, fields);
+  }
+};
+
 const statusKey = (status: string): string => status.trim().toLowerCase();
 
 const READY_FOR_DEVELOPMENT = "ready for development";
@@ -103,12 +118,14 @@ const pickReleaseDetourTransition = (
  * through Ready for Testing, then STAGING → UAT → Ready for Production → Production.
  * A product status moving to To Do steps through Ready for Development, then To Do.
  * A transition Jira rejects is skipped. The story stays on the furthest status that was accepted.
+ * @param transitionFields - Hours Jira did not take as an edit (J-1): a refused step is tried once more with them.
  * @returns `warning` when the target could not be reached (possibly after some forward steps).
  */
 export const pushPlannerStatusToJira = async (
   credentials: JiraApiCredentials,
   issueKey: string,
   targetStatusName: string,
+  transitionFields?: Record<string, unknown>,
 ): Promise<SyncIssueStatusResult> => {
   const target = targetStatusName.trim();
   if (!target) {
@@ -141,7 +158,7 @@ export const pushPlannerStatusToJira = async (
       pickReleaseDetourTransition(open, currentStatus, target, visited);
     if (!next) break;
     try {
-      await transitionJiraIssue(credentials, issueKey, next.id);
+      await transitionWithFieldsOnRefusal(credentials, issueKey, next.id, transitionFields);
     } catch (error) {
       rejected.add(statusKey(next.toStatusName));
       lastRefusal = error instanceof Error ? error.message : "Jira refused the transition";

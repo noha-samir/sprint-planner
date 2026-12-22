@@ -90,7 +90,7 @@ Postgres, Vitest, Playwright e2e. Hosted on Vercel Hobby (`fra1`); mind function
 | Schedule engine | `src/lib/scheduler/` (pure, no I/O): `engine.ts` + `engine/*`, `calendar.ts` (working days, planning day, windows), `remainingEffort.ts`, `utilization.ts`, `taskStatus.ts` |
 | Dashboard table | `src/components/tasks/TaskTable.tsx` (wires state to the view) + `taskTable/*`: hooks `use*.ts` (filters, popups, pull banner, needs push, PM flags), row, header, toolbar, dialogs, Jira push/pull, bulk actions; modals in `src/components/tasks/` |
 | Capacity | Numbers: `src/lib/capacity/capacity.ts` (per person, per day), `squadCapacity.ts` (rows, totals, `storyHoursByPerson` for the board), `plannerHours.ts` (planner estimates), `activities.ts` (reserved-activity model). Jira hours: `jiraHoursService.ts`, `jiraHoursStore.ts`, `capacityJiraClient.ts`. UI: `src/components/capacity/*` (`useSquadCapacity` feeds every view) |
-| Sprint settings page | `src/components/config/ConfigForm.tsx` + `SettingsSection.tsx` (collapsible sections) + `BoardSettingsForm`, `StoryStatusesForm`, `ReservedActivitiesForm`, `SprintWindowCalendar`, `PublicHolidays` |
+| Sprint settings page | `src/components/config/ConfigForm.tsx` + `SettingsSection.tsx` (collapsible sections) + `BoardSettingsForm`, `StoryStatusesForm`, `JiraHoursRulesForm` (J-1), `ReservedActivitiesForm`, `SprintWindowCalendar`, `PublicHolidays` |
 | Shared settings | Sprint: `src/lib/planner/sprintSettingsStore.ts`, `src/lib/scheduler/sharedSprintSettings.ts`. Board (apps, statuses): `src/lib/settings/*`. Capacity: `src/lib/capacity/capacitySettingsStore.ts`. Each is one DB row (id 1) + a browser cache client |
 | People, homes, borrows, days off | `src/lib/people/index.ts` (person service), `src/lib/planner/personRoster.ts`, `personCapacity.ts`, `vacationAccess.ts`; UI `src/components/resources/*` |
 | Access Control | `src/lib/access/*`, UI `src/components/access/*` |
@@ -178,4 +178,5 @@ AUTH_SECRET=build-only-dummy npm run e2e -- --build [spec]         # e2e: build 
 ## 7. Roadmap
 
 Open items are tracked in README §17 ("Still open"): P-9 (connection pool under load), P-10 (load test from the
-production region), A-9 (`pg` concurrent-query warning), J-1 (the 3 new required Jira fields on status changes). Pick from there only when the owner asks; add new open items there, not here.
+production region), A-9 (`pg` concurrent-query warning). Pick from there only when the owner asks; add new open items
+there, not here.

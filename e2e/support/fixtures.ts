@@ -69,7 +69,10 @@ export const restoreSettings = async (prisma: PrismaClient, snapshot: SettingsSn
     });
   }
   for (const row of snapshot.board) {
-    const data = withoutTimestamps(row);
+    // Every BoardSettings column besides the id and timestamps is JSON: an empty one goes back as SQL NULL.
+    const data = Object.fromEntries(
+      Object.entries(withoutTimestamps(row)).map(([key, value]) => [key, value === null ? Prisma.DbNull : value]),
+    );
     // eslint-disable-next-line @typescript-eslint/no-explicit-any -- rows are written back exactly as read
     await prisma.boardSettings.update({ where: { id: row.id as number }, data: data as any });
   }

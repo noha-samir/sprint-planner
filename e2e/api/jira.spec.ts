@@ -161,3 +161,79 @@ test("A refused status change shows Jira's reason and leaves the status alone", 
   expect(body.warnings.join(" ")).toContain("customfield_10020 is required");
   expect((await readFakeJira(FAKE)).issues.find((issue) => issue.key === "ABC-30")?.status).toBe("In Progress");
 });
+
+test("J-1: Push asks for the empty hours Jira needs, writes them and each story's sum, then moves the status", async ({ request }) => {
+  const FIELDS = { developmentActual: "customfield_10031", reviewTime: "customfield_10030" };
+  const noRules = {
+    fieldIds: { developmentActual: "", testingActual: "", reviewTime: "" },
+    neededFor: { developmentEstimate: [], testingEstimate: [], developmentActual: [], testingActual: [], reviewTime: [] },
+  };
+  const rules = {
+    fieldIds: { ...noRules.fieldIds, ...FIELDS },
+    neededFor: { ...noRules.neededFor, developmentActual: ["Ready for Review"], reviewTime: ["Ready for Testing"] },
+  };
+  expect((await sendAs(request, "put", "em", "/api/settings/jira-hours", rules)).status()).toBe(403);
+  expect((await sendAs(request, "put", "admin", "/api/settings/jira-hours", rules)).status()).toBe(200);
+  try {
+    await setUp({
+      issues: [
+        { key: "ABC-40", summary: "E2E hours story", status: "In Progress" },
+        { key: "ABC-41", parent: "ABC-40", summary: "[FE] Page", status: "In Progress", assigneeAccountId: DEV_A.accountId, estimateHours: 4 },
+        { key: "ABC-42", parent: "ABC-40", summary: "[BE] Service", status: "In Progress", assigneeAccountId: DEV_B.accountId, estimateHours: 2 },
+      ],
+      requiredFields: { "Ready for Testing": [FIELDS.reviewTime] },
+    });
+    const task = linked(`e2e-${state.run}-jira-hours`, "ABC-40", {
+      status: "Ready for Testing",
+      feDevs: [DEV_A.displayName],
+      feHours: 4,
+      beDevs: [DEV_B.displayName],
+      beHours: 2,
+      qcHours: 0,
+      jira: {
+        parentIssueKey: "ABC-40",
+        lastPushedAt: null,
+        subtasks: [
+          { key: "ABC-41", role: "fe", assigneeName: DEV_A.displayName, hours: 4, status: "In Progress" },
+          { key: "ABC-42", role: "be", assigneeName: DEV_B.displayName, hours: 2, status: "In Progress" },
+        ],
+      },
+    });
+
+    // In Progress → Ready for Testing passes Ready for Review: both summed fields, asked per sub-task.
+    const check = await sendAs(request, "post", "em", "/api/tracker/stories/hours-check", { tasks: [task] });
+    expect(check.status()).toBe(200);
+    expect((await check.json()).stories).toEqual([
+      {
+        taskId: task.id,
+        parentKey: "ABC-40",
+        summedOnStory: ["developmentActual", "reviewTime"],
+        asks: [
+          { issueKey: "ABC-41", issueLabel: "[FE] Page", field: "developmentActual" },
+          { issueKey: "ABC-42", issueLabel: "[BE] Service", field: "developmentActual" },
+          { issueKey: "ABC-41", issueLabel: "[FE] Page", field: "reviewTime" },
+          { issueKey: "ABC-42", issueLabel: "[BE] Service", field: "reviewTime" },
+        ],
+      },
+    ]);
+
+    const response = await sendAs(request, "post", "em", `/api/tracker/stories/${encodeURIComponent(task.id)}/push`, {
+      task,
+      transitionHours: {
+        "ABC-41": { developmentActual: 3, reviewTime: 1 },
+        "ABC-42": { developmentActual: 2, reviewTime: 0.5 },
+      },
+    });
+    expect(response.status()).toBe(200);
+    const body = await response.json();
+    expect(body.statusSynced).toBe(true);
+
+    const byKey = Object.fromEntries((await readFakeJira(FAKE)).issues.map((issue) => [issue.key, issue]));
+    expect(byKey["ABC-40"].status).toBe("Ready for Testing");
+    expect(byKey["ABC-40"].fields).toMatchObject({ [FIELDS.developmentActual]: 5, [FIELDS.reviewTime]: 1.5 });
+    expect(byKey["ABC-41"].fields).toMatchObject({ [FIELDS.developmentActual]: 3, [FIELDS.reviewTime]: 1 });
+    expect(byKey["ABC-42"].fields).toMatchObject({ [FIELDS.developmentActual]: 2, [FIELDS.reviewTime]: 0.5 });
+  } finally {
+    expect((await sendAs(request, "put", "admin", "/api/settings/jira-hours", noRules)).status()).toBe(200);
+  }
+});

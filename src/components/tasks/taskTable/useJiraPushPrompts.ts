@@ -1,7 +1,11 @@
-/** Dashboard push dialogs: the push-conflict choice and the push confirm, each awaited as a promise. */
+/**
+ * Dashboard push dialogs: the push-conflict choice, the push confirm and the J-1 hours Jira needs for status changes,
+ * each awaited as a promise.
+ */
 import { useRef, useState } from "react";
 import type { listBulkSyncLeftOutStories } from "@/lib/tracker/shared";
 import type { JiraPushConflictChoice, JiraPushConflictStory } from "@/components/sync/JiraPushConflictDialog";
+import type { TransitionHoursChoice, TransitionHoursStoryView } from "@/components/sync/JiraTransitionHoursDialog";
 
 /** What the push-conflict dialog shows. */
 export type PushConflictModel = {
@@ -11,12 +15,14 @@ export type PushConflictModel = {
   statusJump: string | null;
 };
 
-/** State of the two push dialogs, with openers that resolve when the user answers. */
+/** State of the push dialogs, with openers that resolve when the user answers. */
 export const useJiraPushPrompts = () => {
   const [pushConflict, setPushConflict] = useState<PushConflictModel | null>(null);
   const pushConflictResolveRef = useRef<((choice: JiraPushConflictChoice) => void) | null>(null);
   const [pushConfirm, setPushConfirm] = useState<{ message: string; statusJump: string | null } | null>(null);
   const pushConfirmResolveRef = useRef<((confirmed: boolean) => void) | null>(null);
+  const [transitionHours, setTransitionHours] = useState<TransitionHoursStoryView[] | null>(null);
+  const transitionHoursResolveRef = useRef<((choice: TransitionHoursChoice) => void) | null>(null);
 
   /** Open the push-conflict dialog and wait for Pull first / Push anyway / Cancel. */
   const askPushConflict = (
@@ -49,5 +55,28 @@ export const useJiraPushPrompts = () => {
     setPushConfirm(null);
   };
 
-  return { pushConflict, pushConfirm, askPushConflict, resolvePushConflict, askPushConfirm, resolvePushConfirm };
+  /** J-1: ask for the empty hours Jira needs before it changes these stories' statuses. */
+  const askTransitionHours = (stories: TransitionHoursStoryView[]): Promise<TransitionHoursChoice> =>
+    new Promise((resolve) => {
+      transitionHoursResolveRef.current = resolve;
+      setTransitionHours(stories);
+    });
+
+  const resolveTransitionHours = (choice: TransitionHoursChoice) => {
+    transitionHoursResolveRef.current?.(choice);
+    transitionHoursResolveRef.current = null;
+    setTransitionHours(null);
+  };
+
+  return {
+    pushConflict,
+    pushConfirm,
+    transitionHours,
+    askPushConflict,
+    resolvePushConflict,
+    askPushConfirm,
+    resolvePushConfirm,
+    askTransitionHours,
+    resolveTransitionHours,
+  };
 };

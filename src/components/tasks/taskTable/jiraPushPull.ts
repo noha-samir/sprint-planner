@@ -10,10 +10,13 @@ import {
   type JiraPushConflictChoice,
   type JiraPushConflictStory,
 } from "@/components/sync/JiraPushConflictDialog";
+import type { TransitionHoursChoice, TransitionHoursStoryView } from "@/components/sync/JiraTransitionHoursDialog";
+import type { TransitionHoursValues } from "@/lib/settings/jiraHoursRules";
 import { usePlannerStore } from "@/store/usePlannerStore";
 import {
   DEFAULT_TASK_STATUS,
   isDiscopedTaskStatus,
+  isReleasedTaskStatus,
 } from "@/lib/scheduler/taskStatus";
 
 
@@ -22,6 +25,7 @@ import {
   type DiscoveredBoardStory,
 } from "./helpers";
 import {
+  checkPushHours,
   checkRemoteJiraChanges,
   searchMissingJiraStories,
 } from "./jiraRequests";
@@ -41,6 +45,7 @@ export type JiraPushPullContext = {
   askPushConflict: (eligibleCount: number, changed: JiraPushConflictStory[], leftOut: BulkSyncLeftOutStory[], statusJump: string | null) => Promise<JiraPushConflictChoice>;
   resources: Resource[];
   askPushConfirm: (message: string, statusJump: string | null) => Promise<boolean>;
+  askTransitionHours: (stories: TransitionHoursStoryView[]) => Promise<TransitionHoursChoice>;
   orderedTasks: Task[];
   selectedTaskIdSet: Set<string>;
   visibleStatuses: string[];
@@ -60,6 +65,7 @@ export const useJiraPushPull = (ctx: JiraPushPullContext) => {
     askPushConflict,
     resources,
     askPushConfirm,
+    askTransitionHours,
     orderedTasks,
     selectedTaskIdSet,
     visibleStatuses,
@@ -156,8 +162,49 @@ export const useJiraPushPull = (ctx: JiraPushPullContext) => {
         if (!confirmed) return;
       }
 
-      await runJiraPushForTasks(activeSquadId, eligibleTasks, Math.max(0, selectedTasksForSync.length - eligibleTasks.length));
+      const hoursByTask = await askHoursJiraNeeds(activeSquadId, eligibleTasks);
+      if (hoursByTask === null) return;
+      await runJiraPushForTasks(
+        activeSquadId,
+        eligibleTasks,
+        Math.max(0, selectedTasksForSync.length - eligibleTasks.length),
+        hoursByTask,
+      );
     });
+  };
+
+  /**
+   * J-1: find the empty hours Jira needs for this push's status changes and ask for them. Only stories whose status
+   * changes, or that are released (their sub-tasks close as Done), are checked.
+   * @returns Typed hours by task id ({} when nothing is needed or "Push without hours"), or null on Cancel.
+   */
+  const askHoursJiraNeeds = async (squadId: string, tasks: Task[]): Promise<Record<string, TransitionHoursValues> | null> => {
+    const toCheck = tasks.filter((task) => {
+      const synced = task.jira?.syncedFields?.status?.trim().toLowerCase() ?? "";
+      return synced !== task.status.trim().toLowerCase() || isReleasedTaskStatus(task.status);
+    });
+    if (toCheck.length === 0) return {};
+    setJiraSyncPreparing({
+      mode: "push",
+      title: "Getting ready to push",
+      detail: "Checking which hours Jira needs for the status changes…",
+    });
+    let stories;
+    try {
+      stories = await checkPushHours(squadId, toCheck);
+    } finally {
+      setJiraSyncPreparing(null);
+    }
+    if (stories.length === 0) return {};
+    const taskById = new Map(toCheck.map((task) => [task.id, task]));
+    const choice = await askTransitionHours(
+      stories.flatMap((story) => {
+        const task = taskById.get(story.taskId);
+        return task ? [{ ...story, storyName: storyLabelForSync(task) }] : [];
+      }),
+    );
+    if (choice.action === "cancel") return null;
+    return choice.action === "push" ? choice.valuesByTask : {};
   };
 
   const bulkSyncToJira = () =>

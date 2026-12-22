@@ -53,6 +53,9 @@ import dynamic from "next/dynamic";
 const MarkProgressDialog = dynamic(() => import("@/components/tasks/MarkProgressDialog").then((mod) => mod.MarkProgressDialog));
 const ZeroHourTicketsDialog = dynamic(() => import("@/components/tasks/ZeroHourTicketsDialog").then((mod) => mod.ZeroHourTicketsDialog));
 const JiraPushConfirmDialog = dynamic(() => import("@/components/sync/JiraPushConfirmDialog").then((mod) => mod.JiraPushConfirmDialog));
+const JiraTransitionHoursDialog = dynamic(() =>
+  import("@/components/sync/JiraTransitionHoursDialog").then((mod) => mod.JiraTransitionHoursDialog),
+);
 
 import {
   COMMENTS_PREFETCH_DELAY_MS,
@@ -142,8 +145,17 @@ export function TaskTable() {
   const jiraSyncPhase = useJiraSyncStore((state) => state.phase);
   const jiraSyncPreparing = useJiraSyncStore((state) => state.preparing);
   const setJiraSyncPreparing = useJiraSyncStore((state) => state.setPreparing);
-  const { pushConflict, pushConfirm, askPushConflict, resolvePushConflict, askPushConfirm, resolvePushConfirm } =
-    useJiraPushPrompts();
+  const {
+    pushConflict,
+    pushConfirm,
+    transitionHours,
+    askPushConflict,
+    resolvePushConflict,
+    askPushConfirm,
+    resolvePushConfirm,
+    askTransitionHours,
+    resolveTransitionHours,
+  } = useJiraPushPrompts();
   const { pullSuggest, dismissPullSuggestion } = usePullSuggestion({ isEditor, hasHydrated, activeSquadId });
   const { removedStories, refusedLinks, dismissSquadNotice } = useJiraSquadCheck({ isEditor, hasHydrated, activeSquadId });
   const [isMarkingProgress, setIsMarkingProgress] = useState(false);
@@ -915,6 +927,7 @@ export function TaskTable() {
     askPushConflict,
     resources,
     askPushConfirm,
+    askTransitionHours,
     orderedTasks,
     selectedTaskIdSet,
     visibleStatuses,
@@ -1276,6 +1289,7 @@ export function TaskTable() {
           onChoose={resolvePushConfirm}
         />
       ) : null}
+      {transitionHours ? <JiraTransitionHoursDialog stories={transitionHours} onChoose={resolveTransitionHours} /> : null}
       {zeroHourOpen ? (
         <ZeroHourTicketsDialog groups={groupZeroHourTicketsByStory(tasks)} onClose={() => setZeroHourOpen(false)} />
       ) : null}

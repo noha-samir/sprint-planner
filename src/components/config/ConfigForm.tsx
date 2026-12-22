@@ -6,6 +6,7 @@ import { format, parseISO } from "date-fns";
 import { sessionCapabilities } from "@/lib/access/control";
 import { BoardSettingsForm } from "@/components/config/BoardSettingsForm";
 import { StoryStatusesForm } from "@/components/config/StoryStatusesForm";
+import { JiraHoursRulesForm } from "@/components/config/JiraHoursRulesForm";
 import { ReservedActivitiesForm } from "@/components/config/ReservedActivitiesForm";
 import { PublicHolidays } from "@/components/config/PublicHolidays";
 import { SprintWindowCalendar } from "@/components/config/SprintWindowCalendar";
@@ -58,7 +59,15 @@ const hourLabel = (hour: number) => `${String(hour).padStart(2, "0")}:00`;
 const isDateKey = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value);
 
 /** The page's sections, in order (all hidden at first). */
-const SECTION_IDS = ["squad-sprint", "who-is-off", "shared-sprint", "mobile-apps", "story-statuses", "reserved-activities"];
+const SECTION_IDS = [
+  "squad-sprint",
+  "who-is-off",
+  "shared-sprint",
+  "mobile-apps",
+  "story-statuses",
+  "jira-hours",
+  "reserved-activities",
+];
 
 /**
  * Squad → Sprint settings, in sections that start hidden. The open squad's current sprint (its EM starts and ends
@@ -421,6 +430,7 @@ export function ConfigForm() {
 
         <BoardSettingsForm canEdit={canEditShared} />
         <StoryStatusesForm canEdit={canEditShared} />
+        <JiraHoursRulesForm canEdit={canEditShared} />
         <ReservedActivitiesForm
           canEdit={canEditShared}
           normalWorkingDays={(settings ?? SPRINT_SETTINGS_DEFAULTS).sprintWorkingDays}

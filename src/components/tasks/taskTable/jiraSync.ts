@@ -19,6 +19,7 @@ import { savePlannerAfterJiraSync } from "@/lib/planner/flushPlannerState";
 import { mapWithConcurrency } from "@/lib/async/mapWithConcurrency";
 import { peopleFromResources } from "@/lib/planner/resourceIdentity";
 import type { Resource, Task } from "@/lib/scheduler/types";
+import type { TransitionHoursValues } from "@/lib/settings/jiraHoursRules";
 import { usePlannerSaveStore } from "@/store/usePlannerSaveStore";
 import { usePlannerStore } from "@/store/usePlannerStore";
 import { useJiraSyncStore } from "@/store/useJiraSyncStore";
@@ -199,9 +200,15 @@ export const runJiraPullForTasks = async (
  * @param squadId - Active squad (sent as x-squad-id).
  * @param eligibleTasks - Stories with a Jira link that are not Discoped.
  * @param skippedCount - Selected stories left out of the push (summary only).
+ * @param hoursByTask - J-1: hours typed in the Push hours dialog, by task id (issue key → field → hours).
  * Side effects: updates tasks and saves planner state.
  */
-export const runJiraPushForTasks = async (squadId: string, eligibleTasks: Task[], skippedCount: number) => {
+export const runJiraPushForTasks = async (
+  squadId: string,
+  eligibleTasks: Task[],
+  skippedCount: number,
+  hoursByTask: Record<string, TransitionHoursValues> = {},
+) => {
   const sync = useJiraSyncStore.getState();
   sync.start({
     mode: "push",
@@ -222,7 +229,7 @@ export const runJiraPushForTasks = async (squadId: string, eligibleTasks: Task[]
           "Content-Type": "application/json",
           "x-squad-id": squadId,
         },
-        body: JSON.stringify({ task }),
+        body: JSON.stringify(hoursByTask[task.id] ? { task, transitionHours: hoursByTask[task.id] } : { task }),
       });
       const body = await readJsonBody<{
         error: string;
