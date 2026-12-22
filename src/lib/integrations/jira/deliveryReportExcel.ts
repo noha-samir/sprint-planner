@@ -24,9 +24,9 @@ const HEADERS = [
   "Type",
   "Status",
   "On production",
-  "Dev hours",
-  "Test hours",
-  "Total hours",
+  "Est. dev hours",
+  "Est. test hours",
+  "Est. total hours",
   "Sprints",
   "Sprint names",
   "Schedule",
@@ -132,9 +132,9 @@ export const buildDeliveryWorkbook = async (report: DeliveryReport & { cards?: D
     summaryLine(label, value, shareOfTotal(value, cards.total));
   }
   summaryLine("Sprints", cards.sprints);
-  summaryLine("Dev hours", hourCell(cards.estimatedDevHours));
-  summaryLine("Test hours", hourCell(cards.estimatedTestHours));
-  summaryLine("Total hours", hourCell(cards.totalEstimatedHours));
+  summaryLine("Est. dev hours", hourCell(cards.estimatedDevHours));
+  summaryLine("Est. test hours", hourCell(cards.estimatedTestHours));
+  summaryLine("Est. total hours", hourCell(cards.totalEstimatedHours));
   sheet.addRow([]);
   const header = sheet.addRow([...HEADERS]);
   header.font = { bold: true };

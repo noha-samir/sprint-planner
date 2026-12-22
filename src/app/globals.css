@@ -122,8 +122,16 @@ body {
     box-shadow: inset 0 3px 0 0 #3b82f6;
   }
 
-  .vacation-cal-closed {
-    @apply bg-slate-50;
+  /* Weekends and other non-working days look disabled: grey with a light hatch and muted day numbers. */
+  .vacation-cal-closed,
+  .calendar-day-closed {
+    @apply bg-slate-100;
+    background-image: repeating-linear-gradient(135deg, transparent 0 6px, rgb(148 163 184 / 0.22) 6px 7px);
+  }
+
+  .vacation-cal-closed > .vacation-cal-date,
+  .calendar-day-closed .calendar-day-date {
+    @apply text-slate-400;
   }
 
   .vacation-cal-holiday {
@@ -144,11 +152,44 @@ body {
   }
 
   .vacation-cal-bar {
-    @apply pointer-events-auto flex min-w-0 items-center overflow-hidden px-1.5 text-[11px] font-semibold leading-none shadow-sm transition-opacity hover:brightness-110;
+    @apply pointer-events-auto flex min-w-0 items-center overflow-hidden px-1.5 text-[11px] font-semibold leading-none transition-opacity hover:brightness-95;
   }
 
   .vacation-cal-key {
     @apply inline-block h-3 w-4 rounded-sm border border-slate-300;
+  }
+
+  /* Capacity: the chip that opens a person's breakdown, and the Show/Hide meetings switch. */
+  .breakdown-chip {
+    @apply inline-flex items-center gap-1 rounded-full border border-slate-300 bg-white px-2.5 py-0.5 text-[12px] font-semibold tabular-nums text-slate-800 shadow-sm transition hover:border-blue-400 hover:text-blue-800;
+  }
+
+  .breakdown-chip[aria-expanded="true"],
+  .breakdown-chip[aria-pressed="true"] {
+    @apply border-blue-400 text-blue-800 ring-2 ring-blue-500/20;
+    background-color: rgb(59 130 246 / 0.1);
+  }
+
+  /* Reserved activities: one pale colour per "When" group (Sprint settings list and the Capacity breakdown). */
+  .when-tone-lastDay { --when-tone: 244 63 94; }
+  .when-tone-planningDay { --when-tone: 245 158 11; }
+  .when-tone-oneDay { --when-tone: 14 165 233; }
+  .when-tone-personDay { --when-tone: 139 92 246; }
+  .when-tone-dailyExceptPlanning { --when-tone: 16 185 129; }
+  .when-tone-spread { --when-tone: 100 116 139; }
+
+  .when-tone-head {
+    background-color: rgb(var(--when-tone) / 0.14);
+    box-shadow: inset 4px 0 0 0 rgb(var(--when-tone) / 0.7);
+  }
+
+  .when-tone-row {
+    background-color: rgb(var(--when-tone) / 0.05);
+  }
+
+  .when-tone-dot {
+    @apply inline-block h-2 w-2 shrink-0 rounded-full;
+    background-color: rgb(var(--when-tone) / 0.75);
   }
 
   /* Squad icon picker (Access Control → Edit squad). */
@@ -5268,4 +5309,17 @@ html.color-scheme-dark textarea:-webkit-autofill {
   -webkit-text-fill-color: #d4d4d4;
   caret-color: #d4d4d4;
   box-shadow: 0 0 0 1000px #1e1e1e inset;
+}
+
+html.color-scheme-dark .when-tone-head {
+  background-color: rgb(var(--when-tone) / 0.2);
+}
+
+html.color-scheme-dark .when-tone-row {
+  background-color: rgb(var(--when-tone) / 0.07);
+}
+
+html.color-scheme-dark .vacation-cal-closed,
+html.color-scheme-dark .calendar-day-closed {
+  background-image: repeating-linear-gradient(135deg, transparent 0 6px, rgb(148 163 184 / 0.12) 6px 7px);
 }

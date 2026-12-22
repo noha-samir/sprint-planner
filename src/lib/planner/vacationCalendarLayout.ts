@@ -3,28 +3,31 @@
  * as one connected bar per week row, stacked in lanes so bars never overlap.
  */
 
-/** Person colours: [bar background, bar text]. Distinct for up to 16 people, then they repeat. */
-export const VACATION_PERSON_COLORS: ReadonlyArray<readonly [string, string]> = [
-  ["#2563eb", "#ffffff"],
-  ["#db2777", "#ffffff"],
-  ["#059669", "#ffffff"],
-  ["#d97706", "#ffffff"],
-  ["#7c3aed", "#ffffff"],
-  ["#0891b2", "#ffffff"],
-  ["#dc2626", "#ffffff"],
-  ["#65a30d", "#ffffff"],
-  ["#9333ea", "#ffffff"],
-  ["#0d9488", "#ffffff"],
-  ["#ea580c", "#ffffff"],
-  ["#4f46e5", "#ffffff"],
-  ["#be185d", "#ffffff"],
-  ["#15803d", "#ffffff"],
-  ["#b45309", "#ffffff"],
-  ["#475569", "#ffffff"],
+/**
+ * Person colours, pale: [bar background, bar text, accent (bar edge and the dot in the list)]. Distinct for up to 16
+ * people, then they repeat.
+ */
+export const VACATION_PERSON_COLORS: ReadonlyArray<readonly [string, string, string]> = [
+  ["#dbeafe", "#1e3a8a", "#3b82f6"],
+  ["#fce7f3", "#831843", "#ec4899"],
+  ["#d1fae5", "#064e3b", "#10b981"],
+  ["#fef3c7", "#78350f", "#f59e0b"],
+  ["#ede9fe", "#4c1d95", "#8b5cf6"],
+  ["#cffafe", "#164e63", "#06b6d4"],
+  ["#fee2e2", "#7f1d1d", "#ef4444"],
+  ["#ecfccb", "#365314", "#84cc16"],
+  ["#f3e8ff", "#581c87", "#a855f7"],
+  ["#ccfbf1", "#134e4a", "#14b8a6"],
+  ["#ffedd5", "#7c2d12", "#f97316"],
+  ["#e0e7ff", "#312e81", "#6366f1"],
+  ["#ffe4e6", "#881337", "#f43f5e"],
+  ["#dcfce7", "#14532d", "#22c55e"],
+  ["#fef9c3", "#713f12", "#eab308"],
+  ["#e2e8f0", "#1e293b", "#64748b"],
 ];
 
 /** Colour for the person at this position in the squad list (sorted by name). */
-export const vacationColorAt = (index: number): readonly [string, string] =>
+export const vacationColorAt = (index: number): readonly [string, string, string] =>
   VACATION_PERSON_COLORS[((index % VACATION_PERSON_COLORS.length) + VACATION_PERSON_COLORS.length) % VACATION_PERSON_COLORS.length];
 
 export type VacationBarInput = { personId: string; startDate: string; endDate: string };

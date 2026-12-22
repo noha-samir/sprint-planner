@@ -9,7 +9,7 @@ import {
   refreshSquadPeople,
   subscribeSquadPeople,
 } from "@/lib/planner/squadPeopleClient";
-import { dateKey, getSprintSlotCalendarDays, isNonWorkingDay } from "@/lib/scheduler/calendar";
+import { dateKey, getSprintSlotCalendarDays, weekendDaysOf } from "@/lib/scheduler/calendar";
 import { usePlannerStore } from "@/store/usePlannerStore";
 import { SettingsSection } from "@/components/config/SettingsSection";
 
@@ -79,7 +79,8 @@ export function SprintWindowCalendar() {
           const inSprint = report.slotKeys.has(key);
           const holiday = inSprint && config.extraHolidays.includes(key);
           const names = inSprint ? report.namesByDay.get(key) ?? [] : [];
-          const closed = isNonWorkingDay(day, config);
+          // Weekends only: the planning day is a working day here, not greyed out.
+          const closed = weekendDaysOf(config).includes(day.getDay());
           return (
             <div
               key={key}
@@ -92,13 +93,13 @@ export function SprintWindowCalendar() {
                     : holiday
                       ? "border border-sky-300 bg-sky-50"
                       : closed
-                        ? "border border-slate-200 bg-slate-50"
+                        ? "calendar-day-closed border border-slate-200"
                         : "border border-slate-200 bg-white"
               }`}
             >
               {inSprint ? (
                 <>
-                  <p className="text-[11px] font-semibold tabular-nums text-slate-700">{format(day, "d MMM")}</p>
+                  <p className="calendar-day-date text-[11px] font-semibold tabular-nums text-slate-700">{format(day, "d MMM")}</p>
                   {holiday ? <p className="truncate text-[10px] font-semibold text-sky-800">Holiday</p> : null}
                   {names.map((name) => (
                     <p key={name} className="truncate text-[10px] leading-tight text-slate-800">

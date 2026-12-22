@@ -26,6 +26,9 @@ const isOwnField = (key: JiraHoursFieldKey): key is JiraHoursOwnFieldKey =>
 
 const sameName = (left: string, right: string) => left.trim().toLowerCase() === right.trim().toLowerCase();
 
+/** Sub-tasks close as Done on a Production push, so Done is always offered even when the board has no such status. */
+const SUBTASK_DONE = "Done";
+
 /** Reads the shared rules from the server. */
 const loadRules = async (): Promise<JiraHoursRules> => {
   const response = await fetch("/api/settings/jira-hours", { cache: "no-store" });
@@ -61,6 +64,7 @@ export function JiraHoursRulesForm({ canEdit }: { canEdit: boolean }) {
   const dirty = edits !== null;
   const problems = rules ? jiraHoursRulesErrors(rules) : [];
   const boardStatuses = settings?.storyStatuses.map((status) => status.name) ?? [];
+  if (!boardStatuses.some((status) => sameName(status, SUBTASK_DONE))) boardStatuses.push(SUBTASK_DONE);
   const ruleCount = rules ? JIRA_HOURS_FIELDS.filter((field) => rules.neededFor[field.key].length > 0).length : 0;
 
   const setFieldId = (key: JiraHoursOwnFieldKey, value: string) => {
@@ -165,6 +169,7 @@ export function JiraHoursRulesForm({ canEdit }: { canEdit: boolean }) {
                               key={status}
                               type="button"
                               aria-pressed={on}
+                              title={sameName(status, SUBTASK_DONE) ? "Sub-tasks close as Done when a story goes to Production" : undefined}
                               disabled={!canEdit}
                               onClick={() => toggleStatus(field.key, status)}
                               className={`rounded-full border px-2 py-0.5 text-[12px] font-medium transition disabled:cursor-default ${

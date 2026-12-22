@@ -316,7 +316,7 @@ export function HelpDocs() {
           </li>
           <li>
             Each row shows reserved hours, days off, planner hours, Jira hours here and on squads that borrow the person, what is left and
-            anything over capacity. Above each bar is the time still free (or how far over). Click a person&apos;s Reserved hours to see their hours step by step (sprint, days off, meetings, tasks from the planner and from Jira, hours left) and day by day (each day&apos;s meetings and the hours free for tasks). Each meeting line says how its time was reached (for example &quot;30 min over 11 days, less 11 min for 4 days off&quot;: a spread activity loses the share of the days off), and one line sums it up: free − tasks = left. A 🚩 and a red row mean nothing is left. <strong>Days off</strong> opens the person&apos;s
+            anything over capacity. Above each bar is the time still free (or how far over). Click a person&apos;s Reserved hours to see their hours step by step (sprint, days off, meetings, tasks from the planner and from Jira, hours left) and day by day (each day&apos;s free hours, with Day off, Planning, Last day and 1-1 labels and the weekends greyed in between). Show meetings lists each meeting, grouped and coloured by when it happens, and each day&apos;s meetings; Hide meetings keeps the totals only. Each meeting line says how its time was reached (for example &quot;30 min over 11 days, less 11 min for 4 days off&quot;: a spread activity loses the share of the days off), and one line sums it up: free − tasks = left. A 🚩 and a red row mean nothing is left. <strong>Days off</strong> opens the person&apos;s
             vacation dialog. Only days off inside the current sprint count; later ones show as &quot;+N after this sprint&quot;. When the
             squad&apos;s sprint has ended, a warning links to Start New Sprint on the Dashboard.
           </li>
@@ -356,9 +356,10 @@ export function HelpDocs() {
             Done Bug, Production Bug, Task, Technical Task, or Spike.
           </li>
           <li>
-            The hours column is the Development and Testing estimate fields. Dev is the development estimate. Test is
-            the testing estimate. Total is those two added. An empty field is -, not zero. Each story keeps its own
-            hours. Logged work (worklogs) is not read.
+            The hours are <strong>estimated</strong> hours: the Development and Testing estimate fields, not hours
+            worked (the column, the totals and the Excel say &quot;Estimated&quot; / &quot;Est.&quot;). Dev is the development
+            estimate. Test is the testing estimate. Total is those two added. An empty field is -, not zero. Each story
+            keeps its own hours. Logged work (worklogs) is not read.
           </li>
           <li>Durations are calendar days. Export Excel is optional and downloads only when you click it.</li>
         </ul>

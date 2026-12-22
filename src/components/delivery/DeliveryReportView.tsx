@@ -331,9 +331,9 @@ export function DeliveryReportView() {
     { label: "No sprint", tip: "Share of the total tickets that Jira has in no sprint.", count: schedule.noSprint },
   ];
   const totals: Array<{ label: string; tip: string; value: string; pending: boolean }> = [
-    { label: "Dev hours", tip: "Development estimate for the rows you are looking at. An empty field is skipped.", value: summary ? hoursText(visibleDevHours, false) : "-", pending: countsPending },
-    { label: "Test hours", tip: "Testing estimate for the rows you are looking at. An empty field is skipped.", value: summary ? hoursText(visibleTestHours, false) : "-", pending: countsPending },
-    { label: "Total hours", tip: "Development estimate plus testing estimate for the rows you are looking at.", value: summary ? hoursText(addHours(visibleDevHours, visibleTestHours), false) : "-", pending: countsPending },
+    { label: "Est. dev hours", tip: "Estimated: the Development estimate field for the rows you are looking at (not hours worked). An empty field is skipped.", value: summary ? hoursText(visibleDevHours, false) : "-", pending: countsPending },
+    { label: "Est. test hours", tip: "Estimated: the Testing estimate field for the rows you are looking at (not hours worked). An empty field is skipped.", value: summary ? hoursText(visibleTestHours, false) : "-", pending: countsPending },
+    { label: "Est. total hours", tip: "Estimated: development estimate plus testing estimate for the rows you are looking at (not hours worked).", value: summary ? hoursText(addHours(visibleDevHours, visibleTestHours), false) : "-", pending: countsPending },
   ];
   const summaryButton = (card: (typeof filters)[number]) => {
     const selected = summary != null && summaryFilter === card.id;
@@ -553,7 +553,7 @@ export function DeliveryReportView() {
                   ["type", "Type", "Story, bug, task, technical task, or subtask."],
                   ["status", "Status", "The status Jira has on this ticket now."],
                   ["rollout", "On production", "Fully when this ticket is in Production, Released, or Closed. A Bug, Production Bug, Task, Technical Task, or Spike is fully on production when it is Done. A subtask is not listed when its parent is in this squad."],
-                  ["hours", "Hours", DELIVERY_ESTIMATE_NOTE],
+                  ["hours", "Estimated hours", DELIVERY_ESTIMATE_NOTE],
                   ["sprints", "Sprints", "Every sprint Jira still has on this ticket."],
                   ["schedule", "Schedule", "No sprint when Jira has none. Not on production when there is one sprint and the ticket is not fully on production. On time when there is one sprint and it is fully on production. Carried over when there is more than one sprint."],
                   ["release", "Release date", "The day it moved to Production, Released, or Closed. A Done Bug, Production Bug, Task, Technical Task, or Spike uses the day it moved to Done. Closing after that keeps the earlier day. A subtask kept because its parent is another squad uses the parent's release day."],

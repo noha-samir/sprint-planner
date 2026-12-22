@@ -12,7 +12,7 @@ import { PersonTitleTag } from "@/components/common/PersonTitleTag";
 import { PersonVacationDialog } from "@/components/resources/PersonVacationDialog";
 import { useCanEditVacation } from "@/components/resources/useCanEditVacation";
 import { ACTIVITY_TRACK_LABELS, CAPACITY_LEVEL_LABELS } from "@/lib/capacity/activities";
-import { formatHours, CapacityBreakdown, UsageBar, UsageLegend } from "@/components/capacity/capacityParts";
+import { BreakdownToggle, formatHours, CapacityBreakdown, UsageBar, UsageLegend } from "@/components/capacity/capacityParts";
 import { OneToOneDaysPanel } from "@/components/capacity/OneToOneDaysPanel";
 import { useSquadCapacity } from "@/components/capacity/useSquadCapacity";
 import { useDaysPastSprintEnd } from "@/components/tasks/useDaysPastSprintEnd";
@@ -242,15 +242,11 @@ export function CapacityView() {
                         </td>
                         <td className="px-2 py-1.5 text-right">
                           {row.capacity ? (
-                            <button
-                              type="button"
-                              className="font-medium text-blue-800 underline decoration-dotted underline-offset-2"
-                              aria-expanded={openReservedId === row.accountId}
-                              title="Show the hours step by step and day by day"
+                            <BreakdownToggle
+                              open={openReservedId === row.accountId}
+                              hours={row.capacity.reserved}
                               onClick={() => setOpenReservedId((open) => (open === row.accountId ? null : row.accountId))}
-                            >
-                              {formatHours(row.capacity.reserved)} {openReservedId === row.accountId ? "▴" : "▾"}
-                            </button>
+                            />
                           ) : (
                             "—"
                           )}
@@ -329,6 +325,16 @@ export function CapacityView() {
           canEdit={canEditOneToOneDays}
           squadId={activeSquadId}
         />
+      ) : capacity ? (
+        <p className="px-1 text-[12px] text-slate-500">
+          <strong className="font-semibold text-slate-700">1-1 days:</strong> no reserved activity is set to &quot;Each
+          person&apos;s 1-1 day&quot; yet, so each 1-1 follows its own When. To give everyone their own day, a super admin
+          sets the 1-1 activities to &quot;Each person&apos;s 1-1 day&quot; in{" "}
+          <Link href="/squad?tab=sprint" className="font-medium text-blue-800 hover:underline">
+            Sprint settings → Reserved activities
+          </Link>
+          ; the EM then picks each person&apos;s day here.
+        </p>
       ) : null}
 
       {capacity && capacity.borrowed.length > 0 ? (

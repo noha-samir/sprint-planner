@@ -13,7 +13,7 @@ import {
   startOfWeek,
   startOfYear,
 } from "date-fns";
-import { dateKey, getSprintSlotCalendarDays, isNonWorkingDay } from "@/lib/scheduler/calendar";
+import { dateKey, getSprintSlotCalendarDays, weekendDaysOf } from "@/lib/scheduler/calendar";
 import { summarizeVacationRangesBetween, type VacationSpan } from "@/lib/planner/personCapacity";
 import { layoutWeekBars, vacationColorAt, type VacationBarInput } from "@/lib/planner/vacationCalendarLayout";
 import type { Config } from "@/lib/scheduler/types";
@@ -191,7 +191,8 @@ export function VacationCalendarModal({
                     const key = dateKey(day);
                     const inMonth = isSameMonth(day, month);
                     const holiday = config.extraHolidays.includes(key);
-                    const closed = isNonWorkingDay(day, config);
+                    // Weekends only: the planning day is a working day here, not greyed out.
+                    const closed = weekendDaysOf(config).includes(day.getDay());
                     const sprint = Boolean(report.sprintFirst && report.sprintLast && key >= report.sprintFirst && key <= report.sprintLast);
                     return (
                       <div
@@ -202,7 +203,7 @@ export function VacationCalendarModal({
                         title={[
                           format(day, "EEE d MMM"),
                           sprint ? "current sprint" : null,
-                          holiday ? "public holiday" : null,
+                          holiday ? "public holiday" : closed ? "weekend" : null,
                         ]
                           .filter(Boolean)
                           .join(" · ")}
@@ -238,6 +239,7 @@ export function VacationCalendarModal({
                           gridRow: bar.lane + 1,
                           backgroundColor: person.color[0],
                           color: person.color[1],
+                          boxShadow: `inset 0 0 0 1px ${person.color[2]}55${bar.startsHere ? `, inset 3px 0 0 0 ${person.color[2]}` : ""}`,
                         }}
                         title={`${person.name}: ${person.vacations
                           .filter((range) => range.startDate <= dateKey(weekDays[6]) && range.endDate >= dateKey(weekDays[0]))
@@ -287,7 +289,7 @@ export function VacationCalendarModal({
                     >
                       <span
                         className="h-3 w-3 shrink-0 rounded-full"
-                        style={{ backgroundColor: person.color[0] }}
+                        style={{ backgroundColor: person.color[0], boxShadow: `inset 0 0 0 2px ${person.color[2]}` }}
                         aria-hidden
                       />
                       <span className="min-w-0 flex-1">

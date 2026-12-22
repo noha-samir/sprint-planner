@@ -93,12 +93,13 @@ export const RecordRows = ({
     </td>
     <td
       className="px-3 py-2"
-      data-hover-hint={`Development estimate ${hoursText(record.estimatedDevelopmentHours, false)}. Testing estimate ${hoursText(record.estimatedTestingHours, false)}. When this ticket's own field is empty, the number is the sum of its children in this squad. An empty field is -.`}
+      data-hover-hint={`Estimated hours, not hours worked. Development estimate ${hoursText(record.estimatedDevelopmentHours, false)}. Testing estimate ${hoursText(record.estimatedTestingHours, false)}. When this ticket's own field is empty, the number is the sum of its children in this squad. An empty field is -.`}
     >
       {hoursPending ? (
         <Spinner />
       ) : (
         <>
+          <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">Estimated</div>
           <div>Dev {hoursText(record.estimatedDevelopmentHours, false)}</div>
           <div>Test {hoursText(record.estimatedTestingHours, false)}</div>
           <div className="font-semibold">

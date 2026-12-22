@@ -72,14 +72,14 @@ describe("delivery workbook", () => {
     expect(sheet?.getRow(10).getCell(3).value).toBe("0%");
     expect(sheet?.getRow(14).getCell(1).value).toBe("Sprints");
     expect(sheet?.getRow(14).getCell(2).font?.bold).toBe(true);
-    expect(sheet?.getRow(15).getCell(1).value).toBe("Dev hours");
+    expect(sheet?.getRow(15).getCell(1).value).toBe("Est. dev hours");
     expect(sheet?.getRow(15).getCell(2).value).toBe(8);
     expect(sheet?.getRow(19).getCell(1).value).toBe("Ticket");
     expect(sheet?.getRow(19).getCell(2).value).toBe("Epic");
     expect(sheet?.getRow(19).getCell(3).value).toBe("Type");
     expect(sheet?.getRow(19).getCell(4).value).toBe("Status");
     expect(sheet?.getRow(19).getCell(5).value).toBe("On production");
-    expect(sheet?.getRow(19).getCell(8).value).toBe("Total hours");
+    expect(sheet?.getRow(19).getCell(8).value).toBe("Est. total hours");
     expect(sheet?.getRow(19).getCell(11).value).toBe("Schedule");
     expect(sheet?.getRow(19).getCell(12).value).toBe("Release date");
     expect(sheet?.getRow(20).getCell(4).value).toBe("Done");

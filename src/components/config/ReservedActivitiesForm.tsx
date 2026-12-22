@@ -5,6 +5,7 @@
  * person's sprint hours before story work). Everyone sees them; a super admin edits.
  */
 import { Fragment, useMemo, useState } from "react";
+import Link from "next/link";
 import {
   ACTIVITY_GROUP_LABELS,
   ACTIVITY_MAX_DAY,
@@ -247,21 +248,29 @@ export function ReservedActivitiesForm({
                 return (
                   <Fragment key={activity.id}>
                     {newGroup ? (
-                      <tr className="border-t-2 border-slate-200 bg-slate-50">
+                      <tr className={`when-tone-head when-tone-${activity.when} border-t-2 border-slate-200`}>
                         <th
                           scope="rowgroup"
                           colSpan={4 + CAPACITY_LEVELS.length + 1 + (canEdit ? 1 : 0)}
-                          className="px-2 py-1.5 text-left text-[12px] font-semibold text-slate-700"
+                          className="px-3 py-1.5 text-left text-[12px] font-semibold text-slate-800"
                         >
-                          {ACTIVITY_WHEN_GROUP_TITLES[activity.when]}
-                          <span className="ml-2 font-normal text-slate-500">
+                          <span className="inline-flex items-center gap-1.5">
+                            <span className="when-tone-dot" aria-hidden />
+                            {ACTIVITY_WHEN_GROUP_TITLES[activity.when]}
+                          </span>
+                          {activity.when === "personDay" ? (
+                            <Link href="/capacity#capacity-one-to-one-title" className="ml-2 font-semibold text-violet-800 hover:underline">
+                              Pick each person&apos;s day on Capacity →
+                            </Link>
+                          ) : null}
+                          <span className="ml-2 font-normal text-slate-600">
                             {siblings.length} {siblings.length === 1 ? "activity" : "activities"} ·{" "}
                             {WHEN_HINTS[activity.when]}
                           </span>
                         </th>
                       </tr>
                     ) : null}
-                    <tr className="border-t border-slate-100 align-top">
+                    <tr className={`when-tone-row when-tone-${activity.when} border-t border-slate-100 align-top`}>
                       <td className="px-1 py-1">
                         <input
                           className="field-input w-44"
