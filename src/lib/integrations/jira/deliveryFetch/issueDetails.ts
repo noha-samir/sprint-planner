@@ -7,7 +7,7 @@ import {
   type DeliverySprintRef,
 } from "../deliveryReport";
 import { CHANGELOG_BULK, readChangelog, readChangelogsBulk } from "./changelogs";
-import { searchShells, type IssueShell } from "./shells";
+import { NO_DELIVERY_HOURS_FIELDS, searchShells, type IssueShell } from "./shells";
 import { readSprints } from "./sprints";
 
 const DETAIL_CONCURRENCY = 8;
@@ -64,8 +64,7 @@ export const attachParentSnapshots = async (
     const found = await searchShells(
       credentials,
       `key in (${chunk.join(", ")}) ORDER BY key ASC`,
-      "",
-      "",
+      NO_DELIVERY_HOURS_FIELDS,
       chunk.length,
       undefined,
       true,

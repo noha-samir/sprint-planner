@@ -2,7 +2,9 @@
  * J-1: Jira hours fields that a status change may need, shared by every squad (the super admin sets them on
  * Sprint settings). Jira refuses to move an issue into some statuses while a required hours field is empty; Push
  * checks these rules first and asks for the empty values. A story's actual and review hours are the sum of its
- * sub-tasks. Browser-safe: no server imports.
+ * sub-tasks. J-2: the Delivery report reads the same actual and review fields, and expects review to take a share
+ * (`reviewEstimatePercent`) of the development estimate, since Jira has no review estimate field.
+ * Browser-safe: no server imports.
  */
 
 /** The hours fields, in the order they are shown. Estimates use each squad's own field ids (Squad → Jira fields). */
@@ -26,7 +28,12 @@ export type JiraHoursRules = {
   fieldIds: Record<JiraHoursOwnFieldKey, string>;
   /** Status names (as on the board) that need each field before Jira moves an issue there. */
   neededFor: Record<JiraHoursFieldKey, string[]>;
+  /** Delivery report: expected review hours as a percentage of the development estimate (0 to 100). */
+  reviewEstimatePercent: number;
 };
+
+/** Review share used until the super admin changes it. */
+export const DEFAULT_REVIEW_ESTIMATE_PERCENT = 10;
 
 const MAX_STATUSES_PER_FIELD = 40;
 const MAX_STATUS_LENGTH = 60;
@@ -36,6 +43,7 @@ const FIELD_ID_PATTERN = /^customfield_\d{1,10}$/;
 export const EMPTY_JIRA_HOURS_RULES: JiraHoursRules = {
   fieldIds: { developmentActual: "", testingActual: "", reviewTime: "" },
   neededFor: { developmentEstimate: [], testingEstimate: [], developmentActual: [], testingActual: [], reviewTime: [] },
+  reviewEstimatePercent: DEFAULT_REVIEW_ESTIMATE_PERCENT,
 };
 
 /** Label of one field. */
@@ -74,12 +82,16 @@ export const normalizeJiraHoursRules = (value: unknown): JiraHoursRules => {
       JIRA_HOURS_OWN_FIELD_KEYS.map((key) => [key, typeof ids[key] === "string" ? (ids[key] as string).trim() : ""]),
     ) as JiraHoursRules["fieldIds"],
     neededFor: Object.fromEntries(JIRA_HOURS_FIELDS.map((field) => [field.key, statusList(needed[field.key])])) as JiraHoursRules["neededFor"],
+    reviewEstimatePercent:
+      typeof record.reviewEstimatePercent === "number" && Number.isFinite(record.reviewEstimatePercent)
+        ? Math.round(record.reviewEstimatePercent * 10) / 10
+        : DEFAULT_REVIEW_ESTIMATE_PERCENT,
   };
 };
 
 /**
- * Problems that stop a save: a field id that is not `customfield_<number>`, or statuses picked for a field whose id
- * is not set.
+ * Problems that stop a save: a field id that is not `customfield_<number>`, statuses picked for a field whose id
+ * is not set, or a review percentage outside 0 to 100.
  */
 export const jiraHoursRulesErrors = (rules: JiraHoursRules): string[] => {
   const errors: string[] = [];
@@ -87,6 +99,9 @@ export const jiraHoursRulesErrors = (rules: JiraHoursRules): string[] => {
     const id = rules.fieldIds[key];
     if (id && !FIELD_ID_PATTERN.test(id)) errors.push(`${jiraHoursFieldLabel(key)}: use a Jira field id like customfield_10050.`);
     if (!id && rules.neededFor[key].length > 0) errors.push(`${jiraHoursFieldLabel(key)}: set its Jira field id first.`);
+  }
+  if (rules.reviewEstimatePercent < 0 || rules.reviewEstimatePercent > 100) {
+    errors.push("Expected review time: use a percentage from 0 to 100.");
   }
   return errors;
 };

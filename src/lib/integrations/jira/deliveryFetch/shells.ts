@@ -4,7 +4,7 @@ import { JiraApiError } from "../client";
 import { hoursFromJiraNumberField } from "../hours";
 import { publicJiraErrorMessage } from "../jiraErrors";
 import { searchJqlIssues, type SearchJqlIssue } from "../jiraSearch";
-import { isExcludedDeliveryTicket, keepDeliverySquadIssue } from "../deliveryReport";
+import { isExcludedDeliveryTicket, keepDeliverySquadIssue, type DeliveryHoursFieldIds } from "../deliveryReport";
 
 const SEARCH_PAGE = 100;
 
@@ -22,8 +22,23 @@ export type IssueShell = {
   parentSummary: string | null;
   estimatedDevelopmentHours: number | null;
   estimatedTestingHours: number | null;
+  actualDevelopmentHours: number | null;
+  actualTestingHours: number | null;
+  actualReviewHours: number | null;
   isSubtask: boolean;
 };
+
+/** No hours fields: the search reads no hours (used where only status and parent matter). */
+export const NO_DELIVERY_HOURS_FIELDS: DeliveryHoursFieldIds = {
+  developmentEstimate: "",
+  testingEstimate: "",
+  developmentActual: "",
+  testingActual: "",
+  reviewTime: "",
+};
+
+const hoursIn = (fields: Record<string, unknown>, fieldId: string): number | null =>
+  fieldId ? hoursFromJiraNumberField(fields[fieldId]) : null;
 
 const parentOf = (
   parent: { key?: string; fields?: { summary?: string; issuetype?: { name?: string } } } | null | undefined,
@@ -35,8 +50,7 @@ const parentOf = (
 
 const shellFromSearch = (
   issue: SearchJqlIssue,
-  developmentFieldId: string,
-  testingFieldId: string,
+  hoursFields: DeliveryHoursFieldIds,
   includeSubtasks: boolean,
   keepExcluded = false,
   excludedIssueTypes: readonly string[] = [],
@@ -69,8 +83,11 @@ const shellFromSearch = (
     statusCategoryChangeDate: typeof changed === "string" ? changed : null,
     created: typeof fields.created === "string" ? fields.created : null,
     ...parent,
-    estimatedDevelopmentHours: developmentFieldId ? hoursFromJiraNumberField(fields[developmentFieldId]) : null,
-    estimatedTestingHours: testingFieldId ? hoursFromJiraNumberField(fields[testingFieldId]) : null,
+    estimatedDevelopmentHours: hoursIn(fields, hoursFields.developmentEstimate),
+    estimatedTestingHours: hoursIn(fields, hoursFields.testingEstimate),
+    actualDevelopmentHours: hoursIn(fields, hoursFields.developmentActual),
+    actualTestingHours: hoursIn(fields, hoursFields.testingActual),
+    actualReviewHours: hoursIn(fields, hoursFields.reviewTime),
     isSubtask,
   };
 };
@@ -93,8 +110,7 @@ export const squadRestFieldId = (raw: string): string | null => {
 export const searchShells = async (
   credentials: JiraApiCredentials,
   jql: string,
-  developmentFieldId: string,
-  testingFieldId: string,
+  hoursFields: DeliveryHoursFieldIds,
   maxIssues?: number,
   squadGate?: { fieldId: string; optionId: string; source: "squad-search" | "parent-check" },
   includeSubtasks = false,
@@ -102,8 +118,9 @@ export const searchShells = async (
   excludedIssueTypes: readonly string[] = [],
 ): Promise<{ shells: IssueShell[]; truncated: boolean }> => {
   const fields = ["summary", "issuetype", "status", "parent", "statuscategorychangedate", "created"];
-  if (developmentFieldId) fields.push(developmentFieldId);
-  if (testingFieldId) fields.push(testingFieldId);
+  for (const fieldId of Object.values(hoursFields)) {
+    if (fieldId && !fields.includes(fieldId)) fields.push(fieldId);
+  }
   if (squadGate?.fieldId) fields.push(squadGate.fieldId);
   const searched = await searchJqlIssues(credentials, jql, SEARCH_PAGE, {
     fields,
@@ -118,8 +135,7 @@ export const searchShells = async (
   for (const issue of maxIssues != null ? searched.slice(0, maxIssues) : searched) {
     const shell = shellFromSearch(
       issue,
-      developmentFieldId,
-      testingFieldId,
+      hoursFields,
       includeSubtasks,
       keepExcluded,
       excludedIssueTypes,

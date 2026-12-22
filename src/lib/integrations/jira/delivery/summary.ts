@@ -1,6 +1,6 @@
-/** Hour totals, estimate roll-ups from children, and the report summary counts. */
+/** Hour totals, estimate and actual roll-ups from children, and the report summary counts. */
 
-import type { ChildEstimate, DeliveryRecord, DeliverySummary } from "./types";
+import type { ChildEstimate, DeliveryRecord, DeliverySummary, RolledHours } from "./types";
 
 /**
  * Add two hour figures. Both missing stays missing. A missing side is not treated as zero unless the other side exists.
@@ -12,14 +12,16 @@ export const addHours = (left: number | null, right: number | null): number | nu
   return Math.round(((left ?? 0) + (right ?? 0)) * 100) / 100;
 };
 
+const ROLLED_FIELDS = ["development", "testing", "developmentActual", "testingActual", "review"] as const;
+
 /**
- * Estimate hours for one ticket. A filled field on the ticket wins.
+ * Estimate and actual hours for one ticket. A filled field on the ticket wins.
  * An empty field uses the same field on its children, and those children do the same with their own children.
  * The caller passes only children that belong to this squad.
  * @param issues - The ticket and the squad's descendants that have already been read.
  * @param key - Ticket to total.
  */
-export const estimateHoursFromChildren = (issues: ChildEstimate[], key: string): { development: number | null; testing: number | null } => {
+export const hoursFromChildren = (issues: ChildEstimate[], key: string): RolledHours => {
   const byKey = new Map(issues.map((issue) => [issue.key.trim().toUpperCase(), issue]));
   const childrenOf = new Map<string, string[]>();
   for (const issue of issues) {
@@ -29,19 +31,25 @@ export const estimateHoursFromChildren = (issues: ChildEstimate[], key: string):
     children.push(issue.key.trim().toUpperCase());
     childrenOf.set(parentKey, children);
   }
-  const memo = new Map<string, { development: number | null; testing: number | null }>();
-  const visit = (current: string): { development: number | null; testing: number | null } => {
+  const memo = new Map<string, RolledHours>();
+  const visit = (current: string): RolledHours => {
     const saved = memo.get(current);
     if (saved) return saved;
     const issue = byKey.get(current);
-    const own = { development: issue?.development ?? null, testing: issue?.testing ?? null };
+    const own: RolledHours = {
+      development: issue?.development ?? null,
+      testing: issue?.testing ?? null,
+      developmentActual: issue?.developmentActual ?? null,
+      testingActual: issue?.testingActual ?? null,
+      review: issue?.review ?? null,
+    };
     memo.set(current, own);
     const children = childrenOf.get(current) ?? [];
     if (children.length === 0) return own;
-    const rolled = {
-      development: own.development ?? sumField(children.map((child) => visit(child).development)),
-      testing: own.testing ?? sumField(children.map((child) => visit(child).testing)),
-    };
+    const rolled = { ...own };
+    for (const field of ROLLED_FIELDS) {
+      rolled[field] = own[field] ?? sumField(children.map((child) => visit(child)[field]));
+    }
     memo.set(current, rolled);
     return rolled;
   };
@@ -106,6 +114,9 @@ export const summarizeDeliveryRecords = (records: DeliveryRecord[], stillWorking
     stillWorking,
     totalEstimatedDevelopmentHours: sumField(hourRecords.map((record) => record.estimatedDevelopmentHours)),
     totalEstimatedTestingHours: sumField(hourRecords.map((record) => record.estimatedTestingHours)),
+    totalActualDevelopmentHours: sumField(hourRecords.map((record) => record.actualDevelopmentHours ?? null)),
+    totalActualTestingHours: sumField(hourRecords.map((record) => record.actualTestingHours ?? null)),
+    totalActualReviewHours: sumField(hourRecords.map((record) => record.actualReviewHours ?? null)),
     averageDevelopmentDurationDays: averageDays(records.map((record) => record.developmentDurationDays)),
     averageTestingDurationDays: averageDays(records.map((record) => record.testingDurationDays)),
     averageLifecycleDurationDays: averageDays(records.map((record) => record.lifecycleDurationDays)),

@@ -1,5 +1,5 @@
 /** Delivery report dialogs: replace-report confirm, loading progress, and the About this report explainer. */
-import { DELIVERY_DURATION_NOTE, DELIVERY_ESTIMATE_NOTE, type DeliveryPreset } from "@/lib/tracker/shared";
+import { DELIVERY_ACTUAL_NOTE, DELIVERY_DURATION_NOTE, DELIVERY_ESTIMATE_NOTE, type DeliveryPreset } from "@/lib/tracker/shared";
 import { formatClock, formatRemaining } from "../deliveryLoadClock";
 import { LOAD_STEPS, PRESETS } from "./helpers";
 
@@ -155,6 +155,7 @@ export const ReportInfo = ({ onClose }: { onClose: () => void }) => (
         <div>
           <p className="font-semibold text-slate-900">Hours</p>
           <p className="mt-1">{DELIVERY_ESTIMATE_NOTE}</p>
+          <p className="mt-1">{DELIVERY_ACTUAL_NOTE}</p>
         </div>
         <p>{DELIVERY_DURATION_NOTE}</p>
       </div>

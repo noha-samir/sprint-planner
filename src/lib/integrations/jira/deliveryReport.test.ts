@@ -16,7 +16,7 @@ import {
   sprintScheduleLabel,
   scheduleShareCounts,
   settleDeliveryRows,
-  estimateHoursFromChildren,
+  hoursFromChildren,
   isExcludedDeliveryTicket,
   excludedDeliveryTypeJql,
   calendarDaysBetween,
@@ -624,15 +624,37 @@ describe("activity flags", () => {
 describe("child estimates", () => {
   it("uses a child's subtasks when the story field is empty, then sums those stories onto the epic", () => {
     const family = [
-      { key: "BR-58185", parentKey: null, development: null, testing: null },
-      { key: "BR-64103", parentKey: "BR-58185", development: null, testing: 5 },
-      { key: "BR-64105", parentKey: "BR-64103", development: 2, testing: null },
-      { key: "BR-64104", parentKey: "BR-64103", development: 8, testing: null },
-      { key: "BR-68321", parentKey: "BR-58185", development: 6, testing: 6 },
+      { key: "ABC-1", parentKey: null, development: null, testing: null },
+      { key: "ABC-2", parentKey: "ABC-1", development: null, testing: 5 },
+      { key: "ABC-3", parentKey: "ABC-2", development: 2, testing: null },
+      { key: "ABC-4", parentKey: "ABC-2", development: 8, testing: null },
+      { key: "ABC-5", parentKey: "ABC-1", development: 6, testing: 6 },
     ];
-    expect(estimateHoursFromChildren(family, "BR-64103")).toEqual({ development: 10, testing: 5 });
-    expect(estimateHoursFromChildren(family, "BR-68321")).toEqual({ development: 6, testing: 6 });
-    expect(estimateHoursFromChildren(family, "BR-58185")).toEqual({ development: 16, testing: 11 });
+    expect(hoursFromChildren(family, "ABC-2")).toMatchObject({ development: 10, testing: 5 });
+    expect(hoursFromChildren(family, "ABC-5")).toMatchObject({ development: 6, testing: 6 });
+    expect(hoursFromChildren(family, "ABC-1")).toMatchObject({ development: 16, testing: 11 });
+  });
+
+  it("rolls actual and review hours up the same way (own field wins, empty stays null)", () => {
+    const family = [
+      { key: "ABC-1", parentKey: null, development: 10, testing: 4, developmentActual: null, testingActual: 3, review: null },
+      { key: "ABC-2", parentKey: "ABC-1", development: 6, testing: null, developmentActual: 7, testingActual: 1, review: 0.5 },
+      { key: "ABC-3", parentKey: "ABC-1", development: 4, testing: null, developmentActual: 5.25, review: 1 },
+    ];
+    expect(hoursFromChildren(family, "ABC-1")).toEqual({
+      development: 10,
+      testing: 4,
+      developmentActual: 12.25,
+      testingActual: 3,
+      review: 1.5,
+    });
+    expect(hoursFromChildren(family, "ABC-3")).toEqual({
+      development: 4,
+      testing: null,
+      developmentActual: 5.25,
+      testingActual: null,
+      review: 1,
+    });
   });
 });
 

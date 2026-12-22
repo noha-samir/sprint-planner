@@ -64,6 +64,10 @@ export interface DeliveryIssueInput {
   parentSummary: string | null;
   estimatedDevelopmentHours: number | null;
   estimatedTestingHours: number | null;
+  /** J-2: the actual hours fields (shared Jira hours settings); absent or null when not read. */
+  actualDevelopmentHours?: number | null;
+  actualTestingHours?: number | null;
+  actualReviewHours?: number | null;
   changelog: DeliveryChangelogItem[];
   /** Changelog timestamps used to decide whether work happened in the period. */
   activityAt: string[];
@@ -146,6 +150,10 @@ export interface DeliveryRecord {
   testingEnd: string | null;
   testingDurationDays: number | null;
   estimatedTestingHours: number | null;
+  /** Actual hours from Jira (own field, else the sum of this squad's children). Null when empty or not set up. */
+  actualDevelopmentHours: number | null;
+  actualTestingHours: number | null;
+  actualReviewHours: number | null;
   sprintCount: number;
   sprintNames: string[];
   sprintStarted: string | null;
@@ -195,6 +203,9 @@ export interface DeliverySummary {
   stillWorking: number;
   totalEstimatedDevelopmentHours: number | null;
   totalEstimatedTestingHours: number | null;
+  totalActualDevelopmentHours: number | null;
+  totalActualTestingHours: number | null;
+  totalActualReviewHours: number | null;
   averageDevelopmentDurationDays: number | null;
   averageTestingDurationDays: number | null;
   averageLifecycleDurationDays: number | null;
@@ -215,6 +226,8 @@ export interface DeliveryReport {
   /** Tickets still in an engineering status at the end of the dates. */
   stillWorking: DeliveryRecord[];
   summary: DeliverySummary;
+  /** Expected review hours as a percentage of the development estimate. Absent on older reports (then the default). */
+  reviewEstimatePercent?: number;
 }
 
 export interface ReleaseMatch {
@@ -234,6 +247,27 @@ export type ChildEstimate = {
   parentKey: string | null;
   development: number | null;
   testing: number | null;
+  developmentActual?: number | null;
+  testingActual?: number | null;
+  review?: number | null;
+};
+
+/** One ticket's hours after the roll-up from its children: estimates and actuals. */
+export type RolledHours = {
+  development: number | null;
+  testing: number | null;
+  developmentActual: number | null;
+  testingActual: number | null;
+  review: number | null;
+};
+
+/** Jira field ids the report reads hours from ("" = not set, read as empty). */
+export type DeliveryHoursFieldIds = {
+  developmentEstimate: string;
+  testingEstimate: string;
+  developmentActual: string;
+  testingActual: string;
+  reviewTime: string;
 };
 
 /** How the tickets split across the four schedule labels. Each ticket is in exactly one. */
@@ -258,7 +292,15 @@ export interface DeliveryCardNumbers {
   sprints: number;
   estimatedDevHours: number | null;
   estimatedTestHours: number | null;
+  /** Expected review: the review percentage of the development estimate. */
+  estimatedReviewHours?: number | null;
+  /** Dev + test + expected review. */
   totalEstimatedHours: number | null;
+  actualDevHours?: number | null;
+  actualTestHours?: number | null;
+  actualReviewHours?: number | null;
+  /** Dev + test + review actual. */
+  totalActualHours?: number | null;
 }
 
 export interface DeliveryDetailPatch {
@@ -282,6 +324,9 @@ export interface DeliveryDetailPatch {
   sprintNames: string[];
   estimatedDevelopmentHours: number | null;
   estimatedTestingHours: number | null;
+  actualDevelopmentHours: number | null;
+  actualTestingHours: number | null;
+  actualReviewHours: number | null;
   sprintStarted: string | null;
   sprintCompleted: string | null;
   carriedOver: boolean;

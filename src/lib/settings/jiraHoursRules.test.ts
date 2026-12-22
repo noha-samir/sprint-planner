@@ -1,6 +1,7 @@
-/** Tests for the shared J-1 Jira hours rules: reading, checks, which fields a move needs, and typed values. */
+/** Tests for the shared J-1 Jira hours rules (and the J-2 review share): reading, checks, which fields a move needs, and typed values. */
 import { describe, expect, it } from "vitest";
 import {
+  DEFAULT_REVIEW_ESTIMATE_PERCENT,
   EMPTY_JIRA_HOURS_RULES,
   hasJiraHoursRules,
   isSummedJiraHoursField,
@@ -14,6 +15,7 @@ import {
 const rules = (patch: Partial<JiraHoursRules["neededFor"]>, ids: Partial<JiraHoursRules["fieldIds"]> = {}): JiraHoursRules => ({
   fieldIds: { ...EMPTY_JIRA_HOURS_RULES.fieldIds, ...ids },
   neededFor: { ...EMPTY_JIRA_HOURS_RULES.neededFor, ...patch },
+  reviewEstimatePercent: DEFAULT_REVIEW_ESTIMATE_PERCENT,
 });
 
 describe("normalizeJiraHoursRules", () => {
@@ -32,6 +34,14 @@ describe("normalizeJiraHoursRules", () => {
     expect(read.neededFor.reviewTime).toEqual(["Ready for Testing"]);
     expect(read.neededFor).not.toHaveProperty("unknown");
   });
+
+  it("keeps a numeric review share (one decimal) and falls back to 10% otherwise", () => {
+    expect(DEFAULT_REVIEW_ESTIMATE_PERCENT).toBe(10);
+    expect(normalizeJiraHoursRules({ reviewEstimatePercent: 12.345 }).reviewEstimatePercent).toBe(12.3);
+    expect(normalizeJiraHoursRules({ reviewEstimatePercent: 0 }).reviewEstimatePercent).toBe(0);
+    expect(normalizeJiraHoursRules({ reviewEstimatePercent: "15" }).reviewEstimatePercent).toBe(10);
+    expect(normalizeJiraHoursRules({ reviewEstimatePercent: Number.NaN }).reviewEstimatePercent).toBe(10);
+  });
 });
 
 describe("jiraHoursRulesErrors", () => {
@@ -47,6 +57,14 @@ describe("jiraHoursRulesErrors", () => {
     expect(jiraHoursRulesErrors(rules({ reviewTime: ["Ready for Testing"] }))).toEqual([
       "Review Time in Hours: set its Jira field id first.",
     ]);
+  });
+
+  it("refuses a review share outside 0 to 100", () => {
+    const share = (reviewEstimatePercent: number) => jiraHoursRulesErrors({ ...rules({}), reviewEstimatePercent });
+    expect(share(0)).toEqual([]);
+    expect(share(100)).toEqual([]);
+    expect(share(-1)).toEqual(["Expected review time: use a percentage from 0 to 100."]);
+    expect(share(101)).toEqual(["Expected review time: use a percentage from 0 to 100."]);
   });
 });
 

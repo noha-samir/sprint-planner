@@ -1,10 +1,73 @@
 /** Display helpers: report notes, schedule labels, card numbers, shares, and the release date format. */
 
-import type { DeliveryCardNumbers, DeliveryRecord, DeliveryScheduleShares, DeliverySummary } from "./types";
+import type { DeliveryCardNumbers, DeliveryRecord, DeliveryReport, DeliveryScheduleShares, DeliverySummary } from "./types";
+import { DEFAULT_REVIEW_ESTIMATE_PERCENT } from "@/lib/settings/jiraHoursRules";
 import { addHours } from "./summary";
 
 export const DELIVERY_ESTIMATE_NOTE =
-  "Estimated hours are the Development and Testing estimate fields. Dev is the development estimate. Test is the testing estimate. Total is those two added. An empty field is -, not zero. Logged worklogs stay hidden.";
+  "Estimated hours come from the Development and Testing estimate fields. Review is expected as a share of the development estimate (set by a super admin under Sprint settings → Jira hours fields), because Jira has no review estimate. Total is dev + test + review. An empty field is -, not zero.";
+
+export const DELIVERY_ACTUAL_NOTE =
+  "Actual hours come from the Development Actual, Testing Actual and Review Time fields (Sprint settings → Jira hours fields). Total is dev + test + review. Over or under compares the actual total with the estimated total; over is red. An empty field is -, not zero. Logged worklogs are not read.";
+
+/**
+ * The review share the report uses: the report's own value when it has one, else the default.
+ * @param report - Report from the server (older reports have no percentage).
+ */
+export const reviewPercentOf = (report: Pick<DeliveryReport, "reviewEstimatePercent"> | null | undefined): number =>
+  typeof report?.reviewEstimatePercent === "number" && Number.isFinite(report.reviewEstimatePercent)
+    ? report.reviewEstimatePercent
+    : DEFAULT_REVIEW_ESTIMATE_PERCENT;
+
+/**
+ * Expected review hours: the review percentage of the development estimate. Null when there is no estimate.
+ * @param developmentEstimate - Development estimate hours.
+ * @param percent - Review share, 0 to 100.
+ */
+export const expectedReviewHours = (developmentEstimate: number | null, percent: number): number | null =>
+  developmentEstimate == null ? null : Math.round(developmentEstimate * percent) / 100;
+
+/**
+ * Estimated total: development + testing estimate + expected review.
+ * @param record - Row hours.
+ * @param percent - Review share, 0 to 100.
+ */
+export const expectedTotalHours = (
+  record: Pick<DeliveryRecord, "estimatedDevelopmentHours" | "estimatedTestingHours">,
+  percent: number,
+): number | null =>
+  addHours(
+    addHours(record.estimatedDevelopmentHours, record.estimatedTestingHours),
+    expectedReviewHours(record.estimatedDevelopmentHours, percent),
+  );
+
+/**
+ * Actual total: development + testing + review actual.
+ * @param record - Row hours (older rows may lack the actual fields).
+ */
+export const actualTotalHours = (
+  record: Partial<Pick<DeliveryRecord, "actualDevelopmentHours" | "actualTestingHours" | "actualReviewHours">>,
+): number | null =>
+  addHours(addHours(record.actualDevelopmentHours ?? null, record.actualTestingHours ?? null), record.actualReviewHours ?? null);
+
+/**
+ * Actual minus estimated: positive is over the estimate, negative under. Null when either side is missing.
+ * @param estimated - Estimated total.
+ * @param actual - Actual total.
+ */
+export const hoursOverEstimate = (estimated: number | null, actual: number | null): number | null =>
+  estimated == null || actual == null ? null : Math.round((actual - estimated) * 100) / 100;
+
+/**
+ * The difference as text: "+3 h over", "−2 h under", "On estimate", or "-" when it cannot be worked out.
+ * @param difference - From hoursOverEstimate.
+ */
+export const hoursOverEstimateText = (difference: number | null): string => {
+  if (difference == null) return "-";
+  if (difference === 0) return "On estimate";
+  const amount = Math.abs(difference).toLocaleString("en-US", { maximumFractionDigits: 2 });
+  return difference > 0 ? `+${amount} h over` : `\u2212${amount} h under`;
+};
 
 export const DELIVERY_DURATION_NOTE = "Durations are calendar days, not engineering hours.";
 
@@ -56,8 +119,13 @@ export const shareOfTotal = (count: number, total: number): string => {
  * The numbers shown on the delivery cards, counted from these rows.
  * @param records - Tickets in the report.
  * @param summary - Hour and sprint totals for those tickets.
+ * @param reviewPercent - Expected review as a share of the development estimate.
  */
-export const deliveryCardNumbers = (records: DeliveryRecord[], summary: DeliverySummary): DeliveryCardNumbers => ({
+export const deliveryCardNumbers = (
+  records: DeliveryRecord[],
+  summary: DeliverySummary,
+  reviewPercent: number = DEFAULT_REVIEW_ESTIMATE_PERCENT,
+): DeliveryCardNumbers => ({
   total: records.length,
   worked: records.filter((record) => record.workedInPeriod === true).length,
   released: records.filter((record) => record.releasedInPeriod === true).length,
@@ -68,7 +136,19 @@ export const deliveryCardNumbers = (records: DeliveryRecord[], summary: Delivery
   sprints: summary.sprintCount,
   estimatedDevHours: summary.totalEstimatedDevelopmentHours,
   estimatedTestHours: summary.totalEstimatedTestingHours,
-  totalEstimatedHours: addHours(summary.totalEstimatedDevelopmentHours, summary.totalEstimatedTestingHours),
+  estimatedReviewHours: expectedReviewHours(summary.totalEstimatedDevelopmentHours, reviewPercent),
+  totalEstimatedHours: expectedTotalHours(
+    { estimatedDevelopmentHours: summary.totalEstimatedDevelopmentHours, estimatedTestingHours: summary.totalEstimatedTestingHours },
+    reviewPercent,
+  ),
+  actualDevHours: summary.totalActualDevelopmentHours ?? null,
+  actualTestHours: summary.totalActualTestingHours ?? null,
+  actualReviewHours: summary.totalActualReviewHours ?? null,
+  totalActualHours: actualTotalHours({
+    actualDevelopmentHours: summary.totalActualDevelopmentHours ?? null,
+    actualTestingHours: summary.totalActualTestingHours ?? null,
+    actualReviewHours: summary.totalActualReviewHours ?? null,
+  }),
 });
 
 const RELEASE_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] as const;

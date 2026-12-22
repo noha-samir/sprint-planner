@@ -26,7 +26,7 @@ export { JIRA_COMMENT_MAX_CHARS, JIRA_COMMENT_MAX_MENTIONS, findActiveMentionQue
 export { CAPACITY_COUNTED_STATUSES, isCountedCapacityStatus } from "@/lib/integrations/jira/capacityStatuses";
 export type { JiraStoryKeys } from "@/lib/integrations/jira/capacityStatuses";
 export type { JiraApiCredentials } from "@/lib/integrations/jira/credentials";
-export { DELIVERY_DURATION_NOTE, DELIVERY_ESTIMATE_NOTE, PRODUCTION_ROLLOUT_LABEL, addHours, applyDeliveryDetails, compareDeliveryList, compareDeliveryRecords, formatDeliveryReleaseDate, scheduleShareCounts, settleDeliveryRows, shareOfTotal, sprintScheduleLabel, summarizeDeliveryRecords } from "@/lib/integrations/jira/deliveryReport";
+export { DELIVERY_ACTUAL_NOTE, DELIVERY_DURATION_NOTE, DELIVERY_ESTIMATE_NOTE, PRODUCTION_ROLLOUT_LABEL, actualTotalHours, addHours, applyDeliveryDetails, compareDeliveryList, compareDeliveryRecords, expectedReviewHours, expectedTotalHours, formatDeliveryReleaseDate, hoursOverEstimate, hoursOverEstimateText, reviewPercentOf, scheduleShareCounts, settleDeliveryRows, shareOfTotal, sprintScheduleLabel, summarizeDeliveryRecords } from "@/lib/integrations/jira/deliveryReport";
 export type { DeliveryDetailPatch, DeliveryMode, DeliveryPreset, DeliveryRecord, DeliveryReport } from "@/lib/integrations/jira/deliveryReport";
 export type { DiscoveredEmStory } from "@/lib/integrations/jira/discoverEmStories";
 export { buildJiraIssueBrowseUrl, isJiraStoryLink, parseJiraIssueKey, projectKeyFromIssueKey } from "@/lib/integrations/jira/issueKey";

@@ -8,6 +8,7 @@ import { getTracker, normalizeJiraSiteUrl, requireReadAccess, readSquadJiraConfi
 import type { DeliveryMode, DeliveryPreset, DeliveryReport } from "@/lib/tracker/shared";
 import { toErrorResponse } from "@/lib/http/apiError";
 import { withRoute } from "@/lib/http/apiError";
+import { readJiraHoursRules } from "@/lib/settings/jiraHoursRulesStore";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
@@ -74,6 +75,8 @@ async function handleGET(request: Request) {
   try {
     const credentials = await requireJiraApiCredentials(authResult.squadId, authResult.access.email);
     const config = await readSquadJiraConfig(authResult.squadId);
+    // J-2: the shared actual hours fields and the expected review share.
+    const hoursRules = await readJiraHoursRules();
     if (phase === "details") {
       const keys = (url.searchParams.get("keys") ?? "")
         .split(",")
@@ -86,7 +89,7 @@ async function handleGET(request: Request) {
         .split(",")
         .map((value) => Number(value))
         .filter((value) => Number.isInteger(value) && value > 0);
-      const patches = await getTracker().delivery.loadDetails(credentials, config, keys, from, to, sprintIds);
+      const patches = await getTracker().delivery.loadDetails(credentials, config, keys, from, to, sprintIds, hoursRules);
       return NextResponse.json({ patches });
     }
     const report = await getTracker().delivery.loadReport(credentials, config, {
@@ -95,6 +98,7 @@ async function handleGET(request: Request) {
       from,
       to,
       listOnly: url.searchParams.get("format") !== "xlsx",
+      hoursRules,
     });
     if (url.searchParams.get("format") === "xlsx") {
       const buildDeliveryWorkbook = getTracker().delivery.buildWorkbook;

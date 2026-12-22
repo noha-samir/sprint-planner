@@ -166,7 +166,9 @@ AUTH_SECRET=build-only-dummy npm run e2e -- --build [spec]         # e2e: build 
   People without a level are listed but not counted; product managers are left out. Borrowed people count on their
   home squad; borrow-only people stay uncounted. Planner estimates count per story until Jira has hours for it, dev
   and QC hours only, remaining hours.
-- Delivery report shows estimate hours, not worklogs. One Jira site for all squads.
+- Delivery report shows estimate hours and (J-2) the actual hours fields beside them, never worklogs. Estimated total =
+  dev + test + review expected (review = a share of the dev estimate, 10% by default, super admin edits it); actual
+  total = dev + test + review actual; over shows red. One Jira site for all squads.
 - Deletes are soft deletes. Squad ids come from the squad name and never change.
 - The story statuses "To Do" and "Discoped" keep their names (A-12 closed).
 - J-1: when Push moves a story or sub-task into a status that needs an hours field Jira has empty, a dialog asks for
@@ -177,6 +179,6 @@ AUTH_SECRET=build-only-dummy npm run e2e -- --build [spec]         # e2e: build 
 
 ## 7. Roadmap
 
-Open items are tracked in README §17 ("Still open"): P-9 (connection pool under load), P-10 (load test from the
-production region), A-9 (`pg` concurrent-query warning), J-2 (Delivery report: actual hours beside the estimates).
-Pick from there only when the owner asks; add new open items there, not here.
+Open items are tracked in README §17 ("Still open"): P-9 (connection pool under load), A-9 (`pg` concurrent-query
+warning). P-10 was closed and J-2 done on 22 Dec. Pick from there only when the owner asks; add new open items there,
+not here.

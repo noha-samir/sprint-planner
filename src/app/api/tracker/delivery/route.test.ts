@@ -18,6 +18,8 @@ import { readAccessRegistry } from "@/lib/access/registry";
 import { requireJiraApiCredentials } from "@/lib/authz/sessionJiraCredentials";
 import { getTracker, readSquadJiraConfig } from "@/lib/tracker";
 import { defaultSquadJiraConfig } from "@/lib/tracker/shared";
+import { EMPTY_JIRA_HOURS_RULES } from "@/lib/settings/jiraHoursRules";
+import { readJiraHoursRules } from "@/lib/settings/jiraHoursRulesStore";
 import { GET, POST } from "./route";
 
 vi.mock("@/auth", () => ({ auth: vi.fn() }));
@@ -27,6 +29,7 @@ vi.mock("@/lib/access/registry", async (importOriginal) => ({
   readAccessRegistry: vi.fn(),
 }));
 vi.mock("@/lib/authz/sessionJiraCredentials", () => ({ requireJiraApiCredentials: vi.fn() }));
+vi.mock("@/lib/settings/jiraHoursRulesStore", () => ({ readJiraHoursRules: vi.fn() }));
 vi.mock("@/lib/tracker", async (importOriginal) => {
   const tracker = (await import("@/test/routeTestUtils")).createFakeTracker();
   return {
@@ -39,6 +42,11 @@ vi.mock("@/lib/tracker", async (importOriginal) => {
 const tracker = getTracker() as unknown as FakeTracker;
 const config = defaultSquadJiraConfig();
 const report = { from: "2026-11-01", to: "2026-11-30", records: [], summary: { total: 0 } };
+const hoursRules = {
+  ...EMPTY_JIRA_HOURS_RULES,
+  fieldIds: { developmentActual: "customfield_1", testingActual: "customfield_2", reviewTime: "customfield_3" },
+  reviewEstimatePercent: 15,
+};
 const XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 const get = (query = "") => GET(apiRequest(`/api/tracker/delivery${query}`));
 
@@ -48,6 +56,7 @@ beforeEach(() => {
   vi.mocked(readAccessRegistry).mockResolvedValue(testRegistry());
   vi.mocked(requireJiraApiCredentials).mockResolvedValue(TEST_TRACKER_CREDENTIALS);
   vi.mocked(readSquadJiraConfig).mockResolvedValue(config);
+  vi.mocked(readJiraHoursRules).mockResolvedValue(hoursRules);
   tracker.delivery.loadReport.mockResolvedValue(report);
   tracker.delivery.loadDetails.mockResolvedValue([{ key: "NOR-1" }]);
   tracker.delivery.buildWorkbook.mockResolvedValue(Buffer.from("xlsx-bytes"));
@@ -71,6 +80,7 @@ describe("GET /api/tracker/delivery", () => {
       from: null,
       to: null,
       listOnly: true,
+      hoursRules,
     });
   });
 
@@ -87,7 +97,7 @@ describe("GET /api/tracker/delivery", () => {
     setSession(sessionFor("em"));
     const res = await get("?phase=details&from=2026-11-01&to=2026-11-30&keys=nor-1,NOR-2%22%20OR%20x,BAD&sprintIds=12,abc,-3");
     expect(await res.json()).toEqual({ patches: [{ key: "NOR-1" }] });
-    expect(tracker.delivery.loadDetails).toHaveBeenCalledWith(TEST_TRACKER_CREDENTIALS, config, ["NOR-1"], "2026-11-01", "2026-11-30", [12]);
+    expect(tracker.delivery.loadDetails).toHaveBeenCalledWith(TEST_TRACKER_CREDENTIALS, config, ["NOR-1"], "2026-11-01", "2026-11-30", [12], hoursRules);
   });
 
   it.each([

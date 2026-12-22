@@ -5,6 +5,7 @@ import type { JiraApiCredentials } from "./credentials";
 import { JiraApiError } from "./client";
 import { jqlFieldRef, quoteJql } from "./jiraSearch";
 import type { SquadJiraConfig } from "./types";
+import { DEFAULT_REVIEW_ESTIMATE_PERCENT, type JiraHoursRules } from "@/lib/settings/jiraHoursRules";
 import {
   assembleDeliveryReport,
   buildDeliverySearchJql,
@@ -16,6 +17,7 @@ import {
   excludedDeliveryTypeJql,
   type ChildEstimate,
   type DeliveryDetailPatch,
+  type DeliveryHoursFieldIds,
   type DeliveryBoardSprint,
   type DeliveryIssueInput,
   type DeliveryMode,
@@ -35,7 +37,25 @@ export interface DeliveryReportQuery {
   now?: Date;
   /** List returns the search rows only. Details are loaded afterwards in small batches. */
   listOnly?: boolean;
+  /** J-2: the shared actual hours fields and review share. Without it, actual hours stay empty. */
+  hoursRules?: DeliveryHoursRules;
 }
+
+/** The part of the shared Jira hours settings the report uses. */
+export type DeliveryHoursRules = Pick<JiraHoursRules, "fieldIds" | "reviewEstimatePercent">;
+
+/**
+ * Every hours field the report reads: the squad's estimate fields and the shared actual fields.
+ * @param config - Squad Jira config (estimate field ids).
+ * @param hoursRules - Shared Jira hours settings (actual field ids).
+ */
+const deliveryHoursFields = (config: SquadJiraConfig, hoursRules: DeliveryHoursRules | undefined): DeliveryHoursFieldIds => ({
+  developmentEstimate: config.parentStoryFields.developmentEstimateHours.trim(),
+  testingEstimate: config.parentStoryFields.testingEstimateHours.trim(),
+  developmentActual: hoursRules?.fieldIds.developmentActual.trim() ?? "",
+  testingActual: hoursRules?.fieldIds.testingActual.trim() ?? "",
+  reviewTime: hoursRules?.fieldIds.reviewTime.trim() ?? "",
+});
 
 /**
  * Read the squad's Jira issues for the selected period and assemble the delivery report.
@@ -63,8 +83,8 @@ export const loadDeliveryReport = async (
   const squadSearchGate = squadFieldId
     ? { fieldId: squadFieldId, optionId: squadOptionId, source: "squad-search" as const }
     : undefined;
-  const developmentFieldId = config.parentStoryFields.developmentEstimateHours.trim();
-  const testingFieldId = config.parentStoryFields.testingEstimateHours.trim();
+  const hoursFields = deliveryHoursFields(config, query.hoursRules);
+  const reviewEstimatePercent = query.hoursRules?.reviewEstimatePercent ?? DEFAULT_REVIEW_ESTIMATE_PERCENT;
   const excludedIssueTypes = config.excludedDeliveryIssueTypes ?? [];
   const warnings: string[] = [];
   let boardSprints: Array<DeliveryBoardSprint & { boardId: number }> = [];
@@ -105,8 +125,7 @@ export const loadDeliveryReport = async (
     searchShells(
       credentials,
       jql,
-      developmentFieldId,
-      testingFieldId,
+      hoursFields,
       undefined,
       squadSearchGate,
       false,
@@ -117,8 +136,7 @@ export const loadDeliveryReport = async (
       ? searchShells(
           credentials,
           subtaskJql,
-          developmentFieldId,
-          testingFieldId,
+          hoursFields,
           undefined,
           squadSearchGate,
           true,
@@ -139,8 +157,7 @@ export const loadDeliveryReport = async (
   await expandEpicChildren(
     credentials,
     byKey,
-    developmentFieldId,
-    testingFieldId,
+    hoursFields,
     squadClause,
     squadChildGate,
     excludedIssueTypes,
@@ -184,6 +201,7 @@ export const loadDeliveryReport = async (
       records,
       stillWorking,
       summary: summarizeDeliveryRecords(records, stillWorking.length),
+      reviewEstimatePercent,
     };
   }
 
@@ -201,7 +219,7 @@ export const loadDeliveryReport = async (
     warnings.push(`Details were incomplete for ${incomplete} issue${incomplete === 1 ? "" : "s"}. Their hours stay - where Jira did not respond.`);
   }
 
-  return assembleDeliveryReport({
+  const report = assembleDeliveryReport({
     mode: query.mode,
     from: range.from,
     to: range.to,
@@ -213,6 +231,7 @@ export const loadDeliveryReport = async (
     nowIso: now.toISOString(),
     excludedIssueTypes,
   });
+  return { ...report, reviewEstimatePercent };
 };
 
 const DETAIL_BATCH_CAP = 40;
@@ -224,6 +243,8 @@ const DETAIL_BATCH_CAP = 40;
  * @param keys - Issue keys, at most 40.
  * @param from - Range start.
  * @param to - Range end.
+ * @param overlappingSprintIds - Sprints that overlap the range.
+ * @param hoursRules - Shared actual hours fields (J-2); without it, actual hours stay empty.
  */
 export const loadDeliveryDetails = async (
   credentials: JiraApiCredentials,
@@ -232,11 +253,11 @@ export const loadDeliveryDetails = async (
   from: string,
   to: string,
   overlappingSprintIds: number[] = [],
+  hoursRules?: DeliveryHoursRules,
 ): Promise<DeliveryDetailPatch[]> => {
   const unique = [...new Set(keys.map((key) => key.trim().toUpperCase()).filter(Boolean))].slice(0, DETAIL_BATCH_CAP);
   if (unique.length === 0) return [];
-  const developmentFieldId = config.parentStoryFields.developmentEstimateHours.trim();
-  const testingFieldId = config.parentStoryFields.testingEstimateHours.trim();
+  const hoursFields = deliveryHoursFields(config, hoursRules);
   const excludedIssueTypes = config.excludedDeliveryIssueTypes ?? [];
   const squadOptionId = config.subtaskSquadOptionId.trim();
   const squadField = jqlFieldRef(config.subtaskSquadFieldId);
@@ -248,8 +269,7 @@ export const loadDeliveryDetails = async (
   const searched = await searchShells(
     credentials,
     `key in (${unique.join(", ")}) ORDER BY key ASC`,
-    developmentFieldId,
-    testingFieldId,
+    hoursFields,
     unique.length,
   );
   const nowIso = new Date().toISOString();
@@ -264,6 +284,9 @@ export const loadDeliveryDetails = async (
       parentKey: shell.parentKey,
       development: shell.estimatedDevelopmentHours,
       testing: shell.estimatedTestingHours,
+      developmentActual: shell.actualDevelopmentHours,
+      testingActual: shell.actualTestingHours,
+      review: shell.actualReviewHours,
     });
   };
   for (const shell of searched.shells) remember(shell);
@@ -271,8 +294,7 @@ export const loadDeliveryDetails = async (
     ? await searchShells(
         credentials,
         `parent in (${unique.join(", ")}) AND ${squadClause} AND ${excludedDeliveryTypeJql(excludedIssueTypes)} ORDER BY key ASC`,
-        developmentFieldId,
-        testingFieldId,
+        hoursFields,
         undefined,
         squadChildGate,
         true,
@@ -286,8 +308,7 @@ export const loadDeliveryDetails = async (
     const grandchildren = await searchShells(
       credentials,
       `parent in (${storyKeys.join(", ")}) AND ${squadClause} AND ${excludedDeliveryTypeJql(excludedIssueTypes)} ORDER BY key ASC`,
-      developmentFieldId,
-      testingFieldId,
+      hoursFields,
       undefined,
       squadChildGate,
       true,

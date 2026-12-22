@@ -3,7 +3,7 @@
 import type { ChildEstimate, DeliveryDetailPatch, DeliveryIssueInput, DeliveryRecord, DeliverySummary, ProductionRolloutChild } from "./types";
 import { buildIssue, recordFromBuilt } from "./records";
 import { productionRolloutForIssue } from "./production";
-import { estimateHoursFromChildren, summarizeDeliveryRecords } from "./summary";
+import { hoursFromChildren, summarizeDeliveryRecords } from "./summary";
 
 /**
  * Hours and dates for one issue after its changelog has been read.
@@ -27,9 +27,12 @@ export const detailPatchFromIssue = (
     record.productionRollout = productionRolloutForIssue(issue.issueType, issue.status, childStatuses);
   }
   if (family.length > 0) {
-    const rolled = estimateHoursFromChildren(family, issue.key);
+    const rolled = hoursFromChildren(family, issue.key);
     record.estimatedDevelopmentHours = rolled.development;
     record.estimatedTestingHours = rolled.testing;
+    record.actualDevelopmentHours = rolled.developmentActual;
+    record.actualTestingHours = rolled.testingActual;
+    record.actualReviewHours = rolled.review;
   }
   return {
     key: record.key,
@@ -52,6 +55,9 @@ export const detailPatchFromIssue = (
     sprintNames: record.sprintNames,
     estimatedDevelopmentHours: record.estimatedDevelopmentHours,
     estimatedTestingHours: record.estimatedTestingHours,
+    actualDevelopmentHours: record.actualDevelopmentHours,
+    actualTestingHours: record.actualTestingHours,
+    actualReviewHours: record.actualReviewHours,
     sprintStarted: record.sprintStarted,
     sprintCompleted: record.sprintCompleted,
     carriedOver: record.carriedOver,

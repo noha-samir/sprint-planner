@@ -15,7 +15,7 @@ export const PRESETS: Array<{ id: DeliveryPreset; label: string; hint: string }>
 export const DETAIL_BATCH = 40;
 
 /** A sortable column of the delivery table. */
-export type SortKey = "name" | "epic" | "type" | "status" | "rollout" | "hours" | "sprints" | "schedule" | "release";
+export type SortKey = "name" | "epic" | "type" | "status" | "rollout" | "hours" | "actual" | "sprints" | "schedule" | "release";
 
 /** A summary card that filters the delivery table. */
 export type SummaryFilter = "total" | "worked" | "released" | "in-progress" | "blocked" | "cancelled";

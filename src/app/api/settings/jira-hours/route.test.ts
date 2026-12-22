@@ -26,6 +26,7 @@ vi.mock("@/lib/settings/jiraHoursRulesStore", () => ({
 const stored: JiraHoursRules = {
   fieldIds: { developmentActual: "customfield_20001", testingActual: "", reviewTime: "" },
   neededFor: { ...EMPTY_JIRA_HOURS_RULES.neededFor, developmentActual: ["Ready for Review"] },
+  reviewEstimatePercent: 10,
 };
 
 const put = (body: unknown) => PUT(apiRequest("/api/settings/jira-hours", { method: "PUT", body }));

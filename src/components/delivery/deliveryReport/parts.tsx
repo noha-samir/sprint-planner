@@ -1,7 +1,11 @@
-/** Delivery report table pieces: the loading spinner and the row for one ticket. */
+/** Delivery report table pieces: the loading spinner, the over/under badge and the row for one ticket. */
 import {
-  addHours,
+  actualTotalHours,
+  expectedReviewHours,
+  expectedTotalHours,
   formatDeliveryReleaseDate,
+  hoursOverEstimate,
+  hoursOverEstimateText,
   PRODUCTION_ROLLOUT_LABEL,
   sprintScheduleLabel,
   type DeliveryRecord,
@@ -13,18 +17,47 @@ export const Spinner = () => (
   <span className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-slate-300 border-t-slate-700" aria-label="Loading" />
 );
 
-/** One delivery table row: ticket, epic, type, status, rollout, hours, sprints, schedule and release date. */
+/**
+ * Actual minus estimated as a small badge: over in red, under in green, "-" when either side is missing.
+ * @param difference - From hoursOverEstimate.
+ */
+export const HoursDifference = ({ difference }: { difference: number | null }) => {
+  const text = hoursOverEstimateText(difference);
+  if (difference == null) return <span className="text-slate-400" data-hover-hint="No difference: the estimated or the actual total is empty.">-</span>;
+  const tone =
+    difference > 0
+      ? "bg-rose-500/10 text-rose-700"
+      : difference < 0
+        ? "bg-emerald-500/10 text-emerald-700"
+        : "bg-slate-500/10 text-slate-600";
+  return (
+    <span
+      className={`inline-block whitespace-nowrap rounded-full px-1.5 text-[11px] font-semibold ${tone}`}
+      data-hover-hint={difference > 0 ? "Actual total is over the estimated total." : difference < 0 ? "Actual total is under the estimated total." : "Actual total equals the estimated total."}
+    >
+      {text}
+    </span>
+  );
+};
+
+/** One delivery table row: ticket, epic, type, status, rollout, estimated and actual hours, sprints, schedule and release date. */
 export const RecordRows = ({
   record,
   hoursPending,
   siteUrl,
   number,
+  reviewPercent,
 }: {
   record: DeliveryRecord;
   hoursPending: boolean;
   siteUrl?: string;
   number: number;
+  /** Expected review as a percentage of the development estimate. */
+  reviewPercent: number;
 }) => {
+  const reviewExpected = expectedReviewHours(record.estimatedDevelopmentHours, reviewPercent);
+  const estimatedTotal = expectedTotalHours(record, reviewPercent);
+  const actualTotal = actualTotalHours(record);
   const href = ticketHref(siteUrl, record.key);
   const name = record.name.trim();
   const title = (
@@ -93,7 +126,7 @@ export const RecordRows = ({
     </td>
     <td
       className="px-3 py-2"
-      data-hover-hint={`Estimated hours, not hours worked. Development estimate ${hoursText(record.estimatedDevelopmentHours, false)}. Testing estimate ${hoursText(record.estimatedTestingHours, false)}. When this ticket's own field is empty, the number is the sum of its children in this squad. An empty field is -.`}
+      data-hover-hint={`Estimated hours, not hours worked. Development estimate ${hoursText(record.estimatedDevelopmentHours, false)}. Testing estimate ${hoursText(record.estimatedTestingHours, false)}. Review expected ${hoursText(reviewExpected, false)} (${reviewPercent}% of the development estimate). When this ticket's own field is empty, the number is the sum of its children in this squad. An empty field is -.`}
     >
       {hoursPending ? (
         <Spinner />
@@ -102,8 +135,26 @@ export const RecordRows = ({
           <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">Estimated</div>
           <div>Dev {hoursText(record.estimatedDevelopmentHours, false)}</div>
           <div>Test {hoursText(record.estimatedTestingHours, false)}</div>
-          <div className="font-semibold">
-            Total {hoursText(addHours(record.estimatedDevelopmentHours, record.estimatedTestingHours), false)}
+          <div>Review {hoursText(reviewExpected, false)}</div>
+          <div className="font-semibold">Total {hoursText(estimatedTotal, false)}</div>
+        </>
+      )}
+    </td>
+    <td
+      className="px-3 py-2"
+      data-hover-hint={`Actual hours from Jira. Development ${hoursText(record.actualDevelopmentHours ?? null, false)}, testing ${hoursText(record.actualTestingHours ?? null, false)}, review ${hoursText(record.actualReviewHours ?? null, false)}. When this ticket's own field is empty, the number is the sum of its children in this squad. An empty field is -.`}
+    >
+      {hoursPending ? (
+        <Spinner />
+      ) : (
+        <>
+          <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">Actual</div>
+          <div>Dev {hoursText(record.actualDevelopmentHours ?? null, false)}</div>
+          <div>Test {hoursText(record.actualTestingHours ?? null, false)}</div>
+          <div>Review {hoursText(record.actualReviewHours ?? null, false)}</div>
+          <div className="font-semibold">Total {hoursText(actualTotal, false)}</div>
+          <div className="mt-0.5">
+            <HoursDifference difference={hoursOverEstimate(estimatedTotal, actualTotal)} />
           </div>
         </>
       )}

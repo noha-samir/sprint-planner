@@ -184,7 +184,7 @@ export function HelpDocs() {
             <strong>Push to Jira.</strong> {PUSH_ACTION_HINT} {PUSH_CREATES_NOTE} A Technical Task does not
             get those subtasks; its Development estimate stays on the story. An existing subtask for the same
             person is updated instead of creating another one. When a status change needs hours Jira has empty (set
-            by the super admin under Squad → Sprint settings → Jira hours on status changes), a dialog asks for them
+            by the super admin under Squad → Sprint settings → Jira hours fields), a dialog asks for them
             per story and sub-task: Push with these hours, Push without hours, or Cancel. A story&apos;s actual and
             review hours are the sum of its sub-tasks, filled for you. When Jira refuses a change, the result shows
             Jira&apos;s own reason. A story whose Squad field in Jira names another squad is not pushed.
@@ -356,10 +356,17 @@ export function HelpDocs() {
             Done Bug, Production Bug, Task, Technical Task, or Spike.
           </li>
           <li>
-            The hours are <strong>estimated</strong> hours: the Development and Testing estimate fields, not hours
-            worked (the column, the totals and the Excel say &quot;Estimated&quot; / &quot;Est.&quot;). Dev is the development
-            estimate. Test is the testing estimate. Total is those two added. An empty field is -, not zero. Each story
-            keeps its own hours. Logged work (worklogs) is not read.
+            <strong>Estimated hours</strong> are the Development and Testing estimate fields. Jira has no review
+            estimate, so Review is expected as a share of the development estimate (10% unless the super admin changes
+            it under Squad → Sprint settings → Jira hours fields). Estimated total = dev + test + review.
+          </li>
+          <li>
+            <strong>Actual hours</strong>, in the next column, are the Development Actual, Testing Actual and Review
+            Time fields (their ids are set under Sprint settings → Jira hours fields). Actual total = dev + test +
+            review. Each row and the totals at the top show the difference: <strong>+N h over</strong> (red) when the
+            actual total is above the estimated total, <strong>−N h under</strong> (green) when it is below. The Excel
+            has the same columns. An empty field is -, not zero; when a ticket&apos;s own field is empty, its hours are
+            the sum of its children in this squad. Logged work (worklogs) is not read.
           </li>
           <li>Durations are calendar days. Export Excel is optional and downloads only when you click it.</li>
         </ul>

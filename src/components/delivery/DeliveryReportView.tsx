@@ -2,12 +2,12 @@
 
 /** Delivery report view for the open squad. */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { applyDeliveryDetails, addHours, DELIVERY_ESTIMATE_NOTE, compareDeliveryList, compareDeliveryRecords, settleDeliveryRows, shareOfTotal, scheduleShareCounts, sprintScheduleLabel, summarizeDeliveryRecords, type DeliveryDetailPatch, type DeliveryPreset, type DeliveryRecord, type DeliveryReport } from "@/lib/tracker/shared";
+import { actualTotalHours, applyDeliveryDetails, addHours, DELIVERY_ACTUAL_NOTE, DELIVERY_ESTIMATE_NOTE, expectedReviewHours, expectedTotalHours, hoursOverEstimate, reviewPercentOf, compareDeliveryList, compareDeliveryRecords, settleDeliveryRows, shareOfTotal, scheduleShareCounts, sprintScheduleLabel, summarizeDeliveryRecords, type DeliveryDetailPatch, type DeliveryPreset, type DeliveryRecord, type DeliveryReport } from "@/lib/tracker/shared";
 import { usePlannerStore } from "@/store/usePlannerStore";
 import { DETAIL_BATCH_GUESS_MS, deliveryRemaining, listEstimateMs } from "./deliveryLoadClock";
 import { ReplaceReportDialog, ReportInfo, ReportLoadingDialog } from "./deliveryReport/dialogs";
 import { customSpanError, DETAIL_BATCH, hoursText, PRESETS, type SortKey, type SummaryFilter } from "./deliveryReport/helpers";
-import { RecordRows, Spinner } from "./deliveryReport/parts";
+import { HoursDifference, RecordRows, Spinner } from "./deliveryReport/parts";
 
 /**
  * Squad delivery report. Nothing is read from Jira until Get report is clicked.
@@ -171,6 +171,7 @@ export function DeliveryReportView() {
     }
   };
 
+  const reviewPercent = reviewPercentOf(report);
   const rows = useMemo(() => {
     const source = report?.records ?? [];
     const filtered = source.filter((record) => {
@@ -192,7 +193,8 @@ export function DeliveryReportView() {
       if (sortKey === "type") return record.recordType;
       if (sortKey === "status") return record.jiraStatus.toLowerCase();
       if (sortKey === "rollout") return record.productionRollout ?? "";
-      if (sortKey === "hours") return addHours(record.estimatedDevelopmentHours, record.estimatedTestingHours) ?? -1;
+      if (sortKey === "hours") return expectedTotalHours(record, reviewPercent) ?? -1;
+      if (sortKey === "actual") return actualTotalHours(record) ?? -1;
       if (sortKey === "sprints") return record.sprintCount;
       if (sortKey === "schedule") {
         const label = sprintScheduleLabel(record.sprintCount, record.productionRollout === "fully");
@@ -214,7 +216,7 @@ export function DeliveryReportView() {
       const compared = typeof a === "number" && typeof b === "number" ? (a - b) * direction : String(a).localeCompare(String(b)) * direction;
       return compared === 0 ? left.key.localeCompare(right.key) : compared;
     });
-  }, [report, sortAsc, sortKey, summaryFilter]);
+  }, [report, reviewPercent, sortAsc, sortKey, summaryFilter]);
 
   const toggleSort = (key: SortKey) => {
     if (sortKey === key) {
@@ -252,7 +254,12 @@ export function DeliveryReportView() {
             sprints: summary?.sprintCount ?? 0,
             estimatedDevHours: visibleDevHours,
             estimatedTestHours: visibleTestHours,
-            totalEstimatedHours: addHours(visibleDevHours, visibleTestHours),
+            estimatedReviewHours: visibleReviewExpected,
+            totalEstimatedHours: visibleEstimatedTotal,
+            actualDevHours: visibleDevActual,
+            actualTestHours: visibleTestActual,
+            actualReviewHours: visibleReviewActual,
+            totalActualHours: visibleActualTotal,
           },
         }),
       });
@@ -312,6 +319,13 @@ export function DeliveryReportView() {
   });
   const visibleDevHours = hourRows.reduce<number | null>((total, record) => addHours(total, record.estimatedDevelopmentHours), null);
   const visibleTestHours = hourRows.reduce<number | null>((total, record) => addHours(total, record.estimatedTestingHours), null);
+  const visibleReviewExpected = expectedReviewHours(visibleDevHours, reviewPercent);
+  const visibleEstimatedTotal = addHours(addHours(visibleDevHours, visibleTestHours), visibleReviewExpected);
+  const visibleDevActual = hourRows.reduce<number | null>((total, record) => addHours(total, record.actualDevelopmentHours ?? null), null);
+  const visibleTestActual = hourRows.reduce<number | null>((total, record) => addHours(total, record.actualTestingHours ?? null), null);
+  const visibleReviewActual = hourRows.reduce<number | null>((total, record) => addHours(total, record.actualReviewHours ?? null), null);
+  const visibleActualTotal = addHours(addHours(visibleDevActual, visibleTestActual), visibleReviewActual);
+  const visibleDifference = hoursOverEstimate(visibleEstimatedTotal, visibleActualTotal);
   const count = (value: number | undefined): string => (summary ? String(value ?? 0) : "0");
   const statusCount = (status: "blocked" | "cancelled"): string =>
     report ? String(report.records.filter((record) => record.deliveryStatus === status).length) : "0";
@@ -330,10 +344,37 @@ export function DeliveryReportView() {
     { label: "Not on production", tip: "Share of the total tickets with one sprint that are not fully on production.", count: schedule.notOnProduction },
     { label: "No sprint", tip: "Share of the total tickets that Jira has in no sprint.", count: schedule.noSprint },
   ];
-  const totals: Array<{ label: string; tip: string; value: string; pending: boolean }> = [
-    { label: "Est. dev hours", tip: "Estimated: the Development estimate field for the rows you are looking at (not hours worked). An empty field is skipped.", value: summary ? hoursText(visibleDevHours, false) : "-", pending: countsPending },
-    { label: "Est. test hours", tip: "Estimated: the Testing estimate field for the rows you are looking at (not hours worked). An empty field is skipped.", value: summary ? hoursText(visibleTestHours, false) : "-", pending: countsPending },
-    { label: "Est. total hours", tip: "Estimated: development estimate plus testing estimate for the rows you are looking at (not hours worked).", value: summary ? hoursText(addHours(visibleDevHours, visibleTestHours), false) : "-", pending: countsPending },
+  const hoursValue = (value: number | null) => (summary ? hoursText(value, false) : "-");
+  const totals: Array<{
+    label: string;
+    tip: string;
+    parts: Array<{ label: string; value: string; tip: string }>;
+    difference?: number | null;
+    pending: boolean;
+  }> = [
+    {
+      label: "Estimated hours",
+      tip: `Estimated, not hours worked, for the rows you are looking at. Dev and Test are the estimate fields; Review is expected as ${reviewPercent}% of the development estimate; Total is the three added. An empty field is skipped.`,
+      parts: [
+        { label: "Dev", value: hoursValue(visibleDevHours), tip: "Development estimate." },
+        { label: "Test", value: hoursValue(visibleTestHours), tip: "Testing estimate." },
+        { label: `Review (${reviewPercent}%)`, value: hoursValue(visibleReviewExpected), tip: `Expected review: ${reviewPercent}% of the development estimate. A super admin changes the share under Sprint settings → Jira hours fields.` },
+        { label: "Total", value: hoursValue(visibleEstimatedTotal), tip: "Dev + test + review estimated." },
+      ],
+      pending: countsPending,
+    },
+    {
+      label: "Actual hours",
+      tip: "Actual hours from Jira for the rows you are looking at: Development Actual, Testing Actual and Review Time. Total is the three added; the difference compares it with the estimated total. An empty field is skipped.",
+      parts: [
+        { label: "Dev", value: hoursValue(visibleDevActual), tip: "Development Actual in Hours." },
+        { label: "Test", value: hoursValue(visibleTestActual), tip: "Testing Actual in Hours." },
+        { label: "Review", value: hoursValue(visibleReviewActual), tip: "Review Time in Hours." },
+        { label: "Total", value: hoursValue(visibleActualTotal), tip: "Dev + test + review actual." },
+      ],
+      difference: summary ? visibleDifference : null,
+      pending: countsPending || hoursPending,
+    },
   ];
   const summaryButton = (card: (typeof filters)[number]) => {
     const selected = summary != null && summaryFilter === card.id;
@@ -518,12 +559,24 @@ export function DeliveryReportView() {
           <div
             key={card.label}
             className="flex h-full min-h-0 w-full min-w-0 flex-col justify-center overflow-hidden rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5"
-            style={{ gridColumn: `${2 + index * 5} / span 5`, gridRow: "2" }}
+            style={{ gridColumn: index === 0 ? "2 / span 7" : "9 / span 8", gridRow: "2" }}
             data-hover-hint={card.tip}
           >
             <div className="truncate text-[11px] font-semibold uppercase tracking-wide text-slate-500">{card.label}</div>
-            <div className="mt-0.5 flex h-5 items-center text-sm font-semibold tabular-nums text-slate-700">
-              {card.pending ? <Spinner /> : card.value}
+            <div className="mt-0.5 flex h-5 items-center gap-x-4 overflow-hidden whitespace-nowrap text-sm tabular-nums text-slate-700">
+              {card.pending ? (
+                <Spinner />
+              ) : (
+                <>
+                  {card.parts.map((part) => (
+                    <span key={part.label} data-hover-hint={part.tip}>
+                      <span className="text-slate-500">{part.label}</span>{" "}
+                      <span className={part.label === "Total" ? "font-bold text-slate-900" : "font-semibold"}>{part.value}</span>
+                    </span>
+                  ))}
+                  {card.difference !== undefined ? <HoursDifference difference={card.difference} /> : null}
+                </>
+              )}
             </div>
           </div>
         ))}
@@ -533,14 +586,15 @@ export function DeliveryReportView() {
         <table className="w-full table-fixed text-left text-[13px]">
           <colgroup>
             <col className="w-[4%]" />
-            <col className="w-[22%]" />
-            <col className="w-[18%]" />
+            <col className="w-[20%]" />
+            <col className="w-[15%]" />
+            <col className="w-[7%]" />
+            <col className="w-[8%]" />
             <col className="w-[8%]" />
             <col className="w-[9%]" />
             <col className="w-[10%]" />
-            <col className="w-[9%]" />
             <col className="w-[5%]" />
-            <col className="w-[9%]" />
+            <col className="w-[8%]" />
             <col className="w-[6%]" />
           </colgroup>
           <thead className="sticky top-0 bg-slate-100 text-[11px] font-semibold uppercase tracking-wide text-slate-600">
@@ -554,6 +608,7 @@ export function DeliveryReportView() {
                   ["status", "Status", "The status Jira has on this ticket now."],
                   ["rollout", "On production", "Fully when this ticket is in Production, Released, or Closed. A Bug, Production Bug, Task, Technical Task, or Spike is fully on production when it is Done. A subtask is not listed when its parent is in this squad."],
                   ["hours", "Estimated hours", DELIVERY_ESTIMATE_NOTE],
+                  ["actual", "Actual hours", DELIVERY_ACTUAL_NOTE],
                   ["sprints", "Sprints", "Every sprint Jira still has on this ticket."],
                   ["schedule", "Schedule", "No sprint when Jira has none. Not on production when there is one sprint and the ticket is not fully on production. On time when there is one sprint and it is fully on production. Carried over when there is more than one sprint."],
                   ["release", "Release date", "The day it moved to Production, Released, or Closed. A Done Bug, Production Bug, Task, Technical Task, or Spike uses the day it moved to Done. Closing after that keeps the earlier day. A subtask kept because its parent is another squad uses the parent's release day."],
@@ -570,12 +625,19 @@ export function DeliveryReportView() {
           </thead>
           <tbody className="divide-y divide-slate-200">
             {rows.map((record, index) => (
-              <RecordRows key={record.key} record={record} hoursPending={hoursPending} siteUrl={report?.siteUrl} number={index + 1} />
+              <RecordRows
+                key={record.key}
+                record={record}
+                hoursPending={hoursPending}
+                siteUrl={report?.siteUrl}
+                number={index + 1}
+                reviewPercent={reviewPercent}
+              />
             ))}
             {!loadingList && rows.length === 0 ? (
               <tr>
                 <td
-                  colSpan={10}
+                  colSpan={11}
                   className="px-3 py-6 text-sm text-slate-500"
                   data-hover-hint={
                     report

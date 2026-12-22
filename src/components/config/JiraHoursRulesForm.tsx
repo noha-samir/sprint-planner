@@ -1,10 +1,10 @@
 "use client";
 
 /**
- * Squad → Sprint settings (J-1): the Jira hours fields that status changes need, shared by every squad. For each
- * field, the statuses Jira won't move an issue into while it is empty; Push asks for those hours first. The actual
- * and review fields take their Jira field id here; the estimates use each squad's own ids (Squad → Jira fields).
- * Everyone sees it; a super admin edits it.
+ * Squad → Sprint settings (J-1, J-2): the Jira hours fields, shared by every squad. For each field, the statuses Jira
+ * won't move an issue into while it is empty; Push asks for those hours first. The actual and review fields take their
+ * Jira field id here (Delivery reads the actual hours from them); the estimates use each squad's own ids (Squad → Jira
+ * fields). The expected review time is a share of the development estimate. Everyone sees it; a super admin edits it.
  */
 import { useEffect, useState } from "react";
 import {
@@ -79,6 +79,11 @@ export function JiraHoursRulesForm({ canEdit }: { canEdit: boolean }) {
       : [...current, status];
     setEdits({ ...base, neededFor: { ...base.neededFor, [key]: next } });
   };
+  const setReviewPercent = (value: string) => {
+    const base = rules ?? EMPTY_JIRA_HOURS_RULES;
+    const percent = value.trim() === "" ? Number.NaN : Number(value);
+    setEdits({ ...base, reviewEstimatePercent: Number.isFinite(percent) ? percent : -1 });
+  };
 
   const save = async () => {
     if (!rules) return;
@@ -94,7 +99,7 @@ export function JiraHoursRulesForm({ canEdit }: { canEdit: boolean }) {
       if (!response.ok) throw new Error(body.error ?? "Could not save the Jira hours settings.");
       setSaved(normalizeJiraHoursRules(body));
       setEdits(null);
-      setMessage({ tone: "success", text: "Saved. Every squad's next Push uses these." });
+      setMessage({ tone: "success", text: "Saved. Every squad's next Push and Delivery report use these." });
     } catch (error) {
       setMessage({ tone: "error", text: error instanceof Error ? error.message : "Could not save the Jira hours settings." });
     } finally {
@@ -106,20 +111,22 @@ export function JiraHoursRulesForm({ canEdit }: { canEdit: boolean }) {
     <SettingsSection
       id="jira-hours"
       icon="⏱️"
-      title="Jira hours on status changes"
+      title="Jira hours fields"
       scope="all"
       canEdit={canEdit}
       editNote="Set by a super admin."
       dirty={dirty}
       summary={
-        rules ? (ruleCount > 0 ? `${ruleCount} of ${JIRA_HOURS_FIELDS.length} fields needed on status changes` : "None set: Push doesn't ask for hours") : "Loading…"
+        rules
+          ? `${ruleCount > 0 ? `${ruleCount} of ${JIRA_HOURS_FIELDS.length} fields needed on status changes` : "Push doesn't ask for hours"} · review ${rules.reviewEstimatePercent}% of dev`
+          : "Loading…"
       }
     >
       <p className="text-[13px] text-slate-600">
         Jira won&apos;t move a story or sub-task into some statuses while an hours field is empty. Tick those statuses
         here: before a Push, the planner asks for the empty hours and sends them with the status change. A story&apos;s
         actual and review hours are the sum of its sub-tasks. The estimate fields use each squad&apos;s own Jira field
-        ids (Squad → Jira fields).
+        ids (Squad → Jira fields). The Delivery report reads the actual and review hours from the same fields.
       </p>
       {loadError ? <p className="text-sm text-rose-700">{loadError}</p> : null}
       {rules ? (
@@ -190,6 +197,25 @@ export function JiraHoursRulesForm({ canEdit }: { canEdit: boolean }) {
               })}
             </tbody>
           </table>
+          <label className="flex flex-wrap items-center gap-2 border-t border-slate-200 px-2 py-2 text-sm text-slate-700">
+            <span className="font-medium text-slate-800">Expected review time</span>
+            <input
+              type="number"
+              className="field-input w-20"
+              aria-label="Expected review time, percent of the development estimate"
+              min={0}
+              max={100}
+              step={1}
+              disabled={!canEdit}
+              value={rules.reviewEstimatePercent < 0 ? "" : rules.reviewEstimatePercent}
+              onChange={(event) => setReviewPercent(event.target.value)}
+            />
+            <span>% of the development estimate</span>
+            <span className="text-[12px] text-slate-500">
+              Jira has no review estimate field, so the Delivery report expects this share of each ticket&apos;s
+              Development Estimate.
+            </span>
+          </label>
           {dirty && problems.length > 0 ? <p className="px-2 py-2 text-sm text-rose-700">{problems.join(" ")}</p> : null}
         </div>
       ) : loadError ? null : (

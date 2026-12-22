@@ -42,6 +42,7 @@ const RULES: JiraHoursRules = {
     testingActual: ["Staging", "Production", "Done"],
     reviewTime: ["Ready for Testing", "Production", "Done"],
   },
+  reviewEstimatePercent: 10,
 };
 
 const task = (patch: Partial<Task> = {}): Task => ({

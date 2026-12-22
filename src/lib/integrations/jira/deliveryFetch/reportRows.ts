@@ -1,6 +1,6 @@
 /** Delivery report row helpers: epic children pulled into the search, and list rows with their period flags cleared. */
 import type { JiraApiCredentials } from "../credentials";
-import { excludedDeliveryTypeJql, type DeliveryRecord } from "../deliveryReport";
+import { excludedDeliveryTypeJql, type DeliveryHoursFieldIds, type DeliveryRecord } from "../deliveryReport";
 import { searchShells, type IssueShell } from "./shells";
 
 /**
@@ -27,16 +27,14 @@ export const clearPeriodFlags = (record: DeliveryRecord): DeliveryRecord => ({
  * Children keep their own status, dates, and hours. The epic itself is not a report row.
  * @param credentials - Signed-in Jira credentials.
  * @param known - Issues already found. Children are added here.
- * @param developmentFieldId - Development estimate field.
- * @param testingFieldId - Testing estimate field.
+ * @param hoursFields - Estimate and actual hours fields to read.
  * @param squadClause - Squad JQL, so another squad's children are not pulled in.
  * @param squadGate - Drops a child whose Squad field is empty or a different squad.
  */
 export const expandEpicChildren = async (
   credentials: JiraApiCredentials,
   known: Map<string, IssueShell>,
-  developmentFieldId: string,
-  testingFieldId: string,
+  hoursFields: DeliveryHoursFieldIds,
   squadClause: string,
   squadGate: { fieldId: string; optionId: string; source: "squad-search" | "parent-check" } | undefined,
   excludedIssueTypes: readonly string[],
@@ -53,8 +51,7 @@ export const expandEpicChildren = async (
       const found = await searchShells(
         credentials,
         `parent in (${chunk.join(", ")}) AND ${squadClause} AND issuetype not in subTaskIssueTypes() AND ${excludedDeliveryTypeJql(excludedIssueTypes)} ORDER BY key ASC`,
-        developmentFieldId,
-        testingFieldId,
+        hoursFields,
         undefined,
         squadGate,
         false,
