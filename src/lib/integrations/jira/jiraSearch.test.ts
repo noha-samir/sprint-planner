@@ -35,22 +35,22 @@ describe("searchJqlIssues", () => {
       if (!body.nextPageToken) {
         return {
           ok: true,
-          json: async () => ({ issues: [{ key: "BR-1" }], nextPageToken: "page-2" }),
+          json: async () => ({ issues: [{ key: "ABC-1" }], nextPageToken: "page-2" }),
         };
       }
       return {
         ok: true,
-        json: async () => ({ issues: [{ key: "BR-2" }] }),
+        json: async () => ({ issues: [{ key: "ABC-2" }] }),
       };
     });
     vi.stubGlobal("fetch", fetchMock);
 
     const issues = await searchJqlIssues(
       { siteUrl: "https://test.atlassian.net", email: "a@b.co", apiToken: "x" },
-      'project = "BR"',
+      'project = "ABC"',
       50,
     );
-    expect(issues?.map((issue) => issue.key)).toEqual(["BR-1", "BR-2"]);
+    expect(issues?.map((issue) => issue.key)).toEqual(["ABC-1", "ABC-2"]);
     expect(fetchMock).toHaveBeenCalledTimes(2);
     vi.unstubAllGlobals();
   });
@@ -66,7 +66,7 @@ describe("searchJqlIssues", () => {
     await expect(
       searchJqlIssues(
         { siteUrl: "https://test.atlassian.net", email: "a@b.co", apiToken: "x" },
-        'project = "BR"',
+        'project = "ABC"',
         50,
       ),
     ).resolves.toBeNull();

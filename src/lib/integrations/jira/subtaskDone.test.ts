@@ -31,7 +31,7 @@ const task = (subtasks: NonNullable<Task["jira"]>["subtasks"]): Task =>
     bufferHours: 0,
     carryToNextSprint: false,
     status: "Production",
-    jira: { parentIssueKey: "BR-1", lastPushedAt: null, subtasks },
+    jira: { parentIssueKey: "ABC-1", lastPushedAt: null, subtasks },
   }) as Task;
 
 describe("markSubtasksDone", () => {
@@ -42,10 +42,10 @@ describe("markSubtasksDone", () => {
 
     const updated = markSubtasksDone(
       task([
-        { key: "BR-2", role: "fe", assigneeName: "Jordan", hours: 4, status: "In Progress" },
-        { key: "BR-3", role: "be", assigneeName: "Quinn", hours: 2, status: "Done" },
-        { key: "BR-4", role: "fe", assigneeName: "Quinn", hours: 1, status: "Cancelled" },
-        { key: "BR-5", role: "ios", assigneeName: "Avery", hours: 3 },
+        { key: "ABC-2", role: "fe", assigneeName: "Jordan", hours: 4, status: "In Progress" },
+        { key: "ABC-3", role: "be", assigneeName: "Quinn", hours: 2, status: "Done" },
+        { key: "ABC-4", role: "fe", assigneeName: "Quinn", hours: 1, status: "Cancelled" },
+        { key: "ABC-5", role: "ios", assigneeName: "Avery", hours: 3 },
       ]),
     );
 

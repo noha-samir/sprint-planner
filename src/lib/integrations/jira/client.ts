@@ -168,7 +168,7 @@ export const createJiraSubtask = async (
 /**
  * Read one field from a Jira issue.
  * @param credentials - Jira API credentials of the signed-in user.
- * @param issueKey - Issue key, e.g. BR-1.
+ * @param issueKey - Issue key, e.g. ABC-1.
  * @param fieldId - Field id, e.g. customfield_10005.
  * @returns The raw field value, or null when the field is empty or not configured.
  */

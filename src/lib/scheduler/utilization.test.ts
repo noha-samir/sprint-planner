@@ -79,11 +79,11 @@ describe("computeSprintUtilizationFromTasks", () => {
           feHours: 10,
           jiraAssigneeName: "Off Roster",
           jira: {
-            parentIssueKey: "BR-1",
+            parentIssueKey: "ABC-1",
             lastPushedAt: null,
             subtasks: [
-              { key: "BR-2", role: "be", assigneeName: "BE-1", hours: 6 },
-              { key: "BR-3", role: "fe", assigneeName: "FE-1", hours: 4 },
+              { key: "ABC-2", role: "be", assigneeName: "BE-1", hours: 6 },
+              { key: "ABC-3", role: "fe", assigneeName: "FE-1", hours: 4 },
             ],
           },
         }),

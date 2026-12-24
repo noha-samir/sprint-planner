@@ -22,7 +22,7 @@ describe("isActionFailureMessage", () => {
         'FE subtask KEY: Jira assignee "X" is not on the Resources roster (or assignee map)',
       ),
     ).toBe(true);
-    expect(isActionFailureMessage("Status sync failed for BR-1: timeout")).toBe(true);
+    expect(isActionFailureMessage("Status sync failed for XYZ-1: timeout")).toBe(true);
     expect(isActionFailureMessage("Parent Dev 8h — no role subtasks")).toBe(true);
   });
 

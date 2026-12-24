@@ -26,12 +26,12 @@ describe("existingIssueKeySet", () => {
   it("collects keys from browse URLs and raw keys", () => {
     expect(
       existingIssueKeySet([
-        "https://example.atlassian.net/browse/BR-1",
-        "BR-2",
+        "https://example.atlassian.net/browse/ABC-1",
+        "ABC-2",
         "",
         "not-a-key",
       ]),
-    ).toEqual(new Set(["BR-1", "BR-2"]));
+    ).toEqual(new Set(["ABC-1", "ABC-2"]));
   });
 });
 
@@ -66,14 +66,14 @@ describe("buildEmStoryDiscoveryJql", () => {
     ).toBeNull();
     expect(
       buildEmStoryDiscoveryJql({
-        projectKey: "BR",
+        projectKey: "ABC",
         squadFieldId: "",
         squadOptionId: "",
       }),
     ).toBeNull();
     expect(
       buildEmStoryDiscoveryJql({
-        projectKey: "BR",
+        projectKey: "ABC",
         squadFieldId: "customfield_10001",
         squadOptionId: "",
       }),
@@ -87,7 +87,7 @@ describe("buildEmStoryDiscoveryJql", () => {
     expect(emAssignedBacklogClause("em-1")).toContain(quoteJql("Ready for Development"));
     expect(
       buildEmAssignedBacklogJql({
-        projectKey: "BR",
+        projectKey: "ABC",
         squadFieldId: "customfield_10001",
         squadOptionId: "10001",
         emAccountId: "em-1",
@@ -95,7 +95,7 @@ describe("buildEmStoryDiscoveryJql", () => {
     ).toContain("sprint is EMPTY AND assignee = \"em-1\"");
     expect(
       buildEmAssignedBacklogJql({
-        projectKey: "BR",
+        projectKey: "ABC",
         squadFieldId: "customfield_10001",
         squadOptionId: "10001",
       }),
@@ -105,12 +105,12 @@ describe("buildEmStoryDiscoveryJql", () => {
   it("filters by squad option only", () => {
     expect(
       buildEmStoryDiscoveryJql({
-        projectKey: "br",
+        projectKey: "abc",
         squadFieldId: "customfield_10001",
         squadOptionId: "10001",
       }),
     ).toBe(
-      `project = "BR" AND issuetype not in subTaskIssueTypes() AND issuetype != Epic AND status != Discoped AND ${sprintAwareClause} AND cf[10001] = "10001" ORDER BY key ASC`,
+      `project = "ABC" AND issuetype not in subTaskIssueTypes() AND issuetype != Epic AND status != Discoped AND ${sprintAwareClause} AND cf[10001] = "10001" ORDER BY key ASC`,
     );
   });
 });
@@ -123,30 +123,30 @@ describe("discoverEmStoriesFromJira", () => {
         ok: true,
         json: async () => ({
           issues: [
-            { key: "BR-1", fields: { summary: "Already here" } },
-            { key: "BR-2", fields: { summary: "New story", issuetype: { subtask: false } } },
-            { key: "BR-3", fields: { summary: "Child", issuetype: { subtask: true } } },
+            { key: "ABC-1", fields: { summary: "Already here" } },
+            { key: "ABC-2", fields: { summary: "New story", issuetype: { subtask: false } } },
+            { key: "ABC-3", fields: { summary: "Child", issuetype: { subtask: true } } },
           ],
         }),
       })),
     );
     const config = defaultSquadJiraConfig();
-    config.projectKey = "BR";
+    config.projectKey = "ABC";
     config.subtaskSquadFieldId = "customfield_10001";
     config.subtaskSquadOptionId = "10001";
     const result = await discoverEmStoriesFromJira(
       { siteUrl: "https://example.atlassian.net", email: "a@b.co", apiToken: "x" },
       config,
-      new Set(["BR-1"]),
+      new Set(["ABC-1"]),
     );
-    expect(result.stories.map((story) => story.key)).toEqual(["BR-2"]);
+    expect(result.stories.map((story) => story.key)).toEqual(["ABC-2"]);
     const calls = vi.mocked(fetch).mock.calls;
     expect(calls).toHaveLength(1);
     expect(result.stories).toEqual([
       {
-        key: "BR-2",
+        key: "ABC-2",
         summary: "New story",
-        storyLink: "https://example.atlassian.net/browse/BR-2",
+        storyLink: "https://example.atlassian.net/browse/ABC-2",
         issueType: undefined,
         assigneeAccountId: null,
         estimateSeconds: null,
@@ -161,13 +161,13 @@ describe("discoverEmStoriesFromJira", () => {
       vi.fn(async (_url: string, init?: RequestInit) => {
         const body = JSON.parse(String(init?.body ?? "{}")) as { jql?: string };
         const issues = body.jql?.includes("sprint is EMPTY")
-          ? [{ key: "BR-9", fields: { summary: "Backlog", issuetype: { subtask: false }, assignee: { accountId: "em-1" } } }]
-          : [{ key: "BR-2", fields: { summary: "In sprint", issuetype: { subtask: false } } }];
+          ? [{ key: "ABC-9", fields: { summary: "Backlog", issuetype: { subtask: false }, assignee: { accountId: "em-1" } } }]
+          : [{ key: "ABC-2", fields: { summary: "In sprint", issuetype: { subtask: false } } }];
         return { ok: true, json: async () => ({ issues }) };
       }),
     );
     const config = defaultSquadJiraConfig();
-    config.projectKey = "BR";
+    config.projectKey = "ABC";
     config.subtaskSquadFieldId = "customfield_10001";
     config.subtaskSquadOptionId = "10001";
     const result = await discoverEmStoriesFromJira(
@@ -176,14 +176,14 @@ describe("discoverEmStoriesFromJira", () => {
       new Set(),
       "em-1",
     );
-    expect(result.stories.map((story) => story.key)).toEqual(["BR-2", "BR-9"]);
+    expect(result.stories.map((story) => story.key)).toEqual(["ABC-2", "ABC-9"]);
     vi.unstubAllGlobals();
   });
 
   it("reads every page Jira has: no 200-story cap, new stories after the 200th are found", async () => {
     // 350 matching stories in 4 pages; the first 300 are already on the board.
     const all = Array.from({ length: 350 }, (_, index) => ({
-      key: `BR-${index + 1}`,
+      key: `ABC-${index + 1}`,
       fields: { summary: `Story ${index + 1}`, issuetype: { subtask: false } },
     }));
     vi.stubGlobal(
@@ -196,7 +196,7 @@ describe("discoverEmStoriesFromJira", () => {
       }),
     );
     const config = defaultSquadJiraConfig();
-    config.projectKey = "BR";
+    config.projectKey = "ABC";
     config.subtaskSquadFieldId = "customfield_10001";
     config.subtaskSquadOptionId = "10001";
     const onBoard = new Set(all.slice(0, 300).map((issue) => issue.key));
@@ -206,8 +206,8 @@ describe("discoverEmStoriesFromJira", () => {
       onBoard,
     );
     expect(result.stories).toHaveLength(50);
-    expect(result.stories[0].key).toBe("BR-301");
-    expect(result.stories[49].key).toBe("BR-350");
+    expect(result.stories[0].key).toBe("ABC-301");
+    expect(result.stories[49].key).toBe("ABC-350");
     expect(result).not.toHaveProperty("truncated");
     expect(vi.mocked(fetch).mock.calls).toHaveLength(4);
     vi.unstubAllGlobals();

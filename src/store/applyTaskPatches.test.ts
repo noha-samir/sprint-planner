@@ -99,11 +99,11 @@ describe("applyTaskPatches", () => {
           ...makeTask("a"),
           status: "In Progress",
           jira: {
-            parentIssueKey: "BR-1",
+            parentIssueKey: "ABC-1",
             lastPushedAt: null,
             subtasks: [
-              { key: "BR-2", role: "fe", assigneeName: "Jordan", hours: 4, status: "In Progress" },
-              { key: "BR-3", role: "be", assigneeName: "Quinn", hours: 2, status: "Cancelled" },
+              { key: "ABC-2", role: "fe", assigneeName: "Jordan", hours: 4, status: "In Progress" },
+              { key: "ABC-3", role: "be", assigneeName: "Quinn", hours: 2, status: "Cancelled" },
             ],
           },
         },
@@ -113,17 +113,17 @@ describe("applyTaskPatches", () => {
     usePlannerStore.getState().updateTask("a", { status: "Production" });
 
     expect(usePlannerStore.getState().tasks[0]?.jira?.subtasks.map((row) => [row.key, row.status])).toEqual([
-      ["BR-2", "Done"],
-      ["BR-3", "Cancelled"],
+      ["ABC-2", "Done"],
+      ["ABC-3", "Cancelled"],
     ]);
   });
 
   it("keeps the subtask status a pull just read, even when that pull sets Production", () => {
     const jira = {
-      parentIssueKey: "BR-1",
+      parentIssueKey: "ABC-1",
       lastPushedAt: null,
       lastPulledAt: "2026-11-23T12:00:00.000Z",
-      subtasks: [{ key: "BR-2", role: "fe" as const, assigneeName: "Jordan", hours: 4, status: "In Progress" }],
+      subtasks: [{ key: "ABC-2", role: "fe" as const, assigneeName: "Jordan", hours: 4, status: "In Progress" }],
     };
     usePlannerStore.setState({
       tasks: [{ ...makeTask("a"), status: "In Progress", jira: { ...jira, lastPulledAt: null } }],
@@ -153,12 +153,12 @@ describe("applyTaskPatches", () => {
       { name: "Avery Chen", type: "OtherSquad" },
     ];
     const linkedTask = (): Task => {
-      const task = { ...makeTask("a"), storyLink: "https://example.atlassian.net/browse/BR-1", beHours: 11 };
+      const task = { ...makeTask("a"), storyLink: "https://example.atlassian.net/browse/ABC-1", beHours: 11 };
       task.beDevs = ["Parker Quinn"];
       return task;
     };
     const jiraWithOtherSquadDev = (task: Task): Task["jira"] => ({
-      parentIssueKey: "BR-1",
+      parentIssueKey: "ABC-1",
       lastPushedAt: null,
       lastPulledAt: null,
       subtasks: [],

@@ -36,9 +36,9 @@ vi.mock("./discoverSubtasks", async () => {
   return {
     ...actual,
     listParentSubtasks: vi.fn(async () => [
-      { key: "BR-10", summary: "[FE] Pricing" },
-      { key: "BR-11", summary: "[BE] Pricing" },
-      { key: "BR-12", summary: "[MO] Pricing" },
+      { key: "ABC-10", summary: "[FE] Pricing" },
+      { key: "ABC-11", summary: "[BE] Pricing" },
+      { key: "ABC-12", summary: "[MO] Pricing" },
     ]),
   };
 });
@@ -56,7 +56,7 @@ vi.mock("./credentials", async () => {
 const baseTask = (overrides: Partial<Task> = {}): Task => ({
   id: "task-1",
   storyName: "Pricing",
-  storyLink: "https://example.atlassian.net/browse/BR-1",
+  storyLink: "https://example.atlassian.net/browse/ABC-1",
   poPriority: null,
   feDevs: [],
   feHours: 0,
@@ -139,7 +139,7 @@ describe("syncTaskFromJira", () => {
     config.assigneeMap = { Casey: "acc-fe", Morgan: "acc-be", Reese: "acc-mo", Riley: "acc-qc" };
 
     const fetchMock = vi.fn(async (url: string) => {
-      if (url.includes("/issue/BR-1?")) {
+      if (url.includes("/issue/ABC-1?")) {
         return {
           ok: true,
           json: async () => ({
@@ -151,7 +151,7 @@ describe("syncTaskFromJira", () => {
           }),
         };
       }
-      if (url.includes("/issue/BR-10?")) {
+      if (url.includes("/issue/ABC-10?")) {
         return {
           ok: true,
           json: async () => ({
@@ -163,7 +163,7 @@ describe("syncTaskFromJira", () => {
           }),
         };
       }
-      if (url.includes("/issue/BR-11?")) {
+      if (url.includes("/issue/ABC-11?")) {
         return {
           ok: true,
           json: async () => ({
@@ -175,7 +175,7 @@ describe("syncTaskFromJira", () => {
           }),
         };
       }
-      if (url.includes("/issue/BR-12?")) {
+      if (url.includes("/issue/ABC-12?")) {
         return {
           ok: true,
           json: async () => ({
@@ -231,7 +231,7 @@ describe("syncTaskFromJira", () => {
 
     expect(result.otherSquad).toBe("Squad B");
     expect(result.patch).toEqual({});
-    expect(result.jira.parentIssueKey).toBe("BR-1");
+    expect(result.jira.parentIssueKey).toBe("ABC-1");
     expect(mockedListParentSubtasks).not.toHaveBeenCalled();
     vi.unstubAllGlobals();
   });
@@ -283,7 +283,7 @@ describe("syncTaskFromJira", () => {
       vi.stubGlobal(
         "fetch",
         vi.fn(async (url: string) =>
-          url.includes("/issue/BR-1?")
+          url.includes("/issue/ABC-1?")
             ? {
                 ok: true,
                 json: async () => ({
@@ -315,18 +315,18 @@ describe("syncTaskFromJira", () => {
 
   it("does not warn for missing Mobile when dashboard has no Android/IOS assignee", async () => {
     mockedListParentSubtasks.mockResolvedValueOnce([
-      { key: "BR-10", summary: "[FE] Pricing" },
-      { key: "BR-11", summary: "[BE] Pricing" },
+      { key: "ABC-10", summary: "[FE] Pricing" },
+      { key: "ABC-11", summary: "[BE] Pricing" },
     ]);
 
     const fetchMock = vi.fn(async (url: string) => {
-      if (url.includes("/issue/BR-1?")) {
+      if (url.includes("/issue/ABC-1?")) {
         return {
           ok: true,
           json: async () => ({ fields: { status: { name: "To Do" } } }),
         };
       }
-      if (url.includes("/issue/BR-10?") || url.includes("/issue/BR-11?")) {
+      if (url.includes("/issue/ABC-10?") || url.includes("/issue/ABC-11?")) {
         return {
           ok: true,
           json: async () => ({
@@ -350,18 +350,18 @@ describe("syncTaskFromJira", () => {
 
   it("warns for missing Mobile when dashboard already has Android/IOS assignees", async () => {
     mockedListParentSubtasks.mockResolvedValueOnce([
-      { key: "BR-10", summary: "[FE] Pricing" },
-      { key: "BR-11", summary: "[BE] Pricing" },
+      { key: "ABC-10", summary: "[FE] Pricing" },
+      { key: "ABC-11", summary: "[BE] Pricing" },
     ]);
 
     const fetchMock = vi.fn(async (url: string) => {
-      if (url.includes("/issue/BR-1?")) {
+      if (url.includes("/issue/ABC-1?")) {
         return {
           ok: true,
           json: async () => ({ fields: { status: { name: "To Do" } } }),
         };
       }
-      if (url.includes("/issue/BR-10?") || url.includes("/issue/BR-11?")) {
+      if (url.includes("/issue/ABC-10?") || url.includes("/issue/ABC-11?")) {
         return {
           ok: true,
           json: async () => ({
@@ -389,7 +389,7 @@ describe("syncTaskFromJira", () => {
     mockedListParentSubtasks.mockResolvedValueOnce([]);
 
     const fetchMock = vi.fn(async (url: string) => {
-      if (url.includes("/issue/BR-1?")) {
+      if (url.includes("/issue/ABC-1?")) {
         return {
           ok: true,
           json: async () => ({ fields: { status: { name: "To Do" } } }),
@@ -419,7 +419,7 @@ describe("syncTaskFromJira", () => {
       branchName: "customfield_10005",
     };
     const fetchMock = vi.fn(async (url: string) => {
-      if (url.includes("/issue/BR-1?")) {
+      if (url.includes("/issue/ABC-1?")) {
         return {
           ok: true,
           json: async () => ({
@@ -456,7 +456,7 @@ describe("syncTaskFromJira", () => {
     };
     config.assigneeMap = { Jordan: "acc-dev" };
     const fetchMock = vi.fn(async (url: string) => {
-      if (url.includes("/issue/BR-1?")) {
+      if (url.includes("/issue/ABC-1?")) {
         return {
           ok: true,
           json: async () => ({
@@ -493,8 +493,8 @@ describe("syncTaskFromJira", () => {
 
   it("keeps FE/BE subtasks in Jira meta for Technical Task but not as planner FE/BE assignees", async () => {
     mockedListParentSubtasks.mockResolvedValueOnce([
-      { key: "BR-10", summary: "[FE] Tech" },
-      { key: "BR-11", summary: "[BE] Tech" },
+      { key: "ABC-10", summary: "[FE] Tech" },
+      { key: "ABC-11", summary: "[BE] Tech" },
     ]);
 
     const config = defaultSquadJiraConfig();
@@ -507,7 +507,7 @@ describe("syncTaskFromJira", () => {
     };
     config.assigneeMap = { Jordan: "acc-dev", Casey: "acc-fe", Morgan: "acc-be" };
     const fetchMock = vi.fn(async (url: string) => {
-      if (url.includes("/issue/BR-1?")) {
+      if (url.includes("/issue/ABC-1?")) {
         return {
           ok: true,
           json: async () => ({
@@ -520,7 +520,7 @@ describe("syncTaskFromJira", () => {
           }),
         };
       }
-      if (url.includes("/issue/BR-10?")) {
+      if (url.includes("/issue/ABC-10?")) {
         return {
           ok: true,
           json: async () => ({
@@ -531,7 +531,7 @@ describe("syncTaskFromJira", () => {
           }),
         };
       }
-      if (url.includes("/issue/BR-11?")) {
+      if (url.includes("/issue/ABC-11?")) {
         return {
           ok: true,
           json: async () => ({
@@ -555,16 +555,16 @@ describe("syncTaskFromJira", () => {
     expect(result.patch.beDevs).toEqual([]);
     expect(result.patch.beHours).toBe(0);
     expect(result.patch.feHours).toBe(3); // 2h FE + 1h BE subtask hours as Dev total
-    expect(result.jira.subtasks.map((item) => item.key).sort()).toEqual(["BR-10", "BR-11"]);
+    expect(result.jira.subtasks.map((item) => item.key).sort()).toEqual(["ABC-10", "ABC-11"]);
     vi.unstubAllGlobals();
   });
 
   it("pulls every [BE] subtask and sums hours across assignees", async () => {
     mockedListParentSubtasks.mockResolvedValueOnce([
-      { key: "BR-10", summary: "[FE] Pricing" },
-      { key: "BR-11", summary: "[BE] Pricing — Riley" },
-      { key: "BR-13", summary: "[BE] Pricing — parker" },
-      { key: "BR-14", summary: "[BE] Pricing — extra" },
+      { key: "ABC-10", summary: "[FE] Pricing" },
+      { key: "ABC-11", summary: "[BE] Pricing — Riley" },
+      { key: "ABC-13", summary: "[BE] Pricing — parker" },
+      { key: "ABC-14", summary: "[BE] Pricing — extra" },
     ]);
 
     const config = defaultSquadJiraConfig();
@@ -576,13 +576,13 @@ describe("syncTaskFromJira", () => {
     };
 
     const fetchMock = vi.fn(async (url: string) => {
-      if (url.includes("/issue/BR-1?")) {
+      if (url.includes("/issue/ABC-1?")) {
         return {
           ok: true,
           json: async () => ({ fields: { status: { name: "In Progress" } } }),
         };
       }
-      if (url.includes("/issue/BR-10?")) {
+      if (url.includes("/issue/ABC-10?")) {
         return {
           ok: true,
           json: async () => ({
@@ -593,7 +593,7 @@ describe("syncTaskFromJira", () => {
           }),
         };
       }
-      if (url.includes("/issue/BR-11?")) {
+      if (url.includes("/issue/ABC-11?")) {
         return {
           ok: true,
           json: async () => ({
@@ -604,7 +604,7 @@ describe("syncTaskFromJira", () => {
           }),
         };
       }
-      if (url.includes("/issue/BR-13?")) {
+      if (url.includes("/issue/ABC-13?")) {
         return {
           ok: true,
           json: async () => ({
@@ -615,7 +615,7 @@ describe("syncTaskFromJira", () => {
           }),
         };
       }
-      if (url.includes("/issue/BR-14?")) {
+      if (url.includes("/issue/ABC-14?")) {
         return {
           ok: true,
           json: async () => ({
@@ -648,21 +648,21 @@ describe("syncTaskFromJira", () => {
 
   it("keeps other subtasks when one BE child fetch fails", async () => {
     mockedListParentSubtasks.mockResolvedValueOnce([
-      { key: "BR-11", summary: "[BE] Pricing — Morgan" },
-      { key: "BR-13", summary: "[BE] Pricing — parker" },
+      { key: "ABC-11", summary: "[BE] Pricing — Morgan" },
+      { key: "ABC-13", summary: "[BE] Pricing — parker" },
     ]);
 
     const config = defaultSquadJiraConfig();
     config.assigneeMap = { Morgan: "acc-be-1", parker: "acc-be-2" };
 
     const fetchMock = vi.fn(async (url: string) => {
-      if (url.includes("/issue/BR-1?")) {
+      if (url.includes("/issue/ABC-1?")) {
         return {
           ok: true,
           json: async () => ({ fields: { status: { name: "To Do" } } }),
         };
       }
-      if (url.includes("/issue/BR-11?")) {
+      if (url.includes("/issue/ABC-11?")) {
         return {
           ok: true,
           json: async () => ({
@@ -681,7 +681,7 @@ describe("syncTaskFromJira", () => {
     expect(result.patch.beDevs).toEqual(["Morgan"]);
     expect(result.patch.beHours).toBe(4);
     expect(result.jira.subtasks).toHaveLength(1);
-    expect(result.warnings.some((warning) => warning.includes("BR-13"))).toBe(true);
+    expect(result.warnings.some((warning) => warning.includes("ABC-13"))).toBe(true);
     vi.unstubAllGlobals();
   });
 });
@@ -691,7 +691,7 @@ describe("syncTaskFromJira parent status from subtasks", () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async (url: string) => {
-        if (url.includes("/issue/BR-1?")) {
+        if (url.includes("/issue/ABC-1?")) {
           return { ok: true, json: async () => ({ fields: { status: { name: statusName } } }) };
         }
         return { ok: true, json: async () => ({ fields: { assignee: null, timetracking: {} } }) };
@@ -701,8 +701,8 @@ describe("syncTaskFromJira parent status from subtasks", () => {
 
   it("moves the parent to In Progress when a subtask started", async () => {
     mockedListParentSubtasks.mockResolvedValueOnce([
-      { key: "BR-10", summary: "[FE] Pricing", status: "In Progress" },
-      { key: "BR-11", summary: "[BE] Pricing", status: "To Do" },
+      { key: "ABC-10", summary: "[FE] Pricing", status: "In Progress" },
+      { key: "ABC-11", summary: "[BE] Pricing", status: "To Do" },
     ]);
     stubParent("To Do");
 
@@ -710,42 +710,42 @@ describe("syncTaskFromJira parent status from subtasks", () => {
     expect(result.patch.status).toBe("In Progress");
     expect(result.statusFromChildren).toEqual({ from: "To Do", to: "In Progress" });
     expect(Object.fromEntries(result.jira.subtasks.map((row) => [row.key, row.status]))).toEqual({
-      "BR-10": "In Progress",
-      "BR-11": "To Do",
+      "ABC-10": "In Progress",
+      "ABC-11": "To Do",
     });
     vi.unstubAllGlobals();
   });
 
   it("keeps every sub-task without a role tag as an other sub-task (listed, not counted)", async () => {
     mockedListParentSubtasks.mockResolvedValueOnce([
-      { key: "BR-10", summary: "[FE] Pricing", status: "In Progress" },
-      { key: "BR-11", summary: "[BE] Pricing", status: "To Do" },
-      { key: "BR-13", summary: "[QC] Test cases", status: "To Do" },
-      { key: "BR-14", summary: "Design review" },
-      { key: "BR-15", summary: "[Android] Pricing", status: "To Do" },
+      { key: "ABC-10", summary: "[FE] Pricing", status: "In Progress" },
+      { key: "ABC-11", summary: "[BE] Pricing", status: "To Do" },
+      { key: "ABC-13", summary: "[QC] Test cases", status: "To Do" },
+      { key: "ABC-14", summary: "Design review" },
+      { key: "ABC-15", summary: "[Android] Pricing", status: "To Do" },
     ]);
     stubParent("In Progress");
 
     const result = await syncTaskFromJira(baseTask(), defaultSquadJiraConfig());
-    expect(result.jira.subtasks.map((row) => row.key)).toEqual(["BR-10", "BR-11", "BR-15"]);
+    expect(result.jira.subtasks.map((row) => row.key)).toEqual(["ABC-10", "ABC-11", "ABC-15"]);
     expect(result.jira.otherSubtasks).toEqual([
-      { key: "BR-13", summary: "[QC] Test cases", status: "To Do" },
-      { key: "BR-14", summary: "Design review" },
+      { key: "ABC-13", summary: "[QC] Test cases", status: "To Do" },
+      { key: "ABC-14", summary: "Design review" },
     ]);
     expect(result.patch.jira?.otherSubtasks).toHaveLength(2);
     vi.unstubAllGlobals();
   });
 
   it("clears the other sub-tasks when Jira no longer has any", async () => {
-    mockedListParentSubtasks.mockResolvedValueOnce([{ key: "BR-10", summary: "[FE] Pricing", status: "To Do" }]);
+    mockedListParentSubtasks.mockResolvedValueOnce([{ key: "ABC-10", summary: "[FE] Pricing", status: "To Do" }]);
     stubParent("To Do");
 
     const task = baseTask({
       jira: {
-        parentIssueKey: "BR-1",
+        parentIssueKey: "ABC-1",
         lastPushedAt: null,
         subtasks: [],
-        otherSubtasks: [{ key: "BR-13", summary: "Design review" }],
+        otherSubtasks: [{ key: "ABC-13", summary: "Design review" }],
       },
     });
     const result = await syncTaskFromJira(task, defaultSquadJiraConfig());
@@ -755,8 +755,8 @@ describe("syncTaskFromJira parent status from subtasks", () => {
 
   it("moves the parent to Ready for Testing when every subtask is ready", async () => {
     mockedListParentSubtasks.mockResolvedValueOnce([
-      { key: "BR-10", summary: "[FE] Pricing", status: "Ready for Testing" },
-      { key: "BR-13", summary: "QA checklist", status: "Closed" },
+      { key: "ABC-10", summary: "[FE] Pricing", status: "Ready for Testing" },
+      { key: "ABC-13", summary: "QA checklist", status: "Closed" },
     ]);
     stubParent("In Progress");
 
@@ -768,7 +768,7 @@ describe("syncTaskFromJira parent status from subtasks", () => {
 
   it("keeps a parent that is further along and warns", async () => {
     mockedListParentSubtasks.mockResolvedValueOnce([
-      { key: "BR-10", summary: "[FE] Pricing", status: "In Progress" },
+      { key: "ABC-10", summary: "[FE] Pricing", status: "In Progress" },
     ]);
     stubParent("Testing");
 
@@ -781,7 +781,7 @@ describe("syncTaskFromJira parent status from subtasks", () => {
 
   it("keeps a Jira-Blocked parent Blocked even when subtasks are in progress", async () => {
     mockedListParentSubtasks.mockResolvedValueOnce([
-      { key: "BR-10", summary: "[FE] Pricing", status: "In Progress" },
+      { key: "ABC-10", summary: "[FE] Pricing", status: "In Progress" },
     ]);
     stubParent("Blocked");
 
@@ -794,7 +794,7 @@ describe("syncTaskFromJira parent status from subtasks", () => {
 
   it("keeps a dashboard-Blocked story Blocked when Jira still has another status, so it shows Needs push", async () => {
     mockedListParentSubtasks.mockResolvedValueOnce([
-      { key: "BR-10", summary: "[FE] Pricing", status: "In Progress" },
+      { key: "ABC-10", summary: "[FE] Pricing", status: "In Progress" },
     ]);
     stubParent("To Do");
 

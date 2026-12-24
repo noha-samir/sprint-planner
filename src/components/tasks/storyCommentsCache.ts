@@ -34,7 +34,7 @@ export const storeStoryComments = (issueKey: string, list: JiraIssueCommentList)
 /**
  * GET a story's comments. Concurrent calls for the same story share one request; a success is cached.
  * Resolves with the list or a display-ready error (never rejects).
- * @param issueKey - Story key, e.g. BR-123.
+ * @param issueKey - Story key, e.g. ABC-123.
  * @param squadId - Active squad (sent as x-squad-id).
  */
 export const fetchStoryComments = (issueKey: string, squadId: string): Promise<StoryCommentsResult> => {

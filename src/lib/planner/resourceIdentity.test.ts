@@ -64,10 +64,10 @@ describe("subtaskAssigneesOutsideRole", () => {
     { name: "Avery Chen", type: "OtherSquad" },
   ];
   const jira = (subtasks: Array<{ role: "fe" | "be" | "android" | "ios"; assigneeName: string }>) => ({
-    parentIssueKey: "BR-1",
+    parentIssueKey: "XYZ-1",
     lastPushedAt: null,
     lastPulledAt: null,
-    subtasks: subtasks.map((row, index) => ({ key: `BR-${index + 2}`, hours: 2, ...row })),
+    subtasks: subtasks.map((row, index) => ({ key: `XYZ-${index + 2}`, hours: 2, ...row })),
   });
 
   it("lists an Other squad dev on a BE subtask, once, with a readable warning", () => {
@@ -109,14 +109,14 @@ describe("subtaskAssigneesOutsideRole", () => {
   const jira = (issueType: string) => ({
     issueType,
     jira: {
-      parentIssueKey: "BR-1",
+      parentIssueKey: "XYZ-1",
       lastPushedAt: null,
       lastPulledAt: null,
       subtasks: [
-        { key: "BR-2", role: "be" as const, assigneeName: "Parker Quinn", hours: 6 },
-        { key: "BR-3", role: "be" as const, assigneeName: "Avery Chen", hours: 5 },
-        { key: "BR-4", role: "be" as const, assigneeName: "Avery Chen", hours: 1 },
-        { key: "BR-5", role: "fe" as const, assigneeName: "Not On Roster", hours: 2 },
+        { key: "XYZ-2", role: "be" as const, assigneeName: "Parker Quinn", hours: 6 },
+        { key: "XYZ-3", role: "be" as const, assigneeName: "Avery Chen", hours: 5 },
+        { key: "XYZ-4", role: "be" as const, assigneeName: "Avery Chen", hours: 1 },
+        { key: "XYZ-5", role: "fe" as const, assigneeName: "Not On Roster", hours: 2 },
       ],
     },
   });

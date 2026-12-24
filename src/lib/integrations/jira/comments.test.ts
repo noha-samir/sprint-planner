@@ -130,7 +130,7 @@ describe("Jira comment API calls", () => {
     );
     vi.stubGlobal("fetch", fetchMock);
 
-    const result = await listIssueComments(credentials, "BR-1");
+    const result = await listIssueComments(credentials, "ABC-1");
 
     expect(result.total).toBe(120);
     expect(result.comments.map((comment) => [comment.id, comment.isOwn])).toEqual([
@@ -138,7 +138,7 @@ describe("Jira comment API calls", () => {
       ["1", false],
     ]);
     expect(fetchMock).toHaveBeenCalledWith(
-      expect.stringContaining("/issue/BR-1/comment?orderBy=-created&maxResults=50"),
+      expect.stringContaining("/issue/ABC-1/comment?orderBy=-created&maxResults=50"),
       expect.anything(),
     );
   });
@@ -149,7 +149,7 @@ describe("Jira comment API calls", () => {
     );
     vi.stubGlobal("fetch", fetchMock);
 
-    const result = await listIssueComments(credentials, "BR-1", "me");
+    const result = await listIssueComments(credentials, "ABC-1", "me");
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(result.comments[0].isOwn).toBe(true);
@@ -161,7 +161,7 @@ describe("Jira comment API calls", () => {
     );
     vi.stubGlobal("fetch", fetchMock);
 
-    const comment = await addIssueComment(credentials, "BR-1", { text: "@Quinn hi", mentions: [quinn] });
+    const comment = await addIssueComment(credentials, "ABC-1", { text: "@Quinn hi", mentions: [quinn] });
 
     const init = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
     expect(init[1].method).toBe("POST");
@@ -174,7 +174,7 @@ describe("Jira comment API calls", () => {
 
   it("throws a JiraApiError with Jira's status when the delete is refused", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response("no", { status: 403 })));
-    await expect(deleteIssueComment(credentials, "BR-1", "9")).rejects.toMatchObject({ status: 403 });
-    await expect(deleteIssueComment(credentials, "BR-1", "9")).rejects.toBeInstanceOf(JiraApiError);
+    await expect(deleteIssueComment(credentials, "ABC-1", "9")).rejects.toMatchObject({ status: 403 });
+    await expect(deleteIssueComment(credentials, "ABC-1", "9")).rejects.toBeInstanceOf(JiraApiError);
   });
 });

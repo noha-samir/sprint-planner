@@ -25,14 +25,14 @@ export const jiraFieldHasText = (value: unknown): boolean => {
 /**
  * Branch name to send on push. Jira's text stays; the generated name is used only when the field is empty.
  * @param existing - Current Branch name on the Jira issue.
- * @param generated - Placeholder such as "BR-123".
+ * @param generated - Placeholder such as "ABC-123".
  * @returns The placeholder, or "" when the field must be left alone.
  */
 export const branchNameToPush = (existing: unknown, generated: string): string =>
   jiraFieldHasText(existing) ? "" : generated.trim();
 
 /**
- * Placeholder branch name written only when Jira's field is empty (the issue key, e.g. "BR-123").
+ * Placeholder branch name written only when Jira's field is empty (the issue key, e.g. "ABC-123").
  * @param task - Planner story. The Jira key comes from its link.
  * @returns The issue key, or "" when the story has no Jira key.
  */

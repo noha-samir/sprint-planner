@@ -76,7 +76,7 @@ describe("parent release status", () => {
 
 describe("period matching", () => {
   const released = issue({
-    key: "VEN-1",
+    key: "DEF-1",
     status: "Production",
     changelog: [{ created: "2026-03-10T12:00:00.000Z", toStatus: "Production" }],
     activityAt: ["2026-02-02T12:00:00.000Z"],
@@ -98,7 +98,7 @@ describe("period matching", () => {
 
   it("uses the status-category date only when the changelog has no release transition", () => {
     const quiet = issue({
-      key: "VEN-2",
+      key: "DEF-2",
       status: "Done",
       statusCategoryChangeDate: "2026-04-02T08:00:00.000Z",
     });
@@ -108,7 +108,7 @@ describe("period matching", () => {
 
   it("uses the last status change inside the dates and marks one sprint as on time", () => {
     const slipped = issue({
-      key: "VEN-3",
+      key: "DEF-3",
       status: "In Progress",
       changelog: [
         { created: "2026-03-02T00:00:00.000Z", toStatus: "Blocked" },
@@ -121,7 +121,7 @@ describe("period matching", () => {
       outcomeAt: null,
     });
     const movedOn = issue({
-      key: "VEN-3B",
+      key: "DEF-3B",
       status: "In Progress",
       changelog: [
         { created: "2026-11-16T00:00:00.000Z", toStatus: "To Do" },
@@ -133,7 +133,7 @@ describe("period matching", () => {
       outcomeAt: null,
     });
     const live = issue({
-      key: "VEN-3C",
+      key: "DEF-3C",
       issueType: "Epic",
       status: "Production",
       statusCategoryChangeDate: "2026-11-16T08:20:47.782+0200",
@@ -148,7 +148,7 @@ describe("period matching", () => {
       ),
     ).toEqual([]);
     const shipped = issue({
-      key: "VEN-4",
+      key: "DEF-4",
       status: "Production",
       changelog: [{ created: "2026-03-12T00:00:00.000Z", toStatus: "Production" }],
       sprints: [{ id: 9, name: "Sprint 9", state: "closed", startDate: "2026-03-01T00:00:00.000Z", endDate: "2026-03-14T00:00:00.000Z" }],
@@ -199,7 +199,7 @@ describe("period matching", () => {
 
 describe("epic grouping", () => {
   const epic = issue({
-    key: "VEN-100",
+    key: "DEF-100",
     summary: "Checkout",
     issueType: "Epic",
     status: "In Progress",
@@ -208,10 +208,10 @@ describe("epic grouping", () => {
     activityAt: ["2026-03-04T00:00:00.000Z"],
   });
   const releasedChild = issue({
-    key: "VEN-101",
+    key: "DEF-101",
     summary: "Pay",
     status: "Production",
-    parentKey: "VEN-100",
+    parentKey: "DEF-100",
     parentType: "Epic",
     parentSummary: "Checkout",
     estimatedDevelopmentHours: 8,
@@ -223,14 +223,14 @@ describe("epic grouping", () => {
     activityAt: ["2026-03-20T00:00:00.000Z"],
   });
   const openChild = issue({
-    key: "VEN-102",
+    key: "DEF-102",
     summary: "Refunds",
     status: "In Progress",
-    parentKey: "VEN-100",
+    parentKey: "DEF-100",
     parentType: "Epic",
   });
   const technical = issue({
-    key: "VEN-200",
+    key: "DEF-200",
     summary: "Upgrade logs",
     issueType: "Technical Task",
     status: "Done",
@@ -249,12 +249,12 @@ describe("epic grouping", () => {
       warnings: [],
       nowIso: "2026-03-31T00:00:00.000Z",
     });
-    expect(report.records.map((record) => record.key)).toEqual(["VEN-101", "VEN-200"]);
+    expect(report.records.map((record) => record.key)).toEqual(["DEF-101", "DEF-200"]);
     expect(report.records[0]).toMatchObject({
       recordType: "Story",
       outcome: "shipped",
       estimatedDevelopmentHours: 8,
-      parentEpicKey: "VEN-100",
+      parentEpicKey: "DEF-100",
       parentEpicName: "Checkout",
     });
     expect(report.records[0]?.children).toEqual([]);
@@ -266,7 +266,7 @@ describe("epic grouping", () => {
 
   it("keeps each child and does not replace them with one epic total", () => {
     const parent = issue({
-      key: "VEN-100",
+      key: "DEF-100",
       summary: "Checkout",
       issueType: "Epic",
       status: "To Do",
@@ -274,22 +274,22 @@ describe("epic grouping", () => {
       changelog: [{ created: "2026-03-04T00:00:00.000Z", toStatus: "In Progress" }],
     });
     const story = issue({
-      key: "VEN-1",
+      key: "DEF-1",
       summary: "Pay",
       issueType: "Story",
       status: "Done",
-      parentKey: "VEN-100",
+      parentKey: "DEF-100",
       parentType: "Epic",
       parentSummary: "Checkout",
       estimatedDevelopmentHours: 12,
       changelog: [{ created: "2026-03-10T00:00:00.000Z", toStatus: "Done" }],
     });
     const technicalTask = issue({
-      key: "VEN-2",
+      key: "DEF-2",
       summary: "Logs",
       issueType: "Technical Task",
       status: "Done",
-      parentKey: "VEN-100",
+      parentKey: "DEF-100",
       parentType: "Epic",
       parentSummary: "Checkout",
       estimatedDevelopmentHours: 4,
@@ -305,7 +305,7 @@ describe("epic grouping", () => {
       warnings: [],
       nowIso: "2026-03-31T00:00:00.000Z",
     });
-    expect(report.records.map((record) => record.key)).toEqual(["VEN-1", "VEN-2"]);
+    expect(report.records.map((record) => record.key)).toEqual(["DEF-1", "DEF-2"]);
     expect(report.records.map((record) => record.estimatedDevelopmentHours)).toEqual([12, 4]);
     expect(report.summary.totalEstimatedDevelopmentHours).toBe(16);
     expect(report.records.every((record) => record.recordType !== "Epic")).toBe(true);
@@ -313,16 +313,16 @@ describe("epic grouping", () => {
 
   it("keeps a squad story as its own row when its epic was not loaded for this squad", () => {
     const child = issue({
-      key: "VEN-101",
+      key: "DEF-101",
       summary: "Q2S5 - Alpha",
       status: "Done",
-      parentKey: "VEN-100",
+      parentKey: "DEF-100",
       parentType: "Epic",
       parentSummary: "Other squad epic",
       changelog: [{ created: "2026-03-18T00:00:00.000Z", toStatus: "Done" }],
     });
     const records = buildDeliveryRecords([child], "worked", "2026-03-01", "2026-03-31", new Set(), "2026-03-31T00:00:00.000Z");
-    expect(records.map((record) => record.key)).toEqual(["VEN-101"]);
+    expect(records.map((record) => record.key)).toEqual(["DEF-101"]);
     expect(records[0]?.recordType).toBe("Story");
   });
 
@@ -338,20 +338,20 @@ describe("range and jql", () => {
   it("keeps backlog that entered a sprint and leaves untouched product backlog out", () => {
     const records = buildDeliveryRecords(
       [
-        issue({ key: "VEN-1", status: "In Design" }),
-        issue({ key: "VEN-2", status: "Product Backlog" }),
-        issue({ key: "VEN-3", status: "Backlog" }),
+        issue({ key: "DEF-1", status: "In Design" }),
+        issue({ key: "DEF-2", status: "Product Backlog" }),
+        issue({ key: "DEF-3", status: "Backlog" }),
         issue({
-          key: "VEN-4",
+          key: "DEF-4",
           status: "To Do",
           changelog: [{ created: "2026-02-02T00:00:00.000Z", toStatus: "In Progress" }],
         }),
         issue({
-          key: "VEN-5",
+          key: "DEF-5",
           status: "Backlog",
           sprints: [{ id: 4, name: "Sprint 4", state: "closed", startDate: null, endDate: null }],
         }),
-        issue({ key: "VEN-6", status: "To Do", wasInSprint: true }),
+        issue({ key: "DEF-6", status: "To Do", wasInSprint: true }),
       ],
       "worked",
       "2026-03-01",
@@ -360,25 +360,25 @@ describe("range and jql", () => {
       "2026-03-31T00:00:00.000Z",
     );
     expect(records.map((record) => record.key)).toEqual([]);
-    expect(isUntouchedProductBacklog(issue({ key: "VEN-3", status: "Backlog" }))).toBe(true);
-    expect(isUntouchedProductBacklog(issue({ key: "VEN-6", status: "To Do", wasInSprint: true }))).toBe(false);
+    expect(isUntouchedProductBacklog(issue({ key: "DEF-3", status: "Backlog" }))).toBe(true);
+    expect(isUntouchedProductBacklog(issue({ key: "DEF-6", status: "To Do", wasInSprint: true }))).toBe(false);
   });
 
   it("keeps a searched issue that has no changelog yet", () => {
-    const bare = issue({ key: "VEN-9", status: "To Do", squadCommitted: true });
-    const records = buildDeliveryRecords([bare], "worked", "2026-03-01", "2026-03-31", new Set(), "2026-03-31T00:00:00.000Z", new Set(["VEN-9"]));
-    expect(records.map((record) => record.key)).toEqual(["VEN-9"]);
+    const bare = issue({ key: "DEF-9", status: "To Do", squadCommitted: true });
+    const records = buildDeliveryRecords([bare], "worked", "2026-03-01", "2026-03-31", new Set(), "2026-03-31T00:00:00.000Z", new Set(["DEF-9"]));
+    expect(records.map((record) => record.key)).toEqual(["DEF-9"]);
     expect(records[0]?.deliveryStatus).toBe("backlog");
   });
 
   it("keeps a final state on the main list and a later in-progress move as still working", () => {
     const workedOnly = issue({
-      key: "VEN-1",
+      key: "DEF-1",
       activityAt: ["2026-03-02T00:00:00.000Z"],
       changelog: [{ created: "2026-03-02T00:00:00.000Z", toStatus: "In Progress" }],
     });
     const releasedOnly = issue({
-      key: "VEN-2",
+      key: "DEF-2",
       status: "Done",
       statusCategoryChangeDate: "2026-03-08T00:00:00.000Z",
     });
@@ -391,13 +391,13 @@ describe("range and jql", () => {
       "2026-03-31T00:00:00.000Z",
     );
     expect(records.map((record) => [record.key, record.workedInPeriod, record.releasedInPeriod])).toEqual([
-      ["VEN-1", true, false],
+      ["DEF-1", true, false],
     ]);
     expect(records[0]?.inProgressAtPeriodEnd).toBe(true);
   });
 
   it("drops a squad ticket when nothing in the dates reached a final state", () => {
-    const quiet = issue({ key: "VEN-8", status: "To Do", squadCommitted: true });
+    const quiet = issue({ key: "DEF-8", status: "To Do", squadCommitted: true });
     const records = buildDeliveryRecords(
       [quiet],
       "worked",
@@ -426,24 +426,24 @@ describe("range and jql", () => {
     expect(isExcludedDeliveryTicket("Technical Task", "Add refund checks")).toBe(false);
     const records = buildDeliveryRecords(
       [
-        issue({ key: "VEN-7", issueType: "IR" }),
-        issue({ key: "VEN-5", issueType: "Lab Test" }),
-        issue({ key: "VEN-4", issueType: "Lab Test Set" }),
-        issue({ key: "VEN-6", issueType: "Test Automation Task" }),
+        issue({ key: "DEF-7", issueType: "IR" }),
+        issue({ key: "DEF-5", issueType: "Lab Test" }),
+        issue({ key: "DEF-4", issueType: "Lab Test Set" }),
+        issue({ key: "DEF-6", issueType: "Test Automation Task" }),
         issue({
-          key: "VEN-8",
+          key: "DEF-8",
           issueType: "Story",
           status: "Done",
           changelog: [{ created: "2026-03-04T00:00:00.000Z", toStatus: "Done" }],
         }),
         issue({
-          key: "VEN-3",
+          key: "DEF-3",
           summary: "Automation coverage for pay",
           status: "Done",
           changelog: [{ created: "2026-03-04T00:00:00.000Z", toStatus: "Done" }],
         }),
         issue({
-          key: "VEN-2",
+          key: "DEF-2",
           summary: "Design the pay screen",
           status: "Done",
           changelog: [{ created: "2026-03-04T00:00:00.000Z", toStatus: "Done" }],
@@ -457,18 +457,18 @@ describe("range and jql", () => {
       undefined,
       savedTypes,
     );
-    expect(records.map((record) => record.key)).toEqual(["VEN-8"]);
+    expect(records.map((record) => record.key)).toEqual(["DEF-8"]);
   });
 
   it("searches tickets that reached a final state inside the dates", () => {
     const jql = buildDeliverySearchJql({
-      projectKey: "ven",
+      projectKey: "def",
       squadClause: 'cf[10001] = "100"',
       scope: "parent",
       from: "2026-03-01",
       to: "2026-03-31",
     });
-    expect(jql).toContain('project = "VEN"');
+    expect(jql).toContain('project = "DEF"');
     expect(jql).toContain("issuetype not in subTaskIssueTypes()");
     expect(jql).not.toContain('issuetype != "Epic"');
     expect(jql).toContain('updated >= "2026-03-01"');
@@ -480,7 +480,7 @@ describe("range and jql", () => {
     expect(jql).toContain('summary !~ "design"');
     expect(jql).not.toContain("status CHANGED");
     const withSprints = buildDeliverySearchJql({
-      projectKey: "ven",
+      projectKey: "def",
       squadClause: 'cf[10001] = "100"',
       scope: "parent",
       from: "2026-03-01",
@@ -489,7 +489,7 @@ describe("range and jql", () => {
     });
     expect(withSprints).toContain("sprint in (4, 5)");
     const subtasks = buildDeliverySearchJql({
-      projectKey: "ven",
+      projectKey: "def",
       squadClause: 'cf[10001] = "100"',
       scope: "subtask",
       from: "2026-03-01",
@@ -511,25 +511,25 @@ describe("range and jql", () => {
 
   it("shows a subtask on its own when its parent story is not in this squad", () => {
     const alone = issue({
-      key: "VEN-9",
+      key: "DEF-9",
       summary: "[FE] Pay",
       issueType: "Sub-task",
       isSubtask: true,
-      parentKey: "VEN-1",
+      parentKey: "DEF-1",
       status: "Done",
       changelog: [{ created: "2026-03-09T00:00:00.000Z", toStatus: "Done" }],
     });
     const parent = issue({
-      key: "VEN-1",
+      key: "DEF-1",
       status: "Done",
       changelog: [{ created: "2026-03-09T00:00:00.000Z", toStatus: "Done" }],
     });
     const withParent = issue({
-      key: "VEN-2",
+      key: "DEF-2",
       summary: "[FE] Pay",
       issueType: "Sub-task",
       isSubtask: true,
-      parentKey: "VEN-1",
+      parentKey: "DEF-1",
       status: "Done",
       changelog: [{ created: "2026-03-09T00:00:00.000Z", toStatus: "Done" }],
     });
@@ -541,7 +541,7 @@ describe("range and jql", () => {
       new Set(),
       "2026-03-31T00:00:00.000Z",
     );
-    expect(records.map((record) => record.key)).toEqual(["VEN-9"]);
+    expect(records.map((record) => record.key)).toEqual(["DEF-9"]);
     expect(records[0]?.recordType).toBe("Sub-task");
     const hidden = buildDeliveryRecords(
       [parent, withParent],
@@ -551,7 +551,7 @@ describe("range and jql", () => {
       new Set(),
       "2026-03-31T00:00:00.000Z",
     );
-    expect(hidden.map((record) => record.key)).toEqual(["VEN-1"]);
+    expect(hidden.map((record) => record.key)).toEqual(["DEF-1"]);
   });
 });
 
@@ -560,7 +560,7 @@ describe("activity flags", () => {
     const from = "2026-03-01";
     const to = "2026-03-31";
     const flags = (overrides: Partial<DeliveryIssueInput>) =>
-      activityFlagsForIssue(issue({ key: "VEN-F", ...overrides }), from, to, new Set());
+      activityFlagsForIssue(issue({ key: "DEF-F", ...overrides }), from, to, new Set());
     expect(flags({
       status: "Done",
       changelog: [{ created: "2026-02-01T00:00:00.000Z", toStatus: "Done" }],
@@ -593,7 +593,7 @@ describe("activity flags", () => {
     })).toMatchObject({ completedInPeriod: true, releasedInPeriod: true, completedNotReleased: false });
     const technical = buildDeliveryRecords(
       [issue({
-        key: "VEN-T",
+        key: "DEF-T",
         issueType: "Technical Task",
         status: "Done",
         changelog: [{ created: "2026-03-12T00:00:00.000Z", toStatus: "Done" }],
@@ -696,7 +696,7 @@ describe("bulk changelog", () => {
     const records = buildDeliveryRecords(
       [
         issue({
-          key: "VEN-15",
+          key: "DEF-15",
           status: "Done",
           changelog: [{ created: stamp ?? "", toStatus: "Done" }],
         }),
@@ -707,7 +707,7 @@ describe("bulk changelog", () => {
       new Set(),
       "2026-12-02T00:00:00.000Z",
     );
-    expect(records.map((record) => record.key)).toEqual(["VEN-15"]);
+    expect(records.map((record) => record.key)).toEqual(["DEF-15"]);
     expect(records[0]?.completedInPeriod).toBe(true);
     expect(records[0]?.releasedInPeriod).toBe(false);
     expect(records[0]?.productionReleaseDate).toBeNull();
@@ -717,24 +717,24 @@ describe("bulk changelog", () => {
 describe("delivery type order", () => {
   it("sorts Epic, Story, Technical Task, Task, Sub-task, Bug, then Production Bug", () => {
     const rows = [
-      { key: "VEN-7", recordType: "Production Bug" },
-      { key: "VEN-2", recordType: "Story" },
-      { key: "VEN-6", recordType: "Bug" },
-      { key: "VEN-4", recordType: "Task" },
-      { key: "VEN-1", recordType: "Epic" },
-      { key: "VEN-5", recordType: "Sub-task" },
-      { key: "VEN-3", recordType: "Technical Task" },
-      { key: "VEN-9", recordType: "Story" },
+      { key: "DEF-7", recordType: "Production Bug" },
+      { key: "DEF-2", recordType: "Story" },
+      { key: "DEF-6", recordType: "Bug" },
+      { key: "DEF-4", recordType: "Task" },
+      { key: "DEF-1", recordType: "Epic" },
+      { key: "DEF-5", recordType: "Sub-task" },
+      { key: "DEF-3", recordType: "Technical Task" },
+      { key: "DEF-9", recordType: "Story" },
     ];
     expect(rows.slice().sort(compareDeliveryRecords).map((row) => row.key)).toEqual([
-      "VEN-1",
-      "VEN-2",
-      "VEN-9",
-      "VEN-3",
-      "VEN-4",
-      "VEN-5",
-      "VEN-6",
-      "VEN-7",
+      "DEF-1",
+      "DEF-2",
+      "DEF-9",
+      "DEF-3",
+      "DEF-4",
+      "DEF-5",
+      "DEF-6",
+      "DEF-7",
     ]);
   });
 
@@ -747,20 +747,20 @@ describe("delivery type order", () => {
       recordType: string,
     ) => ({ key, productionReleaseDate, productionRollout, jiraStatus, recordType });
     const rows = [
-      row("VEN-4", "2026-05-02T00:00:00.000Z", "fully", "Production", "Bug"),
-      row("VEN-2", "2026-05-20T00:00:00.000Z", "not-on-production", "Done", "Story"),
-      row("VEN-1", "2026-05-20T00:00:00.000Z", "fully", "In Progress", "Task"),
-      row("VEN-3", "2026-05-20T00:00:00.000Z", "fully", "Done", "Bug"),
-      row("VEN-5", "2026-05-20T00:00:00.000Z", "fully", "Done", "Story"),
-      row("VEN-6", null, "fully", "Production", "Story"),
+      row("DEF-4", "2026-05-02T00:00:00.000Z", "fully", "Production", "Bug"),
+      row("DEF-2", "2026-05-20T00:00:00.000Z", "not-on-production", "Done", "Story"),
+      row("DEF-1", "2026-05-20T00:00:00.000Z", "fully", "In Progress", "Task"),
+      row("DEF-3", "2026-05-20T00:00:00.000Z", "fully", "Done", "Bug"),
+      row("DEF-5", "2026-05-20T00:00:00.000Z", "fully", "Done", "Story"),
+      row("DEF-6", null, "fully", "Production", "Story"),
     ];
     expect(rows.slice().sort((left, right) => compareDeliveryList(left, right)).map((item) => item.key)).toEqual([
-      "VEN-5",
-      "VEN-3",
-      "VEN-1",
-      "VEN-2",
-      "VEN-4",
-      "VEN-6",
+      "DEF-5",
+      "DEF-3",
+      "DEF-1",
+      "DEF-2",
+      "DEF-4",
+      "DEF-6",
     ]);
   });
 });
@@ -781,7 +781,7 @@ describe("done production mapping", () => {
     for (const issueType of ["Bug", "Production Bug", "Task", "Technical Task", "Spike"]) {
       const listed = rows(
         [{
-          key: "VEN-1",
+          key: "DEF-1",
           issueType,
           status: "Done",
           changelog: [
@@ -800,14 +800,14 @@ describe("done production mapping", () => {
       });
       const before = rows(
         [{
-          key: "VEN-1",
+          key: "DEF-1",
           issueType,
           status: "Done",
           changelog: [{ created: "2026-11-15T08:00:00.000Z", toStatus: "Done", fromStatus: "In Progress" }],
         }],
         "2026-10-01",
         "2026-10-31",
-        ["VEN-1"],
+        ["DEF-1"],
       );
       expect(before[0]).toMatchObject({
         productionRollout: "not-on-production",
@@ -816,14 +816,14 @@ describe("done production mapping", () => {
       });
       const after = rows(
         [{
-          key: "VEN-1",
+          key: "DEF-1",
           issueType,
           status: "Done",
           changelog: [{ created: "2026-11-15T08:00:00.000Z", toStatus: "Done", fromStatus: "In Progress" }],
         }],
         "2026-11-20",
         "2026-11-30",
-        ["VEN-1"],
+        ["DEF-1"],
       );
       expect(after[0]).toMatchObject({
         productionRollout: "fully",
@@ -836,7 +836,7 @@ describe("done production mapping", () => {
   it("counts a Technical Task that moved to Production as on production", () => {
     const listed = rows(
       [{
-        key: "BR-82395",
+        key: "ABC-82395",
         issueType: "Technical Task",
         status: "Production",
         changelog: [
@@ -858,7 +858,7 @@ describe("done production mapping", () => {
   it("does not invent a release date when the Done changelog is missing", () => {
     const listed = rows(
       [{
-        key: "VEN-1",
+        key: "DEF-1",
         issueType: "Bug",
         status: "Done",
         statusCategoryChangeDate: "2026-11-15T08:00:00.000Z",
@@ -866,7 +866,7 @@ describe("done production mapping", () => {
       }],
       "2026-11-01",
       "2026-11-30",
-      ["VEN-1"],
+      ["DEF-1"],
     );
     expect(listed[0]).toMatchObject({
       productionRollout: "not-on-production",
@@ -878,7 +878,7 @@ describe("done production mapping", () => {
   it("treats Closed as on production and keeps an earlier Production day", () => {
     const closedOnly = rows(
       [{
-        key: "VEN-C",
+        key: "DEF-C",
         issueType: "Story",
         status: "Closed",
         changelog: [{ created: "2026-11-15T08:00:00.000Z", toStatus: "Closed", fromStatus: "In Progress" }],
@@ -894,7 +894,7 @@ describe("done production mapping", () => {
     });
     const closedAfterProduction = rows(
       [{
-        key: "VEN-P",
+        key: "DEF-P",
         issueType: "Story",
         status: "Closed",
         changelog: [
@@ -904,7 +904,7 @@ describe("done production mapping", () => {
       }],
       "2026-11-01",
       "2026-11-30",
-      ["VEN-P"],
+      ["DEF-P"],
     );
     expect(closedAfterProduction[0]).toMatchObject({
       productionRollout: "fully",
@@ -915,28 +915,28 @@ describe("done production mapping", () => {
 
   it("hides a subtask when its parent is already a row in this squad", () => {
     const parent = {
-      key: "VEN-P",
+      key: "DEF-P",
       issueType: "Story",
       status: "Production",
       changelog: [{ created: "2026-11-01T00:00:00.000Z", toStatus: "Production", fromStatus: "Ready for Production" }],
     };
     const subtask = {
-      key: "VEN-S",
+      key: "DEF-S",
       issueType: "Sub-task",
       isSubtask: true,
-      parentKey: "VEN-P",
+      parentKey: "DEF-P",
       status: "Done",
       changelog: [{ created: "2026-11-12T09:00:00.000Z", toStatus: "Done", fromStatus: "In Progress" }],
     };
-    expect(rows([parent, subtask], "2026-11-01", "2026-11-30").map((record) => record.key)).toEqual(["VEN-P"]);
+    expect(rows([parent, subtask], "2026-11-01", "2026-11-30").map((record) => record.key)).toEqual(["DEF-P"]);
   });
 
   it("keeps our subtask when the parent is another squad and uses the parent's release date", () => {
     const subtask = {
-      key: "VEN-S",
+      key: "DEF-S",
       issueType: "Sub-task",
       isSubtask: true,
-      parentKey: "VEN-OTHER",
+      parentKey: "DEF-OTHER",
       status: "Done",
       changelog: [{ created: "2026-11-12T09:00:00.000Z", toStatus: "Done", fromStatus: "In Progress" }],
       parentSnapshot: {
@@ -946,13 +946,13 @@ describe("done production mapping", () => {
       },
     };
     const listed = rows([subtask], "2026-11-01", "2026-11-30");
-    expect(listed.map((record) => record.key)).toEqual(["VEN-S"]);
+    expect(listed.map((record) => record.key)).toEqual(["DEF-S"]);
     expect(listed[0]).toMatchObject({
       productionRollout: "fully",
       releasedInPeriod: true,
       productionReleaseDate: "2026-11-01T00:00:00.000Z",
     });
-    const before = rows([subtask], "2026-10-01", "2026-10-31", ["VEN-S"]);
+    const before = rows([subtask], "2026-10-01", "2026-10-31", ["DEF-S"]);
     expect(before[0]).toMatchObject({
       productionRollout: "not-on-production",
       releasedInPeriod: false,
@@ -962,10 +962,10 @@ describe("done production mapping", () => {
 
   it("uses a Technical Task parent's Done day when that parent is another squad", () => {
     const subtask = {
-      key: "VEN-S",
+      key: "DEF-S",
       issueType: "Sub-task",
       isSubtask: true,
-      parentKey: "VEN-OTHER",
+      parentKey: "DEF-OTHER",
       status: "In Progress",
       changelog: [{ created: "2026-11-04T00:00:00.000Z", toStatus: "In Progress", fromStatus: "To Do" }],
       parentSnapshot: {
@@ -983,10 +983,10 @@ describe("done production mapping", () => {
 
   it("leaves our subtask without a release date when the other squad's parent is not on production", () => {
     const subtask = {
-      key: "VEN-S",
+      key: "DEF-S",
       issueType: "Sub-task",
       isSubtask: true,
-      parentKey: "VEN-OTHER",
+      parentKey: "DEF-OTHER",
       status: "Done",
       changelog: [{ created: "2026-11-12T09:00:00.000Z", toStatus: "Done", fromStatus: "In Progress" }],
       parentSnapshot: {

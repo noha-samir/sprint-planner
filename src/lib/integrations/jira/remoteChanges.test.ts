@@ -6,7 +6,7 @@ const later = (ms: number) => new Date(Date.parse(pulledAt) + ms).toISOString();
 
 const baseline = (overrides: Partial<RemoteChangeBaseline> = {}): RemoteChangeBaseline => ({
   taskId: "t1",
-  storyLink: "https://x.atlassian.net/browse/BR-1",
+  storyLink: "https://x.atlassian.net/browse/ABC-1",
   lastPulledAt: pulledAt,
   lastPushedAt: null,
   ...overrides,
@@ -15,16 +15,16 @@ const baseline = (overrides: Partial<RemoteChangeBaseline> = {}): RemoteChangeBa
 describe("detectChangedTasks", () => {
   it("flags a parent updated after the last pull", () => {
     const changed = detectChangedTasks([baseline()], [
-      { key: "BR-1", fields: { updated: later(REMOTE_CHANGE_GRACE_MS + 5_000) } },
+      { key: "ABC-1", fields: { updated: later(REMOTE_CHANGE_GRACE_MS + 5_000) } },
     ]);
     expect(changed).toEqual([
-      expect.objectContaining({ taskId: "t1", keys: ["BR-1"], neverPulled: false }),
+      expect.objectContaining({ taskId: "t1", keys: ["ABC-1"], neverPulled: false }),
     ]);
   });
 
   it("ignores updates inside the grace window (our own push/pull)", () => {
     expect(
-      detectChangedTasks([baseline()], [{ key: "BR-1", fields: { updated: later(30_000) } }]),
+      detectChangedTasks([baseline()], [{ key: "ABC-1", fields: { updated: later(30_000) } }]),
     ).toEqual([]);
   });
 
@@ -32,17 +32,17 @@ describe("detectChangedTasks", () => {
     const pushedAt = later(10 * 60_000);
     expect(
       detectChangedTasks([baseline({ lastPushedAt: pushedAt })], [
-        { key: "BR-1", fields: { updated: later(5 * 60_000) } },
+        { key: "ABC-1", fields: { updated: later(5 * 60_000) } },
       ]),
     ).toEqual([]);
   });
 
   it("attributes a new or changed subtask to its parent story", () => {
     const changed = detectChangedTasks([baseline()], [
-      { key: "BR-1", fields: { updated: pulledAt } },
-      { key: "BR-99", fields: { parent: { key: "BR-1" }, updated: later(5 * 60_000) } },
+      { key: "ABC-1", fields: { updated: pulledAt } },
+      { key: "ABC-99", fields: { parent: { key: "ABC-1" }, updated: later(5 * 60_000) } },
     ]);
-    expect(changed[0]?.keys).toEqual(["BR-99"]);
+    expect(changed[0]?.keys).toEqual(["ABC-99"]);
   });
 
   it("reports never-pulled stories without needing Jira results", () => {
@@ -53,10 +53,10 @@ describe("detectChangedTasks", () => {
 
   it("matches keys across stories", () => {
     const changed = detectChangedTasks(
-      [baseline(), baseline({ taskId: "t2", storyLink: "BR-2" })],
+      [baseline(), baseline({ taskId: "t2", storyLink: "ABC-2" })],
       [
-        { key: "BR-2", fields: { updated: later(5 * 60_000) } },
-        { key: "BR-1", fields: { updated: pulledAt } },
+        { key: "ABC-2", fields: { updated: later(5 * 60_000) } },
+        { key: "ABC-1", fields: { updated: pulledAt } },
       ],
     );
     expect(changed.map((row) => row.taskId)).toEqual(["t2"]);

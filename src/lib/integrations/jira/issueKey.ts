@@ -44,7 +44,7 @@ export const projectKeyFromIssueKey = (issueKey: string): string | null => {
 };
 
 /**
- * Numeric suffix from a Jira issue key (e.g. VEN-123 → 123).
+ * Numeric suffix from a Jira issue key (e.g. DEF-123 → 123).
  */
 export const issueNumberFromIssueKey = (issueKey: string): number | null => {
   const match = issueKey.match(/^[A-Z][A-Z0-9]+-(\d+)$/i);

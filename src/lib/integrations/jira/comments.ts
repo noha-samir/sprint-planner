@@ -137,7 +137,7 @@ export const getJiraMyselfAccountId = async (credentials: JiraApiCredentials): P
  * Newest comments of a Jira issue, with the signed-in user's own comments marked.
  * Side effects: one read-only Jira call (plus /myself, in parallel, only when the account id is not known).
  * @param credentials - Signed-in user's Jira credentials.
- * @param issueKey - Story key, e.g. BR-123.
+ * @param issueKey - Story key, e.g. ABC-123.
  * @param myAccountId - Signed-in user's Jira account id from the session, when known.
  * @returns Up to JIRA_COMMENTS_PAGE_SIZE comments (newest first) and the issue's total.
  */

@@ -7,7 +7,7 @@ import { defaultSquadJiraConfig } from "./types";
 const baseTask = (): Task => ({
   id: "task-1",
   storyName: "Pricing Engine",
-  storyLink: "https://example.atlassian.net/browse/VEN-1",
+  storyLink: "https://example.atlassian.net/browse/DEF-1",
   poPriority: 3,
   feDevs: ["Jordan"],
   feHours: 6,
@@ -63,17 +63,17 @@ describe("buildSubtaskPlan", () => {
     const config = defaultSquadJiraConfig();
     config.assigneeMap = { Jordan: "fe-1", Morgan: "be-1", parker: "be-2" };
     const plan = buildSubtaskPlan(baseTask(), config, {
-      parentIssueKey: "VEN-1",
+      parentIssueKey: "DEF-1",
       lastPushedAt: null,
       subtasks: [
-        { key: "VEN-90", role: "be", assigneeName: "parker", hours: 5 },
-        { key: "VEN-91", role: "be", assigneeName: "Morgan", hours: 5 },
-        { key: "VEN-80", role: "fe", assigneeName: "Jordan", hours: 6 },
+        { key: "DEF-90", role: "be", assigneeName: "parker", hours: 5 },
+        { key: "DEF-91", role: "be", assigneeName: "Morgan", hours: 5 },
+        { key: "DEF-80", role: "fe", assigneeName: "Jordan", hours: 6 },
       ],
     });
-    expect(plan[0].existingKey).toBe("VEN-80");
-    expect(plan[1].existingKey).toBe("VEN-91");
-    expect(plan[2].existingKey).toBe("VEN-90");
+    expect(plan[0].existingKey).toBe("DEF-80");
+    expect(plan[1].existingKey).toBe("DEF-91");
+    expect(plan[2].existingKey).toBe("DEF-90");
   });
 
   it("creates an Android subtask when android assignee is present", () => {
@@ -211,19 +211,19 @@ describe("subtaskPlanWarnings and assignee errors", () => {
 
 describe("branchNameToPush", () => {
   it("keeps a branch name that Jira already has", () => {
-    expect(branchNameToPush("feature/pay-screen", "VEN-1")).toBe("");
+    expect(branchNameToPush("feature/pay-screen", "DEF-1")).toBe("");
   });
 
   it("uses the generated name when Jira's field is empty", () => {
-    expect(branchNameToPush("", "VEN-1")).toBe("VEN-1");
-    expect(branchNameToPush(null, "VEN-1")).toBe("VEN-1");
-    expect(branchNameToPush("   ", "VEN-1")).toBe("VEN-1");
+    expect(branchNameToPush("", "DEF-1")).toBe("DEF-1");
+    expect(branchNameToPush(null, "DEF-1")).toBe("DEF-1");
+    expect(branchNameToPush("   ", "DEF-1")).toBe("DEF-1");
   });
 });
 
 describe("buildBranchName", () => {
   it("uses the Jira issue key", () => {
-    expect(buildBranchName(baseTask())).toBe("VEN-1");
+    expect(buildBranchName(baseTask())).toBe("DEF-1");
   });
 
   it("is empty when the story has no Jira key", () => {
@@ -248,7 +248,7 @@ describe("buildParentIssuePlan", () => {
       testingHours: 3,
       productManagerName: "Alex Rivera",
       productManagerJiraAccountId: "pm-1",
-      branchName: "VEN-1",
+      branchName: "DEF-1",
     });
   });
 
@@ -283,7 +283,7 @@ describe("buildParentJiraFieldPayload", () => {
       testingHours: 3,
       productManagerName: "Alex Rivera",
       productManagerJiraAccountId: "pm-1",
-      branchName: "VEN-1",
+      branchName: "DEF-1",
     });
 
     expect(fields).toEqual({
@@ -291,7 +291,7 @@ describe("buildParentJiraFieldPayload", () => {
       customfield_10002: 3,
       customfield_10003: { accountId: "qc-1" },
       customfield_10004: { accountId: "pm-1" },
-      customfield_10005: "VEN-1",
+      customfield_10005: "DEF-1",
     });
   });
 });
@@ -318,7 +318,7 @@ describe("unmappedAssigneeNamesForSync", () => {
         testingHours: 3,
         productManagerName: "Alex Rivera",
         productManagerJiraAccountId: null,
-        branchName: "VEN-1",
+        branchName: "DEF-1",
       },
       config,
     );

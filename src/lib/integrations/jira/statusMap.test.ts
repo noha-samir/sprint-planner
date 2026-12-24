@@ -31,7 +31,7 @@ describe("pushPlannerStatusToJira", () => {
   it("no-ops when Jira is already on the target status", async () => {
     vi.spyOn(client, "getJiraIssueStatusName").mockResolvedValue("Testing");
     const transition = vi.spyOn(client, "transitionJiraIssue");
-    const result = await pushPlannerStatusToJira(credentials, "BR-1", "Testing");
+    const result = await pushPlannerStatusToJira(credentials, "ABC-1", "Testing");
     expect(result.changed).toBe(false);
     expect(transition).not.toHaveBeenCalled();
   });
@@ -43,9 +43,9 @@ describe("pushPlannerStatusToJira", () => {
     ]);
     const transition = vi.spyOn(client, "transitionJiraIssue").mockResolvedValue(undefined);
 
-    const result = await pushPlannerStatusToJira(credentials, "BR-1", "In Progress");
+    const result = await pushPlannerStatusToJira(credentials, "ABC-1", "In Progress");
     expect(result.changed).toBe(true);
-    expect(transition).toHaveBeenCalledWith(credentials, "BR-1", "71");
+    expect(transition).toHaveBeenCalledWith(credentials, "ABC-1", "71");
   });
 
   it("warns when the target status is not reachable", async () => {
@@ -53,9 +53,9 @@ describe("pushPlannerStatusToJira", () => {
     vi.spyOn(client, "listJiraIssueTransitions").mockResolvedValue([
       { id: "81", name: "Rejected", toStatusName: "To Do" },
     ]);
-    const result = await pushPlannerStatusToJira(credentials, "BR-1", "UAT");
+    const result = await pushPlannerStatusToJira(credentials, "ABC-1", "UAT");
     expect(result.changed).toBe(false);
-    expect(result.warning).toContain("Could not move BR-1");
+    expect(result.warning).toContain("Could not move ABC-1");
   });
 
   it("steps To Do → In Progress → Ready for Review → Ready for Testing when there is no direct transition", async () => {
@@ -69,7 +69,7 @@ describe("pushPlannerStatusToJira", () => {
       .mockResolvedValueOnce([{ id: "31", name: "Ready", toStatusName: "Ready for Testing" }]);
     const transition = vi.spyOn(client, "transitionJiraIssue").mockResolvedValue(undefined);
 
-    const result = await pushPlannerStatusToJira(credentials, "BR-1", "Ready for Testing");
+    const result = await pushPlannerStatusToJira(credentials, "ABC-1", "Ready for Testing");
 
     expect(transition.mock.calls.map((call) => call[2])).toEqual(["11", "21", "31"]);
     expect(result).toEqual({ changed: true, fromStatus: "To Do", toStatus: "Ready for Testing" });
@@ -84,12 +84,12 @@ describe("pushPlannerStatusToJira", () => {
         if (!fields) throw new Error("customfield_12 is required.");
       });
 
-    const result = await pushPlannerStatusToJira(credentials, "BR-1", "Staging", { customfield_12: 3 });
+    const result = await pushPlannerStatusToJira(credentials, "ABC-1", "Staging", { customfield_12: 3 });
     expect(transition.mock.calls.map((call) => call.slice(2))).toEqual([["41"], ["41", { customfield_12: 3 }]]);
     expect(result).toEqual({ changed: true, fromStatus: "Testing", toStatus: "Staging" });
 
     transition.mockClear();
-    const refused = await pushPlannerStatusToJira(credentials, "BR-1", "Staging");
+    const refused = await pushPlannerStatusToJira(credentials, "ABC-1", "Staging");
     expect(transition).toHaveBeenCalledTimes(1);
     expect(refused.warning).toContain("customfield_12 is required.");
   });
@@ -104,7 +104,7 @@ describe("pushPlannerStatusToJira", () => {
       .mockResolvedValueOnce([{ id: "c", name: "Ready", toStatusName: "Ready for Testing" }]);
     const transition = vi.spyOn(client, "transitionJiraIssue").mockResolvedValue(undefined);
 
-    const result = await pushPlannerStatusToJira(credentials, "BR-1", "Ready for Testing");
+    const result = await pushPlannerStatusToJira(credentials, "ABC-1", "Ready for Testing");
 
     expect(transition.mock.calls.map((call) => call[2])).toEqual(["a", "c"]);
     expect(result.toStatus).toBe("Ready for Testing");
@@ -118,11 +118,11 @@ describe("pushPlannerStatusToJira", () => {
       .mockResolvedValueOnce([{ id: "41", name: "Block", toStatusName: "Blocked" }]);
     vi.spyOn(client, "transitionJiraIssue").mockResolvedValue(undefined);
 
-    const result = await pushPlannerStatusToJira(credentials, "BR-1", "Ready for Testing");
+    const result = await pushPlannerStatusToJira(credentials, "ABC-1", "Ready for Testing");
 
     expect(result.changed).toBe(true);
     expect(result.toStatus).toBe("In Progress");
-    expect(result.warning).toContain('Moved BR-1 from "To Do" to "In Progress" but could not continue');
+    expect(result.warning).toContain('Moved ABC-1 from "To Do" to "In Progress" but could not continue');
   });
 
   it("does not send a product status through Ready for Production on the way to To Do", async () => {
@@ -133,7 +133,7 @@ describe("pushPlannerStatusToJira", () => {
     ]);
     const transition = vi.spyOn(client, "transitionJiraIssue").mockResolvedValue(undefined);
 
-    const result = await pushPlannerStatusToJira(credentials, "BR-1", "To Do");
+    const result = await pushPlannerStatusToJira(credentials, "ABC-1", "To Do");
 
     expect(transition.mock.calls.map((call) => call[2])).toEqual(["td"]);
     expect(result).toEqual({ changed: true, fromStatus: "Product Backlog", toStatus: "To Do" });
@@ -149,7 +149,7 @@ describe("pushPlannerStatusToJira", () => {
       .mockResolvedValueOnce([{ id: "td2", name: "To Do", toStatusName: "To Do" }]);
     const transition = vi.spyOn(client, "transitionJiraIssue").mockResolvedValue(undefined);
 
-    const result = await pushPlannerStatusToJira(credentials, "BR-1", "To Do");
+    const result = await pushPlannerStatusToJira(credentials, "ABC-1", "To Do");
 
     expect(transition.mock.calls.map((call) => call[2])).toEqual(["rfd", "td2"]);
     expect(result).toEqual({ changed: true, fromStatus: "Product Backlog", toStatus: "To Do" });
@@ -165,7 +165,7 @@ describe("pushPlannerStatusToJira", () => {
       if (id === "rfd") throw new Error("Issue must follow the status flow");
     });
 
-    const result = await pushPlannerStatusToJira(credentials, "BR-1", "To Do");
+    const result = await pushPlannerStatusToJira(credentials, "ABC-1", "To Do");
 
     expect(transition.mock.calls.map((call) => call[2])).toEqual(["rfd", "td"]);
     expect(result).toEqual({ changed: true, fromStatus: "Product Backlog", toStatus: "To Do" });
@@ -178,7 +178,7 @@ describe("pushPlannerStatusToJira", () => {
       .mockResolvedValueOnce([{ id: "bk", name: "Back", toStatusName: "Backlog" }]);
     vi.spyOn(client, "transitionJiraIssue").mockResolvedValue(undefined);
 
-    const result = await pushPlannerStatusToJira(credentials, "BR-1", "To Do");
+    const result = await pushPlannerStatusToJira(credentials, "ABC-1", "To Do");
 
     expect(result.changed).toBe(true);
     expect(result.toStatus).toBe("Ready for Development");
@@ -192,7 +192,7 @@ describe("pushPlannerStatusToJira", () => {
     ]);
     const transition = vi.spyOn(client, "transitionJiraIssue").mockResolvedValue(undefined);
 
-    const result = await pushPlannerStatusToJira(credentials, "BR-1", "To Do");
+    const result = await pushPlannerStatusToJira(credentials, "ABC-1", "To Do");
 
     expect(transition.mock.calls.map((call) => call[2])).toEqual(["td"]);
     expect(result).toEqual({ changed: true, fromStatus: "In Design", toStatus: "To Do" });
@@ -211,7 +211,7 @@ describe("pushPlannerStatusToJira", () => {
       .mockResolvedValueOnce([{ id: "ip", name: "Start", toStatusName: "In Progress" }]);
     const transition = vi.spyOn(client, "transitionJiraIssue").mockResolvedValue(undefined);
 
-    const result = await pushPlannerStatusToJira(credentials, "BR-1", "In Progress");
+    const result = await pushPlannerStatusToJira(credentials, "ABC-1", "In Progress");
 
     expect(transition.mock.calls.map((call) => call[2])).toEqual(["td", "ip"]);
     expect(result).toEqual({ changed: true, fromStatus: "Ready for Development", toStatus: "In Progress" });
@@ -226,7 +226,7 @@ describe("pushPlannerStatusToJira", () => {
       .mockResolvedValueOnce([{ id: "4", name: "Ready", toStatusName: "Ready for Testing" }]);
     const transition = vi.spyOn(client, "transitionJiraIssue").mockResolvedValue(undefined);
 
-    const result = await pushPlannerStatusToJira(credentials, "BR-1", "Ready for Testing");
+    const result = await pushPlannerStatusToJira(credentials, "ABC-1", "Ready for Testing");
 
     expect(transition.mock.calls.map((call) => call[2])).toEqual(["1", "2", "3", "4"]);
     expect(result.toStatus).toBe("Ready for Testing");
@@ -241,10 +241,10 @@ describe("pushPlannerStatusToJira", () => {
     ]);
     const transition = vi.spyOn(client, "transitionJiraIssue").mockResolvedValue(undefined);
 
-    const result = await pushPlannerStatusToJira(credentials, "BR-1", "In Progress");
+    const result = await pushPlannerStatusToJira(credentials, "ABC-1", "In Progress");
 
     expect(transition).not.toHaveBeenCalled();
-    expect(result.warning).toContain("Could not move BR-1");
+    expect(result.warning).toContain("Could not move ABC-1");
   });
 
   it("steps Ready for Review toward Production through Ready for Testing, not Done", async () => {
@@ -263,7 +263,7 @@ describe("pushPlannerStatusToJira", () => {
       .mockResolvedValueOnce([{ id: "pr", name: "South", toStatusName: "Production" }]);
     const transition = vi.spyOn(client, "transitionJiraIssue").mockResolvedValue(undefined);
 
-    const result = await pushPlannerStatusToJira(credentials, "BR-80249", "Production");
+    const result = await pushPlannerStatusToJira(credentials, "ABC-80249", "Production");
 
     expect(transition.mock.calls.map((call) => call[2])).toEqual(["rt", "te", "uat", "rfp", "pr"]);
     expect(result).toEqual({ changed: true, fromStatus: "Ready for Review", toStatus: "Production" });
@@ -281,7 +281,7 @@ describe("pushPlannerStatusToJira", () => {
       .mockResolvedValueOnce([{ id: "pr", name: "South", toStatusName: "Production" }]);
     const transition = vi.spyOn(client, "transitionJiraIssue").mockResolvedValue(undefined);
 
-    const result = await pushPlannerStatusToJira(credentials, "BR-80249", "Production");
+    const result = await pushPlannerStatusToJira(credentials, "ABC-80249", "Production");
 
     expect(transition.mock.calls.map((call) => call[2])).toEqual(["uat", "rfp2", "pr"]);
     expect(result).toEqual({ changed: true, fromStatus: "STAGING", toStatus: "Production" });
@@ -294,7 +294,7 @@ describe("pushPlannerStatusToJira", () => {
       .mockResolvedValue([{ id: "st", name: "Stage", toStatusName: "STAGING" }]);
     const transition = vi.spyOn(client, "transitionJiraIssue").mockResolvedValue(undefined);
 
-    const result = await pushPlannerStatusToJira(credentials, "BR-80249", "Production");
+    const result = await pushPlannerStatusToJira(credentials, "ABC-80249", "Production");
 
     expect(transition.mock.calls.map((call) => call[2])).toEqual(["uat"]);
     expect(result.toStatus).toBe("UAT");
@@ -308,9 +308,9 @@ describe("pushPlannerStatusToJira", () => {
     ]);
     const transition = vi.spyOn(client, "transitionJiraIssue").mockResolvedValue(undefined);
 
-    const result = await pushPlannerStatusToJira(credentials, "BR-1", "In Progress");
+    const result = await pushPlannerStatusToJira(credentials, "ABC-1", "In Progress");
 
     expect(transition).not.toHaveBeenCalled();
-    expect(result.warning).toContain("Could not move BR-1");
+    expect(result.warning).toContain("Could not move ABC-1");
   });
 });

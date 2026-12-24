@@ -13,7 +13,7 @@ export type ZeroHourTicket = {
   taskId: string;
   issueKey: string;
   storyName: string;
-  /** Clipboard label, e.g. "VEN-12 · Sub-task · Pricing" or "VEN-1 · Pricing". */
+  /** Clipboard label, e.g. "DEF-12 · Sub-task · Pricing" or "DEF-1 · Pricing". */
   label: string;
   link: string;
   copyable: boolean;

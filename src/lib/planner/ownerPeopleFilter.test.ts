@@ -55,7 +55,7 @@ describe("taskHasAssignedPerson", () => {
       productManager?: string;
     } = {},
   ) => ({
-    parentIssueKey: "VEN-1",
+    parentIssueKey: "DEF-1",
     lastPushedAt: null,
     subtasks: overrides.subtasks ?? [],
     syncedFields: {
@@ -75,7 +75,7 @@ describe("taskHasAssignedPerson", () => {
   it("matches a Jira subtask assignee, by nickname too, and any of several picked people", () => {
     const task = {
       jiraAssigneeName: "Engineering Manager",
-      jira: linked({ subtasks: [{ key: "VEN-2", role: "fe", assigneeName: "Jordan", hours: 4 }] }),
+      jira: linked({ subtasks: [{ key: "DEF-2", role: "fe", assigneeName: "Jordan", hours: 4 }] }),
     };
     expect(taskHasAssignedPerson(task, buildOwnerPeopleMatchSet(["Jordan Park"], resources))).toBe(true);
     expect(taskHasAssignedPerson(task, buildOwnerPeopleMatchSet(["Morgan Lee", "Jordan Park"], resources))).toBe(true);

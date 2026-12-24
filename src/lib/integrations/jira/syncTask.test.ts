@@ -22,7 +22,7 @@ vi.mock("@/lib/authz/sessionJiraCredentials", () => ({
 }));
 
 vi.mock("./client", () => ({
-  createJiraSubtask: vi.fn(async () => "BR-NEW"),
+  createJiraSubtask: vi.fn(async () => "ABC-NEW"),
   updateJiraSubtask: vi.fn(async () => undefined),
   updateJiraParentIssue: vi.fn(async () => undefined),
   JiraApiError: class JiraApiError extends Error {
@@ -37,12 +37,12 @@ vi.mock("./client", () => ({
 vi.mock("./discoverSubtasks", async () => ({
   otherSubtasksFromChildren: (await vi.importActual<typeof import("./discoverSubtasks")>("./discoverSubtasks"))
     .otherSubtasksFromChildren,
-  listParentSubtasks: vi.fn(async () => [{ key: "BR-FE", summary: "[FE] Pricing Engine" }]),
-  matchAllRoleSubtasksFromSummaries: vi.fn(() => ({ fe: ["BR-FE"], be: [], android: [], ios: [] })),
+  listParentSubtasks: vi.fn(async () => [{ key: "ABC-FE", summary: "[FE] Pricing Engine" }]),
+  matchAllRoleSubtasksFromSummaries: vi.fn(() => ({ fe: ["ABC-FE"], be: [], android: [], ios: [] })),
   mergeDiscoveredIntoJiraMeta: vi.fn(() => ({
-    parentIssueKey: "BR-1",
+    parentIssueKey: "ABC-1",
     lastPushedAt: null,
-    subtasks: [{ key: "BR-FE", role: "fe" as const, assigneeName: "Jordan", hours: 4 }],
+    subtasks: [{ key: "ABC-FE", role: "fe" as const, assigneeName: "Jordan", hours: 4 }],
   })),
 }));
 
@@ -69,7 +69,7 @@ vi.mock("./syncIssueStatus", () => ({
 const task = (): Task => ({
   id: "task-1",
   storyName: "Pricing Engine",
-  storyLink: "https://example.atlassian.net/browse/BR-1",
+  storyLink: "https://example.atlassian.net/browse/ABC-1",
   poPriority: null,
   feDevs: ["Jordan"],
   feHours: 4,
@@ -108,7 +108,7 @@ describe("syncTaskToJira", () => {
 
     expect(client.updateJiraSubtask).toHaveBeenCalledWith(
       expect.anything(),
-      "BR-FE",
+      "ABC-FE",
       {
         summary: "[FE] Pricing Engine",
         jiraAccountId: "fe-1",
@@ -120,7 +120,7 @@ describe("syncTaskToJira", () => {
     expect(client.updateJiraParentIssue).toHaveBeenCalled();
     expect(pushPlannerStatusToJira).toHaveBeenCalledWith(
       expect.anything(),
-      "BR-1",
+      "ABC-1",
       "To Do",
     );
   });
@@ -147,7 +147,7 @@ describe("syncTaskToJira", () => {
 
     expect(client.updateJiraParentIssue).toHaveBeenCalledWith(
       expect.anything(),
-      "BR-1",
+      "ABC-1",
       expect.objectContaining({
         customfield_1: 12,
       }),
@@ -173,7 +173,7 @@ describe("syncTaskToJira", () => {
 
     expect(client.updateJiraSubtask).toHaveBeenCalledWith(
       expect.anything(),
-      "BR-FE",
+      "ABC-FE",
       expect.objectContaining({
         jiraAccountId: "fe-rowan",
         hours: 4,
@@ -183,7 +183,7 @@ describe("syncTaskToJira", () => {
 
   it("creates a new subtask when updating hours fails for a missing issue", async () => {
     vi.mocked(client.updateJiraSubtask).mockRejectedValueOnce(
-      new client.JiraApiError("Failed to update Jira subtask BR-STALE: not found", 404),
+      new client.JiraApiError("Failed to update Jira subtask ABC-STALE: not found", 404),
     );
 
     const config = defaultSquadJiraConfig();
@@ -201,7 +201,7 @@ describe("syncTaskToJira", () => {
 
     expect(client.createJiraSubtask).toHaveBeenCalledTimes(1);
     expect(result.warnings.some((warning) => warning.includes("missing or inaccessible"))).toBe(true);
-    expect(result.jira.subtasks[0]?.key).toBe("BR-NEW");
+    expect(result.jira.subtasks[0]?.key).toBe("ABC-NEW");
   });
 
   it("passes development estimate field when creating a subtask", async () => {
@@ -235,7 +235,7 @@ describe("syncTaskToJira", () => {
     const config = defaultSquadJiraConfig();
     config.assigneeMap = { Jordan: "fe-1", Ellery: "qc-1" };
     const pulled = task();
-    pulled.jira = { parentIssueKey: "BR-1", lastPushedAt: null, lastPulledAt: "2026-09-29T10:00:00.000Z", subtasks: [] };
+    pulled.jira = { parentIssueKey: "ABC-1", lastPushedAt: null, lastPulledAt: "2026-09-29T10:00:00.000Z", subtasks: [] };
 
     const result = await syncTaskToJira(pulled, config);
 
@@ -245,38 +245,38 @@ describe("syncTaskToJira", () => {
 
   it("pushes the subtask status when the planner is behind (Ready for Testing + Done)", async () => {
     vi.mocked(discoverSubtasks.listParentSubtasks).mockResolvedValueOnce([
-      { key: "BR-FE", summary: "[FE] Pricing Engine", status: "Ready for Testing" },
-      { key: "BR-QA", summary: "QA checklist", status: "Done" },
+      { key: "ABC-FE", summary: "[FE] Pricing Engine", status: "Ready for Testing" },
+      { key: "ABC-QA", summary: "QA checklist", status: "Done" },
     ]);
     const config = defaultSquadJiraConfig();
     config.assigneeMap = { Jordan: "fe-1", Ellery: "qc-1" };
 
     const result = await syncTaskToJira(task(), config);
 
-    expect(pushPlannerStatusToJira).toHaveBeenCalledWith(expect.anything(), "BR-1", "Ready for Testing");
+    expect(pushPlannerStatusToJira).toHaveBeenCalledWith(expect.anything(), "ABC-1", "Ready for Testing");
     expect(result.statusFromChildren).toEqual({ from: "To Do", to: "Ready for Testing" });
-    expect(result.jira.subtasks.find((row) => row.key === "BR-FE")?.status).toBe("Ready for Testing");
+    expect(result.jira.subtasks.find((row) => row.key === "ABC-FE")?.status).toBe("Ready for Testing");
   });
 
   it("keeps the planner status when it is ahead of the subtasks", async () => {
     vi.mocked(discoverSubtasks.listParentSubtasks).mockResolvedValueOnce([
-      { key: "BR-FE", summary: "[FE] Pricing Engine", status: "In Progress" },
+      { key: "ABC-FE", summary: "[FE] Pricing Engine", status: "In Progress" },
     ]);
     const config = defaultSquadJiraConfig();
     config.assigneeMap = { Jordan: "fe-1", Ellery: "qc-1" };
 
     const result = await syncTaskToJira({ ...task(), status: "Testing" }, config);
 
-    expect(pushPlannerStatusToJira).toHaveBeenCalledWith(expect.anything(), "BR-1", "Testing");
+    expect(pushPlannerStatusToJira).toHaveBeenCalledWith(expect.anything(), "ABC-1", "Testing");
     expect(result.statusFromChildren).toBeUndefined();
   });
 
   it("ignores the subtask rule when this push created a subtask (status unknown)", async () => {
     vi.mocked(discoverSubtasks.listParentSubtasks).mockResolvedValueOnce([
-      { key: "BR-QA", summary: "QA checklist", status: "Done" },
+      { key: "ABC-QA", summary: "QA checklist", status: "Done" },
     ]);
     vi.mocked(discoverSubtasks.mergeDiscoveredIntoJiraMeta).mockReturnValueOnce({
-      parentIssueKey: "BR-1",
+      parentIssueKey: "ABC-1",
       lastPushedAt: null,
       subtasks: [],
     });
@@ -286,7 +286,7 @@ describe("syncTaskToJira", () => {
     const result = await syncTaskToJira(task(), config);
 
     expect(client.createJiraSubtask).toHaveBeenCalled();
-    expect(pushPlannerStatusToJira).toHaveBeenCalledWith(expect.anything(), "BR-1", "To Do");
+    expect(pushPlannerStatusToJira).toHaveBeenCalledWith(expect.anything(), "ABC-1", "To Do");
     expect(result.statusFromChildren).toBeUndefined();
   });
 
@@ -297,12 +297,12 @@ describe("syncTaskToJira", () => {
     const synced = task();
     synced.qcHours = 5;
     synced.jira = {
-      parentIssueKey: "BR-1",
+      parentIssueKey: "ABC-1",
       lastPushedAt: "2026-09-29T10:00:00.000Z",
-      subtasks: [{ key: "BR-FE", role: "fe", assigneeName: "Jordan", hours: 4, status: "In Progress" }],
+      subtasks: [{ key: "ABC-FE", role: "fe", assigneeName: "Jordan", hours: 4, status: "In Progress" }],
     };
     vi.mocked(discoverSubtasks.listParentSubtasks).mockResolvedValueOnce([
-      { key: "BR-FE", summary: "[FE] Pricing Engine", status: "In Progress" },
+      { key: "ABC-FE", summary: "[FE] Pricing Engine", status: "In Progress" },
     ]);
 
     const result = await syncTaskToJira(synced, config);
@@ -311,11 +311,11 @@ describe("syncTaskToJira", () => {
     expect(client.createJiraSubtask).not.toHaveBeenCalled();
     expect(client.updateJiraParentIssue).toHaveBeenCalledWith(
       expect.anything(),
-      "BR-1",
+      "ABC-1",
       expect.objectContaining({ customfield_2: 5 }),
     );
     expect(result.jira.subtasks).toEqual([
-      { key: "BR-FE", role: "fe", assigneeName: "Jordan", hours: 4, status: "In Progress" },
+      { key: "ABC-FE", role: "fe", assigneeName: "Jordan", hours: 4, status: "In Progress" },
     ]);
   });
 
@@ -325,16 +325,16 @@ describe("syncTaskToJira", () => {
     const synced = task();
     synced.feHours = 6;
     synced.jira = {
-      parentIssueKey: "BR-1",
+      parentIssueKey: "ABC-1",
       lastPushedAt: "2026-09-29T10:00:00.000Z",
-      subtasks: [{ key: "BR-FE", role: "fe", assigneeName: "Jordan", hours: 4 }],
+      subtasks: [{ key: "ABC-FE", role: "fe", assigneeName: "Jordan", hours: 4 }],
     };
 
     await syncTaskToJira(synced, config);
 
     expect(client.updateJiraSubtask).toHaveBeenCalledWith(
       expect.anything(),
-      "BR-FE",
+      "ABC-FE",
       expect.objectContaining({ hours: 6 }),
     );
   });
@@ -370,7 +370,7 @@ describe("syncTaskToJira", () => {
       customfield_qc: { accountId: "qc-1" },
       customfield_pm: { accountId: "pm-1" },
     });
-    expect(result.jira.subtasks.map((row) => row.key)).toEqual(["BR-FE"]);
+    expect(result.jira.subtasks.map((row) => row.key)).toEqual(["ABC-FE"]);
   });
 
   it("pushes 0 Testing hours and status for a story with no hours or people", async () => {
@@ -389,25 +389,25 @@ describe("syncTaskToJira", () => {
     const fields = vi.mocked(client.updateJiraParentIssue).mock.calls[0]?.[2] as Record<string, unknown>;
     expect(fields.customfield_test).toBe(0);
     expect(fields).not.toHaveProperty("customfield_dev");
-    expect(pushPlannerStatusToJira).toHaveBeenCalledWith(expect.anything(), "BR-1", "To Do");
+    expect(pushPlannerStatusToJira).toHaveBeenCalledWith(expect.anything(), "ABC-1", "To Do");
   });
 
   it("writes the typed hours first and sends the ones Jira refused with the status change (J-1)", async () => {
     vi.mocked(applyTransitionHours).mockResolvedValueOnce({
-      pendingByIssue: { "BR-1": { customfield_13: 2 } },
-      warnings: ["Could not read the hours of BR-9."],
+      pendingByIssue: { "ABC-1": { customfield_13: 2 } },
+      warnings: ["Could not read the hours of ABC-9."],
     });
     const rules = { ...EMPTY_JIRA_HOURS_RULES, fieldIds: { ...EMPTY_JIRA_HOURS_RULES.fieldIds, reviewTime: "customfield_13" } };
-    const values = { "BR-FE": { reviewTime: 2 } };
+    const values = { "ABC-FE": { reviewTime: 2 } };
 
     const result = await syncTaskToJira({ ...task(), status: "Ready for Testing" }, defaultSquadJiraConfig(), undefined, {
       rules,
       values,
     });
 
-    expect(applyTransitionHours).toHaveBeenCalledWith(expect.anything(), "BR-1", values, rules, expect.anything());
-    expect(pushPlannerStatusToJira).toHaveBeenCalledWith(expect.anything(), "BR-1", "Ready for Testing", { customfield_13: 2 });
-    expect(result.warnings).toContain("Could not read the hours of BR-9.");
+    expect(applyTransitionHours).toHaveBeenCalledWith(expect.anything(), "ABC-1", values, rules, expect.anything());
+    expect(pushPlannerStatusToJira).toHaveBeenCalledWith(expect.anything(), "ABC-1", "Ready for Testing", { customfield_13: 2 });
+    expect(result.warnings).toContain("Could not read the hours of ABC-9.");
   });
 
   it("reports statusSynced false when Jira cannot transition to the planner status", async () => {
@@ -415,7 +415,7 @@ describe("syncTaskToJira", () => {
       changed: false,
       fromStatus: "To Do",
       toStatus: null,
-      warning: 'Could not move BR-1 from "To Do" to "Ready for Testing".',
+      warning: 'Could not move ABC-1 from "To Do" to "Ready for Testing".',
     });
     const config = defaultSquadJiraConfig();
     config.assigneeMap = { Jordan: "fe-1", Ellery: "qc-1" };
@@ -443,7 +443,7 @@ describe("syncTaskToJira", () => {
     const previous = buildJiraSyncedFields({ ...task(), qcHours: 8 });
     const edited: Task = {
       ...task(),
-      jira: { parentIssueKey: "BR-1", lastPushedAt: null, subtasks: [], syncedFields: previous },
+      jira: { parentIssueKey: "ABC-1", lastPushedAt: null, subtasks: [], syncedFields: previous },
     };
 
     const result = await syncTaskToJira(edited, config);
@@ -457,7 +457,7 @@ describe("syncTaskToJira", () => {
       changed: false,
       fromStatus: "To Do",
       toStatus: null,
-      warning: 'Could not move BR-1 from "To Do" to "Testing".',
+      warning: 'Could not move ABC-1 from "To Do" to "Testing".',
     });
     const config = defaultSquadJiraConfig();
     config.assigneeMap = { Jordan: "fe-1", Ellery: "qc-1" };

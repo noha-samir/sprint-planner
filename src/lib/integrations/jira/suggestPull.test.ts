@@ -8,7 +8,7 @@ const baseTask = (overrides: Partial<Task> = {}): Task =>
   ({
     id: "task-1",
     storyName: "Pricing Engine",
-    storyLink: "https://example.atlassian.net/browse/BR-1",
+    storyLink: "https://example.atlassian.net/browse/ABC-1",
     poPriority: null,
     feDevs: [],
     feHours: 0,
@@ -33,7 +33,7 @@ const syncedTask = (overrides: Partial<Task> = {}): Task => {
   return {
     ...task,
     jira: {
-      parentIssueKey: "BR-1",
+      parentIssueKey: "ABC-1",
       lastPulledAt: "2026-09-29T10:00:00.000Z",
       lastPushedAt: null,
       subtasks: [],
@@ -44,7 +44,7 @@ const syncedTask = (overrides: Partial<Task> = {}): Task => {
 
 const remote = (overrides: Partial<RemoteChangedTask> = {}): RemoteChangedTask => ({
   taskId: "task-1",
-  keys: ["BR-1"],
+  keys: ["ABC-1"],
   latestUpdatedAt: "2026-09-29T12:00:00.000Z",
   neverPulled: false,
   ...overrides,
@@ -75,13 +75,13 @@ describe("storiesSafeToSuggestPull", () => {
 describe("tasksForSuggestedPull", () => {
   it("pulls only the sensed stories that are still safe", () => {
     const sensed = syncedTask();
-    const other = syncedTask({ id: "task-2", storyName: "Other", storyLink: "https://example.atlassian.net/browse/BR-2" });
-    const edited = syncedTask({ id: "task-3", storyName: "Edited", storyLink: "https://example.atlassian.net/browse/BR-3" });
+    const other = syncedTask({ id: "task-2", storyName: "Other", storyLink: "https://example.atlassian.net/browse/ABC-2" });
+    const edited = syncedTask({ id: "task-3", storyName: "Edited", storyLink: "https://example.atlassian.net/browse/ABC-3" });
     edited.status = "Blocked";
     const discoped = syncedTask({
       id: "task-4",
       storyName: "Dropped",
-      storyLink: "https://example.atlassian.net/browse/BR-4",
+      storyLink: "https://example.atlassian.net/browse/ABC-4",
       status: "Discoped",
     });
     expect(
@@ -101,9 +101,9 @@ describe("tasksForSuggestedPull", () => {
 describe("tasksEligibleForPullSuggestion", () => {
   it("keeps synced stories with no local edits", () => {
     const clean = syncedTask();
-    const edited = syncedTask({ id: "task-2", storyLink: "https://example.atlassian.net/browse/BR-2" });
+    const edited = syncedTask({ id: "task-2", storyLink: "https://example.atlassian.net/browse/ABC-2" });
     edited.status = "Blocked";
-    const neverSynced = baseTask({ id: "task-3", storyLink: "https://example.atlassian.net/browse/BR-3" });
+    const neverSynced = baseTask({ id: "task-3", storyLink: "https://example.atlassian.net/browse/ABC-3" });
     expect(tasksEligibleForPullSuggestion([clean, edited, neverSynced]).map((task) => task.id)).toEqual(["task-1"]);
   });
 });

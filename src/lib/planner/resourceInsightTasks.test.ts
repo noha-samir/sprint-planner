@@ -12,7 +12,7 @@ const beAlex: Resource = { name: "Alex Rivera", type: "BE" };
 const baseTask = (overrides: Partial<Task>): Task => ({
   id: "t1",
   storyName: "Story",
-  storyLink: "https://jira.example/browse/BR-1",
+  storyLink: "https://jira.example/browse/ABC-1",
   poPriority: null,
   feDevs: [],
   feHours: 0,
@@ -60,16 +60,16 @@ describe("resourceInsightTasks", () => {
           id: "b",
           beHours: 6,
           storyName: "With hours",
-          storyLink: "https://jira.example/browse/BR-1?focusedCommentId=1",
+          storyLink: "https://jira.example/browse/ABC-1?focusedCommentId=1",
         }),
-        baseTask({ id: "c", storyLink: "https://jira.example/browse/BR-2", beHours: 2 }),
+        baseTask({ id: "c", storyLink: "https://jira.example/browse/ABC-2", beHours: 2 }),
       ],
       beAlex,
       [beAlex],
     );
 
     expect(rows).toHaveLength(2);
-    const br1 = rows.find((row) => resourceInsightDedupeKey({ id: row.taskId, storyLink: row.storyLink }) === "jira:BR-1");
+    const br1 = rows.find((row) => resourceInsightDedupeKey({ id: row.taskId, storyLink: row.storyLink }) === "jira:ABC-1");
     expect(br1?.taskId).toBe("b");
     expect(br1?.totalHours).toBe(6);
     expect(br1?.storyLabel).toBe("With hours");
@@ -92,11 +92,11 @@ describe("resourceInsightTasks", () => {
   it("hides Production and lists UAT / STAGING / Ready for Production as past dev with no hours", () => {
     const rows = buildResourceInsightTaskRows(
       [
-        baseTask({ id: "prod", storyLink: "https://jira.example/browse/BR-1", status: "Production", beHours: 8 }),
-        baseTask({ id: "uat", storyLink: "https://jira.example/browse/BR-2", status: "UAT", beHours: 8 }),
-        baseTask({ id: "staging", storyLink: "https://jira.example/browse/BR-3", status: "STAGING", beHours: 8 }),
-        baseTask({ id: "rfp", storyLink: "https://jira.example/browse/BR-4", status: "Ready for Production", beHours: 8 }),
-        baseTask({ id: "todo", storyLink: "https://jira.example/browse/BR-5", status: "To Do", beHours: 5 }),
+        baseTask({ id: "prod", storyLink: "https://jira.example/browse/ABC-1", status: "Production", beHours: 8 }),
+        baseTask({ id: "uat", storyLink: "https://jira.example/browse/ABC-2", status: "UAT", beHours: 8 }),
+        baseTask({ id: "staging", storyLink: "https://jira.example/browse/ABC-3", status: "STAGING", beHours: 8 }),
+        baseTask({ id: "rfp", storyLink: "https://jira.example/browse/ABC-4", status: "Ready for Production", beHours: 8 }),
+        baseTask({ id: "todo", storyLink: "https://jira.example/browse/ABC-5", status: "To Do", beHours: 5 }),
       ],
       beAlex,
       [beAlex],
@@ -131,11 +131,11 @@ describe("resourceInsightTasks", () => {
       feHours: 10,
       jiraAssigneeName: "Someone Else",
       jira: {
-        parentIssueKey: "BR-1",
+        parentIssueKey: "ABC-1",
         lastPushedAt: null,
         subtasks: [
-          { key: "BR-2", role: "be", assigneeName: "Alex Rivera", hours: 6 },
-          { key: "BR-3", role: "fe", assigneeName: "Jordan", hours: 4 },
+          { key: "ABC-2", role: "be", assigneeName: "Alex Rivera", hours: 6 },
+          { key: "ABC-3", role: "fe", assigneeName: "Jordan", hours: 4 },
         ],
       },
     });
@@ -155,8 +155,8 @@ describe("resourceInsightTasks", () => {
   it("tags origin from carriedFromPreviousSprint", () => {
     const rows = buildResourceInsightTaskRows(
       [
-        baseTask({ id: "new", storyLink: "https://jira.example/browse/BR-10", beHours: 4, carriedFromPreviousSprint: false }),
-        baseTask({ id: "carry", storyLink: "https://jira.example/browse/BR-11", beHours: 3, carriedFromPreviousSprint: true }),
+        baseTask({ id: "new", storyLink: "https://jira.example/browse/ABC-10", beHours: 4, carriedFromPreviousSprint: false }),
+        baseTask({ id: "carry", storyLink: "https://jira.example/browse/ABC-11", beHours: 3, carriedFromPreviousSprint: true }),
       ],
       beAlex,
       [beAlex],
@@ -171,7 +171,7 @@ describe("resourceInsightTasks", () => {
       beDevs: [],
       beHours: 0,
       productManagers: ["Pat Manager"],
-      storyLink: "https://jira.example/browse/BR-99",
+      storyLink: "https://jira.example/browse/ABC-99",
       storyName: "PM owned story",
     });
     expect(isResourceAssignedOnTask(task, pm)).toBe(true);

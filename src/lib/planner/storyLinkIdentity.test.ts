@@ -9,7 +9,7 @@ import {
 const task = (overrides: Partial<Task>): Task => ({
   id: "t1",
   storyName: "Story",
-  storyLink: "https://jira.example/browse/BR-1",
+  storyLink: "https://jira.example/browse/ABC-1",
   poPriority: null,
   feDevs: [],
   feHours: 0,
@@ -37,9 +37,9 @@ const task = (overrides: Partial<Task>): Task => ({
 
 describe("storyLinkIdentity", () => {
   it("treats browse URLs with different query strings as the same Jira key", () => {
-    expect(storyLinkIdentityKey("https://jira.example/browse/BR-1")).toBe("jira:BR-1");
-    expect(storyLinkIdentityKey("https://jira.example/browse/BR-1?foo=1")).toBe("jira:BR-1");
-    expect(storyLinkIdentityKey("BR-1")).toBe("jira:BR-1");
+    expect(storyLinkIdentityKey("https://jira.example/browse/ABC-1")).toBe("jira:ABC-1");
+    expect(storyLinkIdentityKey("https://jira.example/browse/ABC-1?foo=1")).toBe("jira:ABC-1");
+    expect(storyLinkIdentityKey("ABC-1")).toBe("jira:ABC-1");
   });
 
   it("collapses duplicate links and keeps the higher-effort row", () => {
@@ -49,9 +49,9 @@ describe("storyLinkIdentity", () => {
         id: "b",
         beHours: 8,
         storyName: "Filled",
-        storyLink: "https://jira.example/browse/BR-1?x=1",
+        storyLink: "https://jira.example/browse/ABC-1?x=1",
       }),
-      task({ id: "c", storyLink: "https://jira.example/browse/BR-2", beHours: 2 }),
+      task({ id: "c", storyLink: "https://jira.example/browse/ABC-2", beHours: 2 }),
       task({ id: "d", storyLink: "", storyName: "Manual" }),
     ]);
 
@@ -74,13 +74,13 @@ describe("storyLinkIdentity", () => {
   it("skips drafts that share a link with the board or earlier drafts", () => {
     const kept = filterDraftsSkippingExistingStoryLinks(
       [
-        { storyLink: "https://jira.example/browse/BR-1", name: "dup" },
-        { storyLink: "https://jira.example/browse/BR-3", name: "new" },
-        { storyLink: "https://jira.example/browse/BR-3", name: "batch-dup" },
+        { storyLink: "https://jira.example/browse/ABC-1", name: "dup" },
+        { storyLink: "https://jira.example/browse/ABC-3", name: "new" },
+        { storyLink: "https://jira.example/browse/ABC-3", name: "batch-dup" },
         { storyLink: "", name: "blank-a" },
         { storyLink: "", name: "blank-b" },
       ],
-      [task({ storyLink: "https://jira.example/browse/BR-1" })],
+      [task({ storyLink: "https://jira.example/browse/ABC-1" })],
     );
 
     expect(kept.map((row) => row.name)).toEqual(["new", "blank-a", "blank-b"]);

@@ -255,15 +255,15 @@ describe("releaseGroupColors", () => {
   });
 
   it("keeps group identity in variables so a filled name does not force a light fill", () => {
-    const map = buildReleaseGroupColorMap(["MMT", "Inventory"]);
-    const mmt = releaseGroupInputStyle("MMT", map);
+    const map = buildReleaseGroupColorMap(["GRP", "Inventory"]);
+    const grp = releaseGroupInputStyle("GRP", map);
     const inventory = releaseGroupInputStyle("Inventory", map);
-    expect(mmt).toMatchObject({
-      "--release-group-bg": map.get("MMT")?.backgroundColor,
-      "--release-group-ink": map.get("MMT")?.color,
+    expect(grp).toMatchObject({
+      "--release-group-bg": map.get("GRP")?.backgroundColor,
+      "--release-group-ink": map.get("GRP")?.color,
     });
-    expect(mmt).not.toHaveProperty("backgroundColor");
-    const ink = (style: typeof mmt) => (style as Record<string, unknown> | undefined)?.["--release-group-ink"];
-    expect(ink(inventory)).not.toBe(ink(mmt));
+    expect(grp).not.toHaveProperty("backgroundColor");
+    const ink = (style: typeof grp) => (style as Record<string, unknown> | undefined)?.["--release-group-ink"];
+    expect(ink(inventory)).not.toBe(ink(grp));
   });
 });

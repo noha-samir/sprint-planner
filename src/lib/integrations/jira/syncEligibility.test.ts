@@ -11,7 +11,7 @@ import {
 const task = (overrides: Partial<Task> = {}): Task => ({
   id: "t1",
   storyName: "Story",
-  storyLink: "https://example.atlassian.net/browse/BR-1",
+  storyLink: "https://example.atlassian.net/browse/ABC-1",
   poPriority: null,
   feDevs: [],
   feHours: 0,
@@ -61,9 +61,9 @@ describe("syncEligibility", () => {
 
   it("resolveTaskForJiraSync prefers link input draft", () => {
     const base = task({ storyLink: "" });
-    const resolved = resolveTaskForJiraSync(base, "https://example.atlassian.net/browse/BR-99");
-    expect(resolved.storyLink).toBe("https://example.atlassian.net/browse/BR-99");
-    expect(isTaskEligibleForJiraSync(resolveTaskForJiraSync(task({ feHours: 2 }), "https://x/browse/BR-1"))).toBe(
+    const resolved = resolveTaskForJiraSync(base, "https://example.atlassian.net/browse/ABC-99");
+    expect(resolved.storyLink).toBe("https://example.atlassian.net/browse/ABC-99");
+    expect(isTaskEligibleForJiraSync(resolveTaskForJiraSync(task({ feHours: 2 }), "https://x/browse/ABC-1"))).toBe(
       true,
     );
   });

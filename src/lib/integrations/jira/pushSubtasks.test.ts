@@ -19,7 +19,7 @@ vi.mock("@/lib/authz/sessionJiraCredentials", () => ({
 }));
 
 vi.mock("./client", () => ({
-  createJiraSubtask: vi.fn(async () => "BR-NEW"),
+  createJiraSubtask: vi.fn(async () => "XYZ-NEW"),
   getJiraIssueFieldValue: vi.fn(async () => null),
   updateJiraSubtask: vi.fn(async () => undefined),
   updateJiraParentIssue: vi.fn(async () => undefined),
@@ -37,11 +37,11 @@ vi.mock("./discoverSubtasks", async () => ({
     .otherSubtasksFromChildren,
   listParentSubtasks: vi.fn(async () => []),
   listParentSubtasksFromIssue: vi.fn(async () => [
-    { key: "BR-NEW", summary: "[FE] Pricing Engine", status: "Ready for Development" },
+    { key: "XYZ-NEW", summary: "[FE] Pricing Engine", status: "Ready for Development" },
   ]),
   matchAllRoleSubtasksFromSummaries: vi.fn(() => ({ fe: [], be: [], android: [], ios: [] })),
   mergeDiscoveredIntoJiraMeta: vi.fn((_parent: string, _task: unknown, jiraMeta: unknown) => ({
-    parentIssueKey: "BR-1",
+    parentIssueKey: "XYZ-1",
     lastPushedAt: null,
     subtasks: (jiraMeta as { subtasks?: [] })?.subtasks ?? [],
   })),
@@ -72,7 +72,7 @@ vi.mock("./syncIssueStatus", () => ({
 const baseTask = (overrides: Partial<Task> = {}): Task => ({
   id: "task-1",
   storyName: "Pricing Engine",
-  storyLink: "https://example.atlassian.net/browse/BR-1",
+  storyLink: "https://example.atlassian.net/browse/XYZ-1",
   poPriority: null,
   feDevs: ["Jordan"],
   feHours: 4,
@@ -181,7 +181,7 @@ describe("syncTaskToJira", () => {
     vi.mocked(updateJiraParentIssue).mockClear();
     await syncTaskToJira(baseTask({ id: "filled", storyName: "Pricing Engine" }), config);
     expect(vi.mocked(updateJiraParentIssue).mock.calls[0]?.[2]).toMatchObject({
-      customfield_branch: "BR-1",
+      customfield_branch: "XYZ-1",
     });
   });
 
@@ -193,7 +193,7 @@ describe("syncTaskToJira", () => {
     const result = await syncTaskToJira(baseTask(), config);
     expect(listParentSubtasksFromIssue).toHaveBeenCalledTimes(1);
     expect(result.jira.subtasks).toEqual([
-      expect.objectContaining({ key: "BR-NEW", role: "fe", status: "Ready for Development" }),
+      expect.objectContaining({ key: "XYZ-NEW", role: "fe", status: "Ready for Development" }),
     ]);
   });
 
@@ -212,7 +212,7 @@ describe("syncTaskToJira", () => {
     vi.mocked(listParentSubtasksFromIssue).mockRejectedValueOnce(new Error("boom"));
     const result = await syncTaskToJira(baseTask(), config);
     expect(result.jira.subtasks[0]?.status).toBeUndefined();
-    expect(result.warnings).toContain("Could not read the status of new subtasks on BR-1 — pull from Jira to refresh.");
+    expect(result.warnings).toContain("Could not read the status of new subtasks on XYZ-1 — pull from Jira to refresh.");
     expect(result.errors).toEqual([]);
   });
 
@@ -222,12 +222,12 @@ describe("syncTaskToJira", () => {
     const { listParentSubtasks } = await import("./discoverSubtasks");
     const { pushPlannerStatusToJira } = await import("./syncIssueStatus");
     vi.mocked(listParentSubtasks).mockResolvedValueOnce([
-      { key: "BR-2", summary: "[BE] Pricing Engine", status: "In Progress" },
+      { key: "XYZ-2", summary: "[BE] Pricing Engine", status: "In Progress" },
     ]);
     vi.mocked(pushPlannerStatusToJira).mockClear();
     const task = baseTask({ status: "Ready for Development" });
     task.jira = {
-      parentIssueKey: "BR-1",
+      parentIssueKey: "XYZ-1",
       lastPushedAt: null,
       subtasks: [],
       syncedFields: { ...buildJiraSyncedFields(task), status: "In Progress" },
@@ -242,9 +242,9 @@ describe("syncTaskToJira", () => {
     const { listParentSubtasks } = await import("./discoverSubtasks");
     const { pushPlannerStatusToJira } = await import("./syncIssueStatus");
     vi.mocked(listParentSubtasks).mockResolvedValueOnce([
-      { key: "BR-FE", summary: "[FE] Pricing Engine", status: "In Progress" },
-      { key: "BR-QA", summary: "QA checklist", status: "Done" },
-      { key: "BR-X", summary: "Dropped", status: "Cancelled" },
+      { key: "XYZ-FE", summary: "[FE] Pricing Engine", status: "In Progress" },
+      { key: "XYZ-QA", summary: "QA checklist", status: "Done" },
+      { key: "XYZ-X", summary: "Dropped", status: "Cancelled" },
     ]);
     vi.mocked(pushPlannerStatusToJira).mockClear();
     vi.mocked(pushPlannerStatusToJira)
@@ -252,12 +252,12 @@ describe("syncTaskToJira", () => {
       .mockResolvedValueOnce({ changed: true, fromStatus: "In Progress", toStatus: "Done" });
     const task = baseTask({ status: "Production", feDevs: [], feHours: 0 });
     task.jira = {
-      parentIssueKey: "BR-1",
+      parentIssueKey: "XYZ-1",
       lastPushedAt: null,
       subtasks: [
-        { key: "BR-FE", role: "fe", assigneeName: "Jordan", hours: 4, status: "In Progress" },
-        { key: "BR-QA", role: "be", assigneeName: "Quinn", hours: 1, status: "Done" },
-        { key: "BR-X", role: "fe", assigneeName: "Quinn", hours: 1, status: "Cancelled" },
+        { key: "XYZ-FE", role: "fe", assigneeName: "Jordan", hours: 4, status: "In Progress" },
+        { key: "XYZ-QA", role: "be", assigneeName: "Quinn", hours: 1, status: "Done" },
+        { key: "XYZ-X", role: "fe", assigneeName: "Quinn", hours: 1, status: "Cancelled" },
       ],
     };
 
@@ -265,11 +265,11 @@ describe("syncTaskToJira", () => {
 
     const targets = vi.mocked(pushPlannerStatusToJira).mock.calls.map((call) => [call[1], call[2]]);
     expect(targets).toEqual([
-      ["BR-1", "Production"],
-      ["BR-FE", "Done"],
+      ["XYZ-1", "Production"],
+      ["XYZ-FE", "Done"],
     ]);
-    expect(result.jira.subtasks.find((row) => row.key === "BR-FE")?.status).toBe("Done");
-    expect(result.jira.subtasks.find((row) => row.key === "BR-X")?.status).toBe("Cancelled");
+    expect(result.jira.subtasks.find((row) => row.key === "XYZ-FE")?.status).toBe("Done");
+    expect(result.jira.subtasks.find((row) => row.key === "XYZ-X")?.status).toBe("Cancelled");
     // Untagged children already kept as role rows are not listed twice.
     expect(result.jira.otherSubtasks).toEqual([]);
   });
@@ -279,8 +279,8 @@ describe("syncTaskToJira", () => {
     const { listParentSubtasks } = await import("./discoverSubtasks");
     const { pushPlannerStatusToJira } = await import("./syncIssueStatus");
     vi.mocked(listParentSubtasks).mockResolvedValueOnce([
-      { key: "BR-FE", summary: "[FE] Pricing Engine", status: "In Progress" },
-      { key: "BR-DR", summary: "Design review", status: "In Progress" },
+      { key: "XYZ-FE", summary: "[FE] Pricing Engine", status: "In Progress" },
+      { key: "XYZ-DR", summary: "Design review", status: "In Progress" },
     ]);
     vi.mocked(pushPlannerStatusToJira).mockClear();
     vi.mocked(pushPlannerStatusToJira)
@@ -289,16 +289,16 @@ describe("syncTaskToJira", () => {
       .mockResolvedValueOnce({ changed: true, fromStatus: "In Progress", toStatus: "Done" });
     const task = baseTask({ status: "Production", feDevs: [], feHours: 0 });
     task.jira = {
-      parentIssueKey: "BR-1",
+      parentIssueKey: "XYZ-1",
       lastPushedAt: null,
-      subtasks: [{ key: "BR-FE", role: "fe", assigneeName: "Jordan", hours: 4, status: "In Progress" }],
-      otherSubtasks: [{ key: "BR-DR", summary: "Design review", status: "In Progress" }],
+      subtasks: [{ key: "XYZ-FE", role: "fe", assigneeName: "Jordan", hours: 4, status: "In Progress" }],
+      otherSubtasks: [{ key: "XYZ-DR", summary: "Design review", status: "In Progress" }],
     };
 
     const result = await syncTaskToJira(task, config);
 
-    expect(result.jira.subtasks.map((row) => row.key)).toEqual(["BR-FE"]);
-    expect(result.jira.otherSubtasks).toEqual([{ key: "BR-DR", summary: "Design review", status: "Done" }]);
+    expect(result.jira.subtasks.map((row) => row.key)).toEqual(["XYZ-FE"]);
+    expect(result.jira.otherSubtasks).toEqual([{ key: "XYZ-DR", summary: "Design review", status: "Done" }]);
   });
 
   it("still moves an unedited status forward from the subtasks", async () => {
@@ -307,11 +307,11 @@ describe("syncTaskToJira", () => {
     const { listParentSubtasks } = await import("./discoverSubtasks");
     const { pushPlannerStatusToJira } = await import("./syncIssueStatus");
     vi.mocked(listParentSubtasks).mockResolvedValueOnce([
-      { key: "BR-2", summary: "[BE] Pricing Engine", status: "In Progress" },
+      { key: "XYZ-2", summary: "[BE] Pricing Engine", status: "In Progress" },
     ]);
     vi.mocked(pushPlannerStatusToJira).mockClear();
     const task = baseTask({ status: "To Do" });
-    task.jira = { parentIssueKey: "BR-1", lastPushedAt: null, subtasks: [], syncedFields: buildJiraSyncedFields(task) };
+    task.jira = { parentIssueKey: "XYZ-1", lastPushedAt: null, subtasks: [], syncedFields: buildJiraSyncedFields(task) };
     const result = await syncTaskToJira(task, config);
     expect(result.statusFromChildren).toEqual({ from: "To Do", to: "In Progress" });
     expect(vi.mocked(pushPlannerStatusToJira).mock.calls[0]?.[2]).toBe("In Progress");

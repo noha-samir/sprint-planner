@@ -118,13 +118,13 @@ describe("listBoardOpenSprints", () => {
 describe("partitionJiraSprintAdd", () => {
   it("keeps stories that are not already in the open sprint", () => {
     const result = partitionJiraSprintAdd([
-      { id: "a", storyName: "Open", storyLink: "BR-1", jiraSprintState: "active" },
-      { id: "b", storyName: "Backlog", storyLink: "BR-2", jiraSprintState: "none" },
-      { id: "c", storyName: "Unread", storyLink: "BR-3", jiraSprintState: null },
-      { id: "d", storyName: "Later", storyLink: "BR-4", jiraSprintState: "future" },
+      { id: "a", storyName: "Open", storyLink: "ABC-1", jiraSprintState: "active" },
+      { id: "b", storyName: "Backlog", storyLink: "ABC-2", jiraSprintState: "none" },
+      { id: "c", storyName: "Unread", storyLink: "ABC-3", jiraSprintState: null },
+      { id: "d", storyName: "Later", storyLink: "ABC-4", jiraSprintState: "future" },
       { id: "e", storyName: "Local", storyLink: "", jiraSprintState: null },
     ]);
-    expect(result.eligible.map((row) => row.issueKey)).toEqual(["BR-2", "BR-3", "BR-4"]);
+    expect(result.eligible.map((row) => row.issueKey)).toEqual(["ABC-2", "ABC-3", "ABC-4"]);
     expect(result.skipped.map((row) => row.reason)).toEqual([
       "Already in the open Jira sprint",
       "No Jira link",
@@ -135,14 +135,14 @@ describe("partitionJiraSprintAdd", () => {
 describe("partitionJiraSprintClear", () => {
   it("keeps active and future issues and skips the rest", () => {
     const result = partitionJiraSprintClear([
-      { id: "a", storyName: "Open", storyLink: "BR-1", jiraSprintState: "active" },
-      { id: "b", storyName: "Later", storyLink: "BR-2", jiraSprintState: "future" },
-      { id: "c", storyName: "Backlog", storyLink: "BR-3", jiraSprintState: "none" },
-      { id: "d", storyName: "Old", storyLink: "BR-4", jiraSprintState: "closed" },
-      { id: "e", storyName: "Unread", storyLink: "BR-5", jiraSprintState: null },
+      { id: "a", storyName: "Open", storyLink: "ABC-1", jiraSprintState: "active" },
+      { id: "b", storyName: "Later", storyLink: "ABC-2", jiraSprintState: "future" },
+      { id: "c", storyName: "Backlog", storyLink: "ABC-3", jiraSprintState: "none" },
+      { id: "d", storyName: "Old", storyLink: "ABC-4", jiraSprintState: "closed" },
+      { id: "e", storyName: "Unread", storyLink: "ABC-5", jiraSprintState: null },
       { id: "f", storyName: "Local", storyLink: "", jiraSprintState: null },
     ]);
-    expect(result.eligible.map((row) => row.issueKey)).toEqual(["BR-1", "BR-2"]);
+    expect(result.eligible.map((row) => row.issueKey)).toEqual(["ABC-1", "ABC-2"]);
     expect(result.skipped.map((row) => row.reason)).toEqual([
       "Already has no Jira sprint",
       "Only in a closed sprint",

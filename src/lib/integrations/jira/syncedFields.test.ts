@@ -10,7 +10,7 @@ import {
 const baseTask = (overrides: Partial<Task> = {}): Task => ({
   id: "task-1",
   storyName: "Pricing Engine",
-  storyLink: "https://example.atlassian.net/browse/BR-1",
+  storyLink: "https://example.atlassian.net/browse/ABC-1",
   poPriority: null,
   feDevs: ["Jordan"],
   feHours: 4,
@@ -35,7 +35,7 @@ const syncedTask = (overrides: Partial<Task> = {}): Task => {
   const task = baseTask(overrides);
   return {
     ...task,
-    jira: { parentIssueKey: "BR-1", lastPushedAt: null, subtasks: [], syncedFields: buildJiraSyncedFields(task) },
+    jira: { parentIssueKey: "ABC-1", lastPushedAt: null, subtasks: [], syncedFields: buildJiraSyncedFields(task) },
   };
 };
 

@@ -8,14 +8,14 @@ describe("matchAllRoleSubtasksFromSummaries", () => {
   it("keeps every role-prefixed subtask including multiple BEs", () => {
     expect(
       matchAllRoleSubtasksFromSummaries([
-        { key: "BR-1", summary: "[FE] Pricing Engine" },
-        { key: "BR-2", summary: "[BE] Pricing Engine — Morgan" },
-        { key: "BR-3", summary: "[BE] Pricing Engine — parker" },
-        { key: "BR-4", summary: "QC only" },
+        { key: "ABC-1", summary: "[FE] Pricing Engine" },
+        { key: "ABC-2", summary: "[BE] Pricing Engine — Morgan" },
+        { key: "ABC-3", summary: "[BE] Pricing Engine — parker" },
+        { key: "ABC-4", summary: "QC only" },
       ]),
     ).toEqual({
-      fe: ["BR-1"],
-      be: ["BR-2", "BR-3"],
+      fe: ["ABC-1"],
+      be: ["ABC-2", "ABC-3"],
       android: [],
       ios: [],
     });
@@ -25,7 +25,7 @@ describe("matchAllRoleSubtasksFromSummaries", () => {
 describe("mergeDiscoveredIntoJiraMeta", () => {
   it("merges discovered keys into planner metadata", () => {
     const meta = mergeDiscoveredIntoJiraMeta(
-      "BR-100",
+      "ABC-100",
       {
         storyName: "Pricing Engine",
         feDevs: ["Jordan"],
@@ -39,21 +39,21 @@ describe("mergeDiscoveredIntoJiraMeta", () => {
         iosHours: 4,
       },
       undefined,
-      { feKey: "BR-201", beKey: "BR-202", androidKey: "BR-203", iosKey: "BR-204" },
+      { feKey: "ABC-201", beKey: "ABC-202", androidKey: "ABC-203", iosKey: "ABC-204" },
     );
     expect(meta.subtasks).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ role: "fe", key: "BR-201" }),
-        expect.objectContaining({ role: "be", key: "BR-202" }),
-        expect.objectContaining({ role: "android", key: "BR-203" }),
-        expect.objectContaining({ role: "ios", key: "BR-204" }),
+        expect.objectContaining({ role: "fe", key: "ABC-201" }),
+        expect.objectContaining({ role: "be", key: "ABC-202" }),
+        expect.objectContaining({ role: "android", key: "ABC-203" }),
+        expect.objectContaining({ role: "ios", key: "ABC-204" }),
       ]),
     );
   });
 
   it("keeps multiple BE keys instead of overwriting the first", () => {
     const meta = mergeDiscoveredIntoJiraMeta(
-      "BR-100",
+      "ABC-100",
       {
         storyName: "Pricing Engine",
         feDevs: [],
@@ -67,11 +67,11 @@ describe("mergeDiscoveredIntoJiraMeta", () => {
         iosHours: 0,
       },
       undefined,
-      { fe: [], be: ["BR-11", "BR-13"], android: [], ios: [] },
+      { fe: [], be: ["ABC-11", "ABC-13"], android: [], ios: [] },
     );
     expect(meta.subtasks.filter((item) => item.role === "be")).toEqual([
-      expect.objectContaining({ key: "BR-11", assigneeName: "Morgan" }),
-      expect.objectContaining({ key: "BR-13", assigneeName: "parker" }),
+      expect.objectContaining({ key: "ABC-11", assigneeName: "Morgan" }),
+      expect.objectContaining({ key: "ABC-13", assigneeName: "parker" }),
     ]);
   });
 });

@@ -4,7 +4,7 @@ import type { Task } from "@/lib/scheduler/types";
 
 /**
  * Whether a story matches a board search for a release group name or a Jira story number.
- * An empty query matches every story. "80878" matches BR-80878. "MMT" matches the group MMT2.
+ * An empty query matches every story. "80878" matches ABC-80878. "GRP" matches the group GRP2.
  * @param task - Story link, Jira key, and release group.
  * @param query - Text from the search box.
  * @returns True when the row should stay visible.
