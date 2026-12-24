@@ -41,8 +41,8 @@ export type CapacitySprint = {
   /** Working hours per person per day (shared sprint rule). */
   hoursPerDay: number;
   /**
-   * Working days with no story work: every planning day of the sprint (a sprint longer than two weeks has more
-   * than one). The board books no tasks on them, so their hours not taken by meetings are not free for tasks.
+   * Working days with no story work: the sprint's planning day (one per sprint, however long). The board books no
+   * tasks on it, so its hours not taken by meetings are not free for tasks.
    * Left out: just the planning day.
    */
   noTaskDays?: readonly string[];

@@ -25,7 +25,7 @@ export const lastWorkingWeekday = (config: Pick<Config, "weekendDays">): number 
 };
 
 /**
- * Weekday of the biweekly planning day: the first working day after the weekend (Sunday for a Friday–Saturday weekend).
+ * Weekday of the planning day: the first working day after the weekend (Sunday for a Friday–Saturday weekend).
  * @returns 0 = Sunday … 6 = Saturday.
  */
 export const firstWorkingWeekday = (config: Pick<Config, "weekendDays">): number => {
@@ -112,20 +112,35 @@ export const getScheduleEpoch = (config: Config): Date => {
   return nextWorkingStart(parseISO(config.sprintStartDate), config);
 };
 
-/** Planning is biweekly from `planningSunday` (anchor date: the sprint start, normally the first working day after the weekend). */
+/**
+ * Planning days follow a 14-day cycle from `planningSunday` (anchor date: the sprint start, normally the first working
+ * day after the weekend), but a sprint has one planning day only: inside the sprint window just the first cycle day
+ * counts, and later cycle days in a sprint longer than two weeks are normal working days. Outside the window (work
+ * that runs past the sprint end) the cycle applies as before.
+ */
 const isPlanningCycleSunday = (date: Date, config: Config): boolean => {
   const anchor = parseISO(config.planningSunday);
   if (Number.isNaN(anchor.getTime())) return false;
   const anchorStart = new Date(anchor.getFullYear(), anchor.getMonth(), anchor.getDate());
   const dateStart = new Date(date.getFullYear(), date.getMonth(), date.getDate());
   const dayDiff = Math.round((dateStart.getTime() - anchorStart.getTime()) / MS_IN_DAY);
-  return dayDiff >= 0 && dayDiff % 14 === 0;
+  if (dayDiff < 0 || dayDiff % 14 !== 0) return false;
+  const sprintStart = parseISO(config.sprintStartDate);
+  if (Number.isNaN(sprintStart.getTime())) return true;
+  const key = dateKey(dateStart);
+  const slots = getSprintSlotCalendarDays(config);
+  const lastKey = dateKey(slots[slots.length - 1] ?? sprintStart);
+  if (key < dateKey(sprintStart) || key > lastKey) return true;
+  // Inside the sprint window: only the first cycle day on or after the sprint start.
+  const from = sprintStart.getTime() > anchorStart.getTime() ? sprintStart : anchorStart;
+  const sinceAnchor = Math.round((from.getTime() - anchorStart.getTime()) / MS_IN_DAY);
+  return key === dateKey(addDays(from, (14 - (sinceAnchor % 14)) % 14));
 };
 
-/** True on the sprint's planning day (biweekly, anchored on the planning date). */
+/** True on the sprint's planning day (one per sprint; see `isPlanningCycleSunday`). */
 export const isPlanningDay = (date: Date, config: Config): boolean => isPlanningCycleSunday(date, config);
 
-/** True for weekend days, planning days (biweekly) and configured extra holidays. */
+/** True for weekend days, the sprint's planning day and configured extra holidays. */
 export const isNonWorkingDay = (date: Date, config: Config): boolean => {
   if (isWeekendDay(date, config)) {
     return true;

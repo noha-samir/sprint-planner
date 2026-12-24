@@ -114,7 +114,7 @@ days: last day → planning day → one chosen day → each person's 1-1 day (th
 the EM's per-member hours go on each member's day) → every day → spread) − days off (only those inside the squad's
 sprint; a day off also drops that day's meetings) − planner estimates (stories Jira has no hours for yet) − Jira
 estimates (open sprint, dev hours to the assignee, testing hours to the QC engineer; lent hours included) − what
-meetings leave on planning days (no story work there). Managers count reserved activities only. Never below 0; the
+meetings leave on the planning day (one per sprint; no story work there). Managers count reserved activities only. Never below 0; the
 rest is over capacity; 🚩 when nothing is left.
 
 ---
@@ -155,8 +155,9 @@ AUTH_SECRET=build-only-dummy npm run e2e -- --build [spec]         # e2e: build 
 - Browser-safe code must not import files that import `server-only`.
 - `CapacityJiraHours.storyKeys` (JSON) says which stories Jira already counts. A read without it treats every story
   with a Jira key as counted.
-- The board treats planning days as non-working (no story work); Capacity counts them as working days whose leftover
-  hours are not free for tasks.
+- A sprint has one planning day (the first 14-day cycle day inside it; later cycle days in a long sprint are normal
+  working days). The board treats it as non-working (no story work); Capacity counts it as a working day whose
+  leftover hours are not free for tasks.
 - `next dev` rewrites the block in `AGENTS.md`. Commit it as written, don't fight it.
 
 ---

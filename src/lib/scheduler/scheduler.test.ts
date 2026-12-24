@@ -60,6 +60,16 @@ describe("calendar utilities", () => {
     expect(isNonWorkingDay(secondPlanningSunday, config)).toBe(true);
   });
 
+  it("has one planning day per sprint: a later 14-day cycle day inside a long sprint is a working day", () => {
+    const fourWeeks = { ...config, sprintWorkingDays: 20 };
+    expect(isNonWorkingDay(new Date("2026-04-26T09:00:00"), fourWeeks)).toBe(true);
+    expect(isNonWorkingDay(new Date("2026-05-10T09:00:00"), fourWeeks)).toBe(false);
+    // After the sprint window (20 working days end on 21 May) the cycle applies as before.
+    expect(isNonWorkingDay(new Date("2026-05-24T09:00:00"), fourWeeks)).toBe(true);
+    const threeWeeks = { ...config, sprintEndDate: "2026-05-14" };
+    expect(isNonWorkingDay(new Date("2026-05-10T09:00:00"), threeWeeks)).toBe(false);
+  });
+
   it("moves to next working day when sprint start is planning day", () => {
     const start = new Date("2026-04-26T09:00:00");
     const end = addWorkingDays(start, 1, config);

@@ -97,8 +97,8 @@ export function CapacityCalcDialog({ sprint, onClose }: { sprint: CapacitySprint
         <ul className="mt-2 list-disc space-y-1 pl-4 text-[12px] text-slate-700">
           <li>
             <span className="font-semibold">Sprint hours:</span> {days} working days × {sprint.hoursPerDay} h ={" "}
-            <span className="font-bold">{days * sprint.hoursPerDay} h</span>. Public holidays are left out; planning
-            days count, but what their meetings leave is not free for tasks (the board books no story work on them).
+            <span className="font-bold">{days * sprint.hoursPerDay} h</span>. Public holidays are left out; the planning
+            day (one per sprint) counts, but what its meetings leave is not free for tasks (the board books no story work on it).
           </li>
           <li>
             <span className="font-semibold">Reserved:</span> meetings and other shared activities for the person&apos;s

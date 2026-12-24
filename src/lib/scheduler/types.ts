@@ -162,7 +162,10 @@ export function thursdayReleaseChipLabel(scope: ThursdayReleaseScope, dayName = 
 
 export interface Config {
   sprintStartDate: string;
-  /** Anchor date for planning; that day and every 14th day after it are non-working (biweekly planning). */
+  /**
+   * Anchor date for planning (normally the sprint start). The sprint's planning day is non-working: inside the sprint
+   * only the first 14-day cycle day from this anchor; after the sprint window, every 14th day.
+   */
   planningSunday: string;
   extraHolidays: string[];
   hoursPerDay: number;

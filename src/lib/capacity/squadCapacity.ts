@@ -33,7 +33,7 @@ import {
 /**
  * The sprint as the Capacity page counts it: every weekday in the sprint window except public holidays.
  * Planning days are working days here (sprint planning fills the first), but the board books no story work on them,
- * so what their meetings leave is not free for tasks. A sprint longer than two weeks has a planning day every 14 days.
+ * so what their meetings leave is not free for tasks. A sprint has one planning day, however long it is.
  */
 export const capacitySprintFromConfig = (config: Config): CapacitySprint => {
   const workingDays = getSprintSlotCalendarDays(config).filter((day) => !config.extraHolidays.includes(dateKey(day)));

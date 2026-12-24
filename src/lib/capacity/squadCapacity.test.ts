@@ -199,7 +199,7 @@ describe("capacitySprintFromConfig", () => {
     expect(result.noTaskDays).toEqual(["2026-12-13"]);
   });
 
-  it("finds every planning day of a sprint longer than two weeks", () => {
+  it("keeps one planning day in a sprint longer than two weeks (the later 14-day cycle day is a working day)", () => {
     const config = {
       sprintStartDate: "2026-12-13",
       sprintEndDate: "",
@@ -211,7 +211,8 @@ describe("capacitySprintFromConfig", () => {
     } as unknown as Config;
     const result = capacitySprintFromConfig(config);
     expect(result.planningDay).toBe("2026-12-13");
-    expect(result.noTaskDays).toEqual(["2026-12-13", "2026-12-27"]);
+    expect(result.noTaskDays).toEqual(["2026-12-13"]);
+    expect(result.workingDays).toContain("2026-12-27");
   });
 });
 
