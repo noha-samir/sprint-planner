@@ -1,6 +1,6 @@
 "use client";
 
-/** Jira settings panel for a squad: site, project and field ids. */
+/** Jira settings panel for a squad: site, project and field ids (hours fields: estimate and actual, side by side). */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { defaultSquadJiraConfig, type SquadJiraConfig } from "@/lib/tracker/shared";
 import { MessageToast } from "@/components/layout/FloatingToast";
@@ -13,17 +13,43 @@ interface JiraStatus {
   displayName: string | null;
 }
 
-const parentFieldLabels: Array<{ key: keyof SquadJiraConfig["parentStoryFields"]; label: string; hint: string }> = [
+type ParentField = { key: keyof SquadJiraConfig["parentStoryFields"]; label: string; hint: string };
+
+/** Estimate hours: Push writes them on the story. */
+const estimateFieldLabels: ParentField[] = [
   {
     key: "developmentEstimateHours",
     label: "Development estimate field",
-    hint: "Custom field for total FE + BE + Android + IOS hours on the parent story",
+    hint: "Development Estimate in Hours: total FE + BE + Android + iOS hours on the story",
   },
   {
     key: "testingEstimateHours",
     label: "Testing estimate field",
-    hint: "Custom field for QC hours on the parent story",
+    hint: "Testing Estimate in Hours: QC hours on the story",
   },
+];
+
+/** Actual hours (J-2): Delivery shows them beside the estimates; Push asks for them when a status needs them. */
+const actualFieldLabels: ParentField[] = [
+  {
+    key: "developmentActualHours",
+    label: "Development actual field",
+    hint: "Development Actual in Hours (a story's value is the sum of its sub-tasks)",
+  },
+  {
+    key: "testingActualHours",
+    label: "Testing actual field",
+    hint: "Testing Actual in Hours (a story's value is the sum of its sub-tasks)",
+  },
+  {
+    key: "reviewTimeHours",
+    label: "Review time field",
+    hint: "Review Time in Hours (a story's value is the sum of its sub-tasks)",
+  },
+];
+
+/** Other story fields Push fills. */
+const storyFieldLabels: ParentField[] = [
   {
     key: "qcEngineer",
     label: "QC Engineer field",
@@ -132,6 +158,27 @@ export function JiraConnectionFields({ squadHeaders, readOnly = false, plain = f
     }
   };
 
+  const fieldInput = (field: ParentField) => (
+    <label key={field.key} className="block text-sm">
+      <span className="font-medium text-slate-800">{field.label}</span>
+      <span className="mt-0.5 block text-xs text-slate-500">{field.hint}</span>
+      <input
+        className="field-input mt-1 font-mono text-xs"
+        value={config.parentStoryFields[field.key] ?? ""}
+        onChange={(event) =>
+          setConfig((current) => ({
+            ...current,
+            parentStoryFields: {
+              ...current.parentStoryFields,
+              [field.key]: event.target.value,
+            },
+          }))
+        }
+        placeholder="customfield_…"
+      />
+    </label>
+  );
+
   const shellClass = plain
     ? "flex min-h-0 flex-1 flex-col overflow-hidden"
     : "flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm";
@@ -200,30 +247,31 @@ export function JiraConnectionFields({ squadHeaders, readOnly = false, plain = f
               </div>
             </section>
 
-            <section className="squad-panel space-y-3 p-4">
-              <h3 className="text-sm font-semibold text-slate-900">Parent story fields</h3>
-              <div className="grid gap-3 md:grid-cols-2">
-              {parentFieldLabels.map((field) => (
-                <label key={field.key} className="block text-sm">
-                  <span className="font-medium text-slate-800">{field.label}</span>
-                  <span className="mt-0.5 block text-xs text-slate-500">{field.hint}</span>
-                  <input
-                    className="field-input mt-1 font-mono text-xs"
-                    value={config.parentStoryFields[field.key]}
-                    onChange={(event) =>
-                      setConfig((current) => ({
-                        ...current,
-                        parentStoryFields: {
-                          ...current.parentStoryFields,
-                          [field.key]: event.target.value,
-                        },
-                      }))
-                    }
-                    placeholder="customfield_…"
-                  />
-                </label>
-              ))}
+            <section className="squad-panel space-y-3 p-4" aria-labelledby="jira-hours-fields-title">
+              <div>
+                <h3 id="jira-hours-fields-title" className="text-sm font-semibold text-slate-900">
+                  Hours fields
+                </h3>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  Push writes the estimates on each story. The Delivery report shows the actual hours beside them, and
+                  Push asks for empty actual hours when a status needs them (Sprint settings → Jira hours fields).
+                </p>
               </div>
+              <div className="grid gap-3 md:grid-cols-2">
+                <div className="space-y-3 rounded-xl border border-slate-200 p-3">
+                  <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Estimate</p>
+                  {estimateFieldLabels.map(fieldInput)}
+                </div>
+                <div className="space-y-3 rounded-xl border border-violet-200 bg-violet-500/5 p-3">
+                  <p className="text-[11px] font-semibold uppercase tracking-wide text-violet-700">Actual</p>
+                  {actualFieldLabels.map(fieldInput)}
+                </div>
+              </div>
+            </section>
+
+            <section className="squad-panel space-y-3 p-4">
+              <h3 className="text-sm font-semibold text-slate-900">Story fields</h3>
+              <div className="grid gap-3 md:grid-cols-2">{storyFieldLabels.map(fieldInput)}</div>
               <div className="flex flex-wrap gap-4 text-sm">
                 <label className="inline-flex items-center gap-2">
                   <input

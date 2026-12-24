@@ -50,13 +50,11 @@ describe("jiraHoursRulesErrors", () => {
     expect(jiraHoursRulesErrors(rules({ developmentEstimate: ["Done"] }))).toEqual([]);
   });
 
-  it("refuses a field id that is not customfield_<number>, and statuses for a field without an id", () => {
+  it("refuses an older shared id that is not customfield_<number>; statuses need no shared id (ids are per squad)", () => {
     expect(jiraHoursRulesErrors(rules({}, { testingActual: "Testing Actual" }))).toEqual([
       "Testing Actual in Hours: use a Jira field id like customfield_10050.",
     ]);
-    expect(jiraHoursRulesErrors(rules({ reviewTime: ["Ready for Testing"] }))).toEqual([
-      "Review Time in Hours: set its Jira field id first.",
-    ]);
+    expect(jiraHoursRulesErrors(rules({ reviewTime: ["Ready for Testing"] }))).toEqual([]);
   });
 
   it("refuses a review share outside 0 to 100", () => {

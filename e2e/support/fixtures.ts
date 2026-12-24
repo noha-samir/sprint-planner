@@ -131,6 +131,9 @@ export const createTestData = async (prisma: PrismaClient, run: string, jiraToke
       issueTypeSubTask: "Sub-task",
       developmentEstimateFieldId: FAKE_JIRA_FIELDS.developmentEstimate,
       testingEstimateFieldId: FAKE_JIRA_FIELDS.testingEstimate,
+      developmentActualFieldId: FAKE_JIRA_FIELDS.developmentActual,
+      testingActualFieldId: FAKE_JIRA_FIELDS.testingActual,
+      reviewTimeFieldId: FAKE_JIRA_FIELDS.reviewTime,
       assignees: {
         create: FAKE_JIRA_PEOPLE.map((person) => ({ resourceName: person.displayName, jiraAccountId: person.accountId })),
       },

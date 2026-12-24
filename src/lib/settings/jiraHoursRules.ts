@@ -3,11 +3,12 @@
  * Sprint settings). Jira refuses to move an issue into some statuses while a required hours field is empty; Push
  * checks these rules first and asks for the empty values. A story's actual and review hours are the sum of its
  * sub-tasks. J-2: the Delivery report reads the same actual and review fields, and expects review to take a share
- * (`reviewEstimatePercent`) of the development estimate, since Jira has no review estimate field.
+ * (`reviewEstimatePercent`) of the development estimate, since Jira has no review estimate field. Each field's Jira id
+ * is set per squad (Squad → Jira fields); `fieldIds` keeps the older shared ids, used only for a squad without its own.
  * Browser-safe: no server imports.
  */
 
-/** The hours fields, in the order they are shown. Estimates use each squad's own field ids (Squad → Jira fields). */
+/** The hours fields, in the order they are shown. Their Jira ids are each squad's own (Squad → Jira fields). */
 export const JIRA_HOURS_FIELDS = [
   { key: "developmentEstimate", label: "Development Estimate in Hours", summed: false },
   { key: "testingEstimate", label: "Testing Estimate in Hours", summed: false },
@@ -18,13 +19,16 @@ export const JIRA_HOURS_FIELDS = [
 
 export type JiraHoursFieldKey = (typeof JIRA_HOURS_FIELDS)[number]["key"];
 
-/** Fields whose Jira id is set here (the estimates come from the squad's Jira settings). */
+/** Fields that had a shared Jira id before the ids moved to each squad (kept as a fallback). */
 export const JIRA_HOURS_OWN_FIELD_KEYS = ["developmentActual", "testingActual", "reviewTime"] as const;
 export type JiraHoursOwnFieldKey = (typeof JIRA_HOURS_OWN_FIELD_KEYS)[number];
 
 /** The shared rules. */
 export type JiraHoursRules = {
-  /** Jira custom field ids (e.g. customfield_10050) of the actual and review hours fields; "" = not set. */
+  /**
+   * Older shared Jira ids (e.g. customfield_10050) of the actual and review hours fields; "" = not set. Used only for a
+   * squad that has not set its own under Squad → Jira fields. No longer edited in the app.
+   */
   fieldIds: Record<JiraHoursOwnFieldKey, string>;
   /** Status names (as on the board) that need each field before Jira moves an issue there. */
   neededFor: Record<JiraHoursFieldKey, string[]>;
@@ -90,15 +94,14 @@ export const normalizeJiraHoursRules = (value: unknown): JiraHoursRules => {
 };
 
 /**
- * Problems that stop a save: a field id that is not `customfield_<number>`, statuses picked for a field whose id
- * is not set, or a review percentage outside 0 to 100.
+ * Problems that stop a save: an older shared field id that is not `customfield_<number>`, or a review percentage
+ * outside 0 to 100. Field ids are each squad's own, so statuses can be picked for any field.
  */
 export const jiraHoursRulesErrors = (rules: JiraHoursRules): string[] => {
   const errors: string[] = [];
   for (const key of JIRA_HOURS_OWN_FIELD_KEYS) {
     const id = rules.fieldIds[key];
     if (id && !FIELD_ID_PATTERN.test(id)) errors.push(`${jiraHoursFieldLabel(key)}: use a Jira field id like customfield_10050.`);
-    if (!id && rules.neededFor[key].length > 0) errors.push(`${jiraHoursFieldLabel(key)}: set its Jira field id first.`);
   }
   if (rules.reviewEstimatePercent < 0 || rules.reviewEstimatePercent > 100) {
     errors.push("Expected review time: use a percentage from 0 to 100.");

@@ -130,6 +130,7 @@ describe("syncTaskFromJira", () => {
   it("maps parent status, QC, and FE/BE subtasks into a planner patch", async () => {
     const config = defaultSquadJiraConfig();
     config.parentStoryFields = {
+      ...config.parentStoryFields,
       developmentEstimateHours: "customfield_10001",
       testingEstimateHours: "customfield_10002",
       qcEngineer: "customfield_10003",
@@ -412,6 +413,7 @@ describe("syncTaskFromJira", () => {
 
     const config = defaultSquadJiraConfig();
     config.parentStoryFields = {
+      ...config.parentStoryFields,
       developmentEstimateHours: "customfield_10001",
       testingEstimateHours: "customfield_10002",
       qcEngineer: "customfield_10003",
@@ -448,6 +450,7 @@ describe("syncTaskFromJira", () => {
 
     const config = defaultSquadJiraConfig();
     config.parentStoryFields = {
+      ...config.parentStoryFields,
       developmentEstimateHours: "customfield_10001",
       testingEstimateHours: "customfield_10002",
       qcEngineer: "customfield_10003",
@@ -499,6 +502,7 @@ describe("syncTaskFromJira", () => {
 
     const config = defaultSquadJiraConfig();
     config.parentStoryFields = {
+      ...config.parentStoryFields,
       developmentEstimateHours: "customfield_10001",
       testingEstimateHours: "customfield_10002",
       qcEngineer: "customfield_10003",

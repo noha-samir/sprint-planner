@@ -1,28 +1,24 @@
 "use client";
 
 /**
- * Squad → Sprint settings (J-1, J-2): the Jira hours fields, shared by every squad. For each field, the statuses Jira
- * won't move an issue into while it is empty; Push asks for those hours first. The actual and review fields take their
- * Jira field id here (Delivery reads the actual hours from them); the estimates use each squad's own ids (Squad → Jira
- * fields). The expected review time is a share of the development estimate. Everyone sees it; a super admin edits it.
+ * Squad → Sprint settings (J-1, J-2): the Jira hours rules, shared by every squad. For each hours field, the statuses
+ * Jira won't move an issue into while it is empty; Push asks for those hours first. The Jira field ids are each squad's
+ * own (Squad → Jira fields), so this section only links there. The expected review time is a share of the development
+ * estimate (Delivery). Everyone sees it; a super admin edits it.
  */
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import {
   EMPTY_JIRA_HOURS_RULES,
   JIRA_HOURS_FIELDS,
-  JIRA_HOURS_OWN_FIELD_KEYS,
   jiraHoursRulesErrors,
   normalizeJiraHoursRules,
   type JiraHoursFieldKey,
-  type JiraHoursOwnFieldKey,
   type JiraHoursRules,
 } from "@/lib/settings/jiraHoursRules";
 import { useBoardSettingsState } from "@/lib/settings/boardSettingsClient";
 import { MessageToast } from "@/components/layout/FloatingToast";
 import { SettingsSection } from "@/components/config/SettingsSection";
-
-const isOwnField = (key: JiraHoursFieldKey): key is JiraHoursOwnFieldKey =>
-  (JIRA_HOURS_OWN_FIELD_KEYS as readonly string[]).includes(key);
 
 const sameName = (left: string, right: string) => left.trim().toLowerCase() === right.trim().toLowerCase();
 
@@ -67,10 +63,6 @@ export function JiraHoursRulesForm({ canEdit }: { canEdit: boolean }) {
   if (!boardStatuses.some((status) => sameName(status, SUBTASK_DONE))) boardStatuses.push(SUBTASK_DONE);
   const ruleCount = rules ? JIRA_HOURS_FIELDS.filter((field) => rules.neededFor[field.key].length > 0).length : 0;
 
-  const setFieldId = (key: JiraHoursOwnFieldKey, value: string) => {
-    const base = rules ?? EMPTY_JIRA_HOURS_RULES;
-    setEdits({ ...base, fieldIds: { ...base.fieldIds, [key]: value } });
-  };
   const toggleStatus = (key: JiraHoursFieldKey, status: string) => {
     const base = rules ?? EMPTY_JIRA_HOURS_RULES;
     const current = base.neededFor[key];
@@ -125,8 +117,14 @@ export function JiraHoursRulesForm({ canEdit }: { canEdit: boolean }) {
       <p className="text-[13px] text-slate-600">
         Jira won&apos;t move a story or sub-task into some statuses while an hours field is empty. Tick those statuses
         here: before a Push, the planner asks for the empty hours and sends them with the status change. A story&apos;s
-        actual and review hours are the sum of its sub-tasks. The estimate fields use each squad&apos;s own Jira field
-        ids (Squad → Jira fields). The Delivery report reads the actual and review hours from the same fields.
+        actual and review hours are the sum of its sub-tasks.
+      </p>
+      <p className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border border-sky-200 bg-sky-500/10 px-3 py-2 text-[13px] text-slate-700">
+        <span aria-hidden>🔗</span>
+        <span>Each squad sets the Jira field ids of these hours fields (estimate and actual) in its own Jira settings.</span>
+        <Link href="/squad?tab=jira" className="font-semibold text-sky-700 underline-offset-2 hover:underline">
+          Squad → Jira fields →
+        </Link>
       </p>
       {loadError ? <p className="text-sm text-rose-700">{loadError}</p> : null}
       {rules ? (
@@ -134,8 +132,7 @@ export function JiraHoursRulesForm({ canEdit }: { canEdit: boolean }) {
           <table className="w-full text-sm">
             <thead className="bg-slate-100">
               <tr className="text-left text-[12px] text-slate-600">
-                <th className="px-2 py-1 font-medium">Field</th>
-                <th className="px-2 py-1 font-medium">Jira field id</th>
+                <th className="w-64 px-2 py-1 font-medium">Hours field</th>
                 <th className="px-2 py-1 font-medium">Needed when moving to</th>
               </tr>
             </thead>
@@ -149,23 +146,17 @@ export function JiraHoursRulesForm({ canEdit }: { canEdit: boolean }) {
                 return (
                   <tr key={field.key} className="border-t border-slate-100 align-top">
                     <td className="px-2 py-2 font-medium text-slate-800">
-                      {field.label}
+                      <span className="flex flex-wrap items-center gap-1.5">
+                        {field.label}
+                        <span
+                          className={`rounded-full px-1.5 text-[11px] font-semibold ${
+                            field.summed ? "bg-violet-500/10 text-violet-700" : "bg-slate-500/10 text-slate-600"
+                          }`}
+                        >
+                          {field.summed ? "Actual" : "Estimate"}
+                        </span>
+                      </span>
                       {field.summed ? <p className="text-[12px] font-normal text-slate-500">Story = sum of its sub-tasks</p> : null}
-                    </td>
-                    <td className="px-2 py-2">
-                      {isOwnField(field.key) ? (
-                        <input
-                          className="field-input w-44"
-                          aria-label={`${field.label} Jira field id`}
-                          placeholder="customfield_…"
-                          disabled={!canEdit}
-                          maxLength={30}
-                          value={rules.fieldIds[field.key]}
-                          onChange={(event) => setFieldId(field.key as JiraHoursOwnFieldKey, event.target.value)}
-                        />
-                      ) : (
-                        <span className="text-[12px] text-slate-500">Each squad&apos;s Jira fields</span>
-                      )}
                     </td>
                     <td className="px-2 py-2">
                       <div className="flex flex-wrap gap-1.5" role="group" aria-label={`Statuses that need ${field.label}`}>

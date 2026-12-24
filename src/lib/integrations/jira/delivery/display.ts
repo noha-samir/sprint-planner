@@ -8,7 +8,7 @@ export const DELIVERY_ESTIMATE_NOTE =
   "Estimated hours come from the Development and Testing estimate fields. Review is expected as a share of the development estimate (set by a super admin under Sprint settings → Jira hours fields), because Jira has no review estimate. Total is dev + test + review. An empty field is -, not zero.";
 
 export const DELIVERY_ACTUAL_NOTE =
-  "Actual hours come from the Development Actual, Testing Actual and Review Time fields (Sprint settings → Jira hours fields). Total is dev + test + review. Over or under compares the actual total with the estimated total; over is red. An empty field is -, not zero. Logged worklogs are not read.";
+  "Actual hours come from the Development Actual, Testing Actual and Review Time fields (each squad sets their ids under Squad → Jira fields). Total is dev + test + review. Over or under compares the actual total with the estimated total; over is red. An empty field is -, not zero. Logged worklogs are not read.";
 
 /**
  * The review share the report uses: the report's own value when it has one, else the default.

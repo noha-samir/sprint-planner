@@ -5,7 +5,8 @@ import type { JiraApiCredentials } from "./credentials";
 import { JiraApiError } from "./client";
 import { jqlFieldRef, quoteJql } from "./jiraSearch";
 import type { SquadJiraConfig } from "./types";
-import { DEFAULT_REVIEW_ESTIMATE_PERCENT, type JiraHoursRules } from "@/lib/settings/jiraHoursRules";
+import { DEFAULT_REVIEW_ESTIMATE_PERCENT, EMPTY_JIRA_HOURS_RULES, type JiraHoursRules } from "@/lib/settings/jiraHoursRules";
+import { jiraHoursFieldIds } from "./transitionHours";
 import {
   assembleDeliveryReport,
   buildDeliverySearchJql,
@@ -37,7 +38,7 @@ export interface DeliveryReportQuery {
   now?: Date;
   /** List returns the search rows only. Details are loaded afterwards in small batches. */
   listOnly?: boolean;
-  /** J-2: the shared actual hours fields and review share. Without it, actual hours stay empty. */
+  /** J-2: the review share and the older shared actual field ids (a fallback for a squad without its own). */
   hoursRules?: DeliveryHoursRules;
 }
 
@@ -45,17 +46,12 @@ export interface DeliveryReportQuery {
 export type DeliveryHoursRules = Pick<JiraHoursRules, "fieldIds" | "reviewEstimatePercent">;
 
 /**
- * Every hours field the report reads: the squad's estimate fields and the shared actual fields.
- * @param config - Squad Jira config (estimate field ids).
- * @param hoursRules - Shared Jira hours settings (actual field ids).
+ * Every hours field the report reads: the squad's estimate and actual fields (Squad → Jira fields).
+ * @param config - Squad Jira config.
+ * @param hoursRules - Shared Jira hours settings (older shared actual ids, used only when the squad has none).
  */
-const deliveryHoursFields = (config: SquadJiraConfig, hoursRules: DeliveryHoursRules | undefined): DeliveryHoursFieldIds => ({
-  developmentEstimate: config.parentStoryFields.developmentEstimateHours.trim(),
-  testingEstimate: config.parentStoryFields.testingEstimateHours.trim(),
-  developmentActual: hoursRules?.fieldIds.developmentActual.trim() ?? "",
-  testingActual: hoursRules?.fieldIds.testingActual.trim() ?? "",
-  reviewTime: hoursRules?.fieldIds.reviewTime.trim() ?? "",
-});
+const deliveryHoursFields = (config: SquadJiraConfig, hoursRules: DeliveryHoursRules | undefined): DeliveryHoursFieldIds =>
+  jiraHoursFieldIds(hoursRules ?? EMPTY_JIRA_HOURS_RULES, config);
 
 /**
  * Read the squad's Jira issues for the selected period and assemble the delivery report.

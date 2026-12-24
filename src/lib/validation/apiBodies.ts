@@ -53,6 +53,9 @@ const parentFieldsSchema = z
   .object({
     developmentEstimateHours: z.string().max(80).optional(),
     testingEstimateHours: z.string().max(80).optional(),
+    developmentActualHours: z.string().max(80).optional(),
+    testingActualHours: z.string().max(80).optional(),
+    reviewTimeHours: z.string().max(80).optional(),
     qcEngineer: z.string().max(80).optional(),
     productManager: z.string().max(80).optional(),
     branchName: z.string().max(80).optional(),

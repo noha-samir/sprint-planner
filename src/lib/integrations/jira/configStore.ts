@@ -87,6 +87,9 @@ const normalizeConfig = (parsed: Record<string, unknown>): SquadJiraConfig => {
 const parentFieldKeys: (keyof JiraParentStoryFieldIds)[] = [
   "developmentEstimateHours",
   "testingEstimateHours",
+  "developmentActualHours",
+  "testingActualHours",
+  "reviewTimeHours",
   "qcEngineer",
   "productManager",
   "branchName",
@@ -95,6 +98,9 @@ const parentFieldKeys: (keyof JiraParentStoryFieldIds)[] = [
 const fieldColumnByKey: Record<keyof JiraParentStoryFieldIds, string> = {
   developmentEstimateHours: "developmentEstimateFieldId",
   testingEstimateHours: "testingEstimateFieldId",
+  developmentActualHours: "developmentActualFieldId",
+  testingActualHours: "testingActualFieldId",
+  reviewTimeHours: "reviewTimeFieldId",
   qcEngineer: "qcEngineerFieldId",
   productManager: "productManagerFieldId",
   branchName: "branchNameFieldId",
@@ -194,6 +200,9 @@ export async function readSquadJiraConfig(squadId: string): Promise<SquadJiraCon
     parentStoryFields: {
       developmentEstimateHours: row.developmentEstimateFieldId ?? "",
       testingEstimateHours: row.testingEstimateFieldId ?? "",
+      developmentActualHours: row.developmentActualFieldId ?? "",
+      testingActualHours: row.testingActualFieldId ?? "",
+      reviewTimeHours: row.reviewTimeFieldId ?? "",
       qcEngineer: row.qcEngineerFieldId ?? "",
       productManager: row.productManagerFieldId ?? "",
       branchName: row.branchNameFieldId ?? "",
@@ -239,6 +248,9 @@ export async function writeSquadJiraConfig(squadId: string, config: SquadJiraCon
           typeof compact.developmentEstimateFieldId === "string" ? compact.developmentEstimateFieldId : null,
         testingEstimateFieldId:
           typeof compact.testingEstimateFieldId === "string" ? compact.testingEstimateFieldId : null,
+        developmentActualFieldId: typeof compact.developmentActualFieldId === "string" ? compact.developmentActualFieldId : null,
+        testingActualFieldId: typeof compact.testingActualFieldId === "string" ? compact.testingActualFieldId : null,
+        reviewTimeFieldId: typeof compact.reviewTimeFieldId === "string" ? compact.reviewTimeFieldId : null,
         qcEngineerFieldId: typeof compact.qcEngineerFieldId === "string" ? compact.qcEngineerFieldId : null,
         productManagerFieldId:
           typeof compact.productManagerFieldId === "string" ? compact.productManagerFieldId : null,
@@ -269,6 +281,9 @@ export async function writeSquadJiraConfig(squadId: string, config: SquadJiraCon
           typeof compact.developmentEstimateFieldId === "string" ? compact.developmentEstimateFieldId : null,
         testingEstimateFieldId:
           typeof compact.testingEstimateFieldId === "string" ? compact.testingEstimateFieldId : null,
+        developmentActualFieldId: typeof compact.developmentActualFieldId === "string" ? compact.developmentActualFieldId : null,
+        testingActualFieldId: typeof compact.testingActualFieldId === "string" ? compact.testingActualFieldId : null,
+        reviewTimeFieldId: typeof compact.reviewTimeFieldId === "string" ? compact.reviewTimeFieldId : null,
         qcEngineerFieldId: typeof compact.qcEngineerFieldId === "string" ? compact.qcEngineerFieldId : null,
         productManagerFieldId:
           typeof compact.productManagerFieldId === "string" ? compact.productManagerFieldId : null,

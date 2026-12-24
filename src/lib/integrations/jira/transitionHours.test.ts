@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Task } from "@/lib/scheduler/types";
 import { EMPTY_JIRA_HOURS_RULES, type JiraHoursRules } from "@/lib/settings/jiraHoursRules";
-import { applyTransitionHours, checkTransitionHours, statusesEntered } from "./transitionHours";
+import { applyTransitionHours, checkTransitionHours, jiraHoursFieldIds, statusesEntered } from "./transitionHours";
 import { defaultSquadJiraConfig } from "./types";
 import { jiraFetch } from "./client";
 import { searchJqlIssues } from "./jiraSearch";
@@ -99,6 +99,21 @@ beforeEach(() => {
   vi.mocked(searchJqlIssues).mockImplementation(async () =>
     subtasks.map((row) => ({ key: row.key, fields: { summary: row.summary, status: { name: row.status }, ...row.fields } })),
   );
+});
+
+describe("jiraHoursFieldIds", () => {
+  it("uses the squad's own actual field ids, and the older shared id only where the squad has none", () => {
+    const config = squadConfig();
+    config.parentStoryFields = { ...config.parentStoryFields, developmentActualHours: " customfield_31 ", reviewTimeHours: "customfield_33" };
+    expect(jiraHoursFieldIds(RULES, config)).toEqual({
+      developmentEstimate: IDS.devEstimate,
+      testingEstimate: IDS.testEstimate,
+      developmentActual: "customfield_31",
+      testingActual: IDS.testActual,
+      reviewTime: "customfield_33",
+    });
+    expect(jiraHoursFieldIds(EMPTY_JIRA_HOURS_RULES, squadConfig())).toMatchObject({ developmentActual: "", testingActual: "", reviewTime: "" });
+  });
 });
 
 describe("statusesEntered", () => {

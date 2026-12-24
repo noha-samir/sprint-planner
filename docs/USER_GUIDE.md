@@ -80,7 +80,7 @@ Push writes real Jira tickets, including from the staging site.
 | **My People** | Everyone on the squad by title, with capacity and load. Borrowed people appear at the bottom. EMs can **Borrow** someone from another squad |
 | **Vacations** | Month calendar: each person has a pale colour and each vacation is one connected bar; the current sprint is highlighted (blue band), public holidays are shaded blue, weekends are greyed out like disabled days, and today is circled. Point at a name to see only their days off; click a bar or name to edit. Vacations reduce that person's capacity |
 | **Sprint settings** | This squad's sprint (dates, release order; a super admin can change the start and end dates here) and the **shared** settings: hours per day, workday start, sprint length, public holidays. When this sprint's working day differs from the shared one, both are shown: the shared one applies from the next sprint, or now when a super admin saves the shared settings with **apply now** |
-| **Jira fields** | Super admin: Jira site, project, field ids, issue types left out of Delivery |
+| **Jira fields** | Super admin: Jira site, project, field ids, issue types left out of Delivery. **Hours fields** shows the **Estimate** fields (Development, Testing) and the **Actual** fields (Development Actual, Testing Actual, Review Time) side by side; **Story fields** holds QC engineer, product manager and branch |
 | **Access Control** | Super admin: squads, people, titles, roles, access on/off. **Add** or **Edit** a squad to pick its icon from a fixed set; each icon belongs to one squad, so icons other squads use are greyed out. A squad with no icon shows the group avatar 👥. **Add person** / **Edit person**: pressing **Save** with something missing names what to fill in (email, Jira name, title, home or follow-up squad, or the Jira account to pick) |
 
 ---
@@ -105,7 +105,7 @@ Open **Squad → Sprint settings**, click **Show** on **Working days, hours and 
 
 Public holidays are one calendar for all squads. A sprint only counts the holidays inside its own dates.
 
-**Jira hours fields.** Jira won't move a story or sub-task into some statuses while an hours field is empty. Under **Squad → Sprint settings → Jira hours fields**, type the Jira field ids of Development Actual, Testing Actual and Review Time in Hours (`customfield_…`; the estimates use each squad's Jira fields), tick the statuses each field is needed for, and click **Save Jira hours**. Until something is ticked, Push asks for nothing. The same section holds **Expected review time** (default 10% of the development estimate), which the Delivery report uses because Jira has no review estimate field.
+**Jira hours fields.** Jira won't move a story or sub-task into some statuses while an hours field is empty. Each squad's Jira field ids (`customfield_…`) for the estimate and actual hours are set under **Squad → Jira fields → Hours fields**. Under **Squad → Sprint settings → Jira hours fields** (all squads), tick the statuses each field is needed for and click **Save Jira hours**. Until something is ticked, Push asks for nothing. The same section holds **Expected review time** (default 10% of the development estimate), which the Delivery report uses because Jira has no review estimate field.
 
 ---
 
@@ -129,7 +129,7 @@ Pick a date range and click **Get report**. The report reads Jira for what was d
 Each ticket shows two hour columns, and the totals at the top and the Excel show the same:
 
 - **Estimated hours:** Dev and Test are the estimate fields. Jira has no review estimate, so **Review** is expected as a share of the development estimate (10% by default; the super admin changes it under **Squad → Sprint settings → Jira hours fields → Expected review time**). Total = dev + test + review.
-- **Actual hours:** Dev, Test and Review are the Development Actual, Testing Actual and Review Time fields (their ids are set under the same section). Total = dev + test + review, with the difference from the estimated total: **+N h over** in red, **−N h under** in green.
+- **Actual hours:** Dev, Test and Review are the Development Actual, Testing Actual and Review Time fields (each squad sets their ids under **Squad → Jira fields**, next to the estimate fields). Total = dev + test + review, with the difference from the estimated total: **+N h over** in red, **−N h under** in green.
 
 An empty field shows -, not zero. When a ticket's own field is empty, its hours are the sum of its children in this squad. Logged work (worklogs) is not read.
 

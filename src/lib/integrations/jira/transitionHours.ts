@@ -2,7 +2,7 @@
  * J-1: hours fields Jira needs before a status change. `checkTransitionHours` lists what a Push would leave empty
  * (for the Push dialog); `applyTransitionHours` writes the typed values and each story's sums (a story's actual and
  * review hours are the sum of its sub-tasks) before the status changes. Which status needs which field comes from
- * the shared rules (src/lib/settings/jiraHoursRules.ts).
+ * the shared rules (src/lib/settings/jiraHoursRules.ts); each field's Jira id comes from the squad (Squad → Jira fields).
  */
 import type { Task } from "@/lib/scheduler/types";
 import { isReleasedTaskStatus } from "@/lib/scheduler/taskStatus";
@@ -29,14 +29,26 @@ import { roleFromSubtaskSummary } from "./discoverSubtasks";
 import { taskHasJiraDevWork } from "./syncEligibility";
 import type { SquadJiraConfig } from "./types";
 
-/** Jira field id of each hours field ("" when not set). Estimates come from the squad, the rest from the rules. */
-export const jiraHoursFieldIds = (rules: JiraHoursRules, squadConfig: SquadJiraConfig): Record<JiraHoursFieldKey, string> => ({
-  developmentEstimate: squadConfig.parentStoryFields.developmentEstimateHours.trim(),
-  testingEstimate: squadConfig.parentStoryFields.testingEstimateHours.trim(),
-  developmentActual: rules.fieldIds.developmentActual,
-  testingActual: rules.fieldIds.testingActual,
-  reviewTime: rules.fieldIds.reviewTime,
-});
+/**
+ * Jira field id of each hours field for this squad ("" when not set), from its Jira settings (Squad → Jira fields).
+ * An actual field the squad has not set falls back to the older shared id (saved before the ids moved to each squad).
+ * @param rules - Shared rules; only their older shared ids are used here.
+ * @param squadConfig - The squad's Jira settings.
+ */
+export const jiraHoursFieldIds = (
+  rules: Pick<JiraHoursRules, "fieldIds">,
+  squadConfig: SquadJiraConfig,
+): Record<JiraHoursFieldKey, string> => {
+  const own = squadConfig.parentStoryFields;
+  const ownOr = (value: string | undefined, shared: string) => (value ?? "").trim() || shared.trim();
+  return {
+    developmentEstimate: own.developmentEstimateHours.trim(),
+    testingEstimate: own.testingEstimateHours.trim(),
+    developmentActual: ownOr(own.developmentActualHours, rules.fieldIds.developmentActual),
+    testingActual: ownOr(own.testingActualHours, rules.fieldIds.testingActual),
+    reviewTime: ownOr(own.reviewTimeHours, rules.fieldIds.reviewTime),
+  };
+};
 
 const sameStatus = (left: string, right: string) => left.trim().toLowerCase() === right.trim().toLowerCase();
 

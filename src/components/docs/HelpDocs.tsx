@@ -52,7 +52,7 @@ const PAGES: Array<{ name: string; desc: string }> = [
     name: "Squad → Sprint settings",
     desc: "Six sections, each hidden until you click Show (or Show all): this squad's sprint (dates, hours, release ordering), who's off this sprint, working days, hours and holidays (all squads), mobile apps, story statuses and reserved activities. Each section says whether it is for this squad or all squads, and whether you can edit it or only view it. Everyone sees every section; the super admin edits this sprint's start and end dates, the release ordering and every shared section. When this sprint's working day differs from the shared one, both are shown (the shared one applies from the next sprint, or now when saved with apply now).",
   },
-  { name: "Squad → Jira fields", desc: "Super admin: Jira site, project, field ids, issue types left out of Delivery." },
+  { name: "Squad → Jira fields", desc: "Super admin: Jira site, project, field ids (hours fields: estimate and actual side by side), issue types left out of Delivery." },
   { name: "Squad → Access Control", desc: "Super admin: squads (name, icon, EM, PMs), people, titles, roles, access on/off. Each squad icon belongs to one squad; icons other squads use are greyed out. No icon = the group avatar 👥. Capacity level per person: super admin, or the EM for people of their own squad. Add / Edit person: Save names any missing field." },
 ];
 
@@ -362,7 +362,7 @@ export function HelpDocs() {
           </li>
           <li>
             <strong>Actual hours</strong>, in the next column, are the Development Actual, Testing Actual and Review
-            Time fields (their ids are set under Sprint settings → Jira hours fields). Actual total = dev + test +
+            Time fields (each squad sets their ids under Squad → Jira fields, next to the estimate fields). Actual total = dev + test +
             review. Each row and the totals at the top show the difference: <strong>+N h over</strong> (red) when the
             actual total is above the estimated total, <strong>−N h under</strong> (green) when it is below. The Excel
             has the same columns. An empty field is -, not zero; when a ticket&apos;s own field is empty, its hours are

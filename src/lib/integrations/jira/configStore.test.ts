@@ -12,6 +12,9 @@ vi.mock("@/lib/db/prisma", () => ({
         productManagerJiraAccountId: "acct-pm-1",
         developmentEstimateFieldId: "customfield_10001",
         testingEstimateFieldId: null,
+        developmentActualFieldId: "customfield_20001",
+        testingActualFieldId: null,
+        reviewTimeFieldId: "customfield_20003",
         qcEngineerFieldId: null,
         productManagerFieldId: null,
         branchNameFieldId: null,
@@ -48,6 +51,11 @@ describe("readSquadJiraConfig north", () => {
     expect(config.subtaskSquadOptionId).toBe("10001");
     expect(config.projectKey).toBe("DEMO");
     expect(config.parentStoryFields.developmentEstimateHours).toBe("customfield_10001");
+    expect(config.parentStoryFields).toMatchObject({
+      developmentActualHours: "customfield_20001",
+      testingActualHours: "",
+      reviewTimeHours: "customfield_20003",
+    });
     expect(config.assigneeMap.Casey).toBe("acct-dev-2");
     expect(config.assigneeMap.Morgan).toBe("acct-dev-1");
     expect(config.productManagerName).toBe("Alex Rivera");

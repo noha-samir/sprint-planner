@@ -35,6 +35,10 @@ export interface TaskJiraMeta {
 export interface JiraParentStoryFieldIds {
   developmentEstimateHours: string;
   testingEstimateHours: string;
+  /** J-2: actual hours fields, read by Delivery and by Push's hours check (J-1). Never written by a plain Push. */
+  developmentActualHours: string;
+  testingActualHours: string;
+  reviewTimeHours: string;
   qcEngineer: string;
   productManager: string;
   branchName: string;
@@ -87,6 +91,9 @@ export interface PlannedJiraParentUpdate {
 export const defaultParentStoryFieldIds = (): JiraParentStoryFieldIds => ({
   developmentEstimateHours: "",
   testingEstimateHours: "",
+  developmentActualHours: "",
+  testingActualHours: "",
+  reviewTimeHours: "",
   qcEngineer: "",
   productManager: "",
   branchName: "",

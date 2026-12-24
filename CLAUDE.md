@@ -173,6 +173,8 @@ AUTH_SECRET=build-only-dummy npm run e2e -- --build [spec]         # e2e: build 
 - The story statuses "To Do" and "Discoped" keep their names (A-12 closed).
 - J-1: when Push moves a story or sub-task into a status that needs an hours field Jira has empty, a dialog asks for
   those hours and Push sends them with the status change; a story's value is the sum of its sub-tasks' values.
+- Jira hours field ids (estimate and actual) are per squad, under Squad → Jira fields. The statuses each field is
+  needed for and the review % stay shared (Sprint settings → Jira hours fields).
 - Migrations are never squashed.
 
 ---

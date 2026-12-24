@@ -97,6 +97,7 @@ describe("syncTaskToJira", () => {
     config.assigneeMap = { Jordan: "fe-1", Ellery: "qc-1" };
     config.productManagerJiraAccountId = "pm-1";
     config.parentStoryFields = {
+      ...config.parentStoryFields,
       developmentEstimateHours: "customfield_1",
       testingEstimateHours: "customfield_2",
       qcEngineer: "customfield_3",
@@ -130,6 +131,7 @@ describe("syncTaskToJira", () => {
     config.assigneeMap = { Jordan: "fe-1", Avery: "mo-1", Ellery: "qc-1" };
     config.productManagerJiraAccountId = "pm-1";
     config.parentStoryFields = {
+      ...config.parentStoryFields,
       developmentEstimateHours: "customfield_1",
       testingEstimateHours: "customfield_2",
       qcEngineer: "customfield_3",
@@ -159,6 +161,7 @@ describe("syncTaskToJira", () => {
     config.assigneeMap = { Rowan: "fe-rowan", Ellery: "qc-1" };
     config.productManagerJiraAccountId = "pm-1";
     config.parentStoryFields = {
+      ...config.parentStoryFields,
       developmentEstimateHours: "customfield_1",
       testingEstimateHours: "customfield_2",
       qcEngineer: "customfield_3",
@@ -190,6 +193,7 @@ describe("syncTaskToJira", () => {
     config.assigneeMap = { Jordan: "fe-1", Ellery: "qc-1" };
     config.productManagerJiraAccountId = "pm-1";
     config.parentStoryFields = {
+      ...config.parentStoryFields,
       developmentEstimateHours: "customfield_1",
       testingEstimateHours: "customfield_2",
       qcEngineer: "customfield_3",
@@ -213,6 +217,7 @@ describe("syncTaskToJira", () => {
     config.assigneeMap = { Jordan: "fe-1", Ellery: "qc-1" };
     config.productManagerJiraAccountId = "pm-1";
     config.parentStoryFields = {
+      ...config.parentStoryFields,
       developmentEstimateHours: "customfield_10001",
       testingEstimateHours: "customfield_10002",
       qcEngineer: "customfield_10003",
@@ -345,6 +350,7 @@ describe("syncTaskToJira", () => {
     config.productManagerFieldIsUser = true;
     config.qcEngineerFieldIsUser = true;
     config.parentStoryFields = {
+      ...config.parentStoryFields,
       developmentEstimateHours: "customfield_dev",
       testingEstimateHours: "customfield_test",
       qcEngineer: "customfield_qc",

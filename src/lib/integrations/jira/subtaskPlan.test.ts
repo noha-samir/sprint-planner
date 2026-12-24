@@ -269,6 +269,7 @@ describe("buildParentJiraFieldPayload", () => {
   it("maps values onto configured Jira custom field ids", () => {
     const config = defaultSquadJiraConfig();
     config.parentStoryFields = {
+      ...config.parentStoryFields,
       developmentEstimateHours: "customfield_10001",
       testingEstimateHours: "customfield_10002",
       qcEngineer: "customfield_10003",

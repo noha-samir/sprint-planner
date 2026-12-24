@@ -123,8 +123,8 @@ model BoardSettings {
   mobileApps    Json?
   /// Story statuses: [{ name, behavesLike, hiddenByDefault, excludedFromSchedule }]. Names match the Jira workflow.
   storyStatuses Json?
-  /// J-1: Jira hours fields status changes need: { fieldIds: { developmentActual, testingActual, reviewTime },
-  /// neededFor: { <field>: [status names] } }. Shape in src/lib/settings/jiraHoursRules.ts. Null = none.
+  /// J-1: Jira hours fields status changes need: { neededFor: { <field>: [status names] }, reviewEstimatePercent,
+  /// fieldIds (older shared ids, a fallback for squads without their own) }. Shape in src/lib/settings/jiraHoursRules.ts.
   jiraHoursRules Json?
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
@@ -540,6 +540,10 @@ model SquadJiraConfig {
   productManagerJiraAccountId String?
   developmentEstimateFieldId  String?
   testingEstimateFieldId      String?
+  /// J-2: Jira field ids of the actual hours (Squad → Jira fields), read by Delivery and by Push's hours check.
+  developmentActualFieldId    String?
+  testingActualFieldId        String?
+  reviewTimeFieldId           String?
   qcEngineerFieldId           String?
   productManagerFieldId       String?
   branchNameFieldId           String?

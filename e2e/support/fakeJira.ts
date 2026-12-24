@@ -16,6 +16,9 @@ export const FAKE_JIRA_SITE_URL = `https://${FAKE_JIRA_SITE_HOST}`;
 export const FAKE_JIRA_FIELDS = {
   developmentEstimate: "customfield_10010",
   testingEstimate: "customfield_10011",
+  developmentActual: "customfield_10031",
+  testingActual: "customfield_10032",
+  reviewTime: "customfield_10030",
 } as const;
 
 /** Made-up people of the e2e squad, mapped to fake Jira accounts in its Jira settings. */

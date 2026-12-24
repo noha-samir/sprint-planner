@@ -163,13 +163,14 @@ test("A refused status change shows Jira's reason and leaves the status alone", 
 });
 
 test("J-1: Push asks for the empty hours Jira needs, writes them and each story's sum, then moves the status", async ({ request }) => {
-  const FIELDS = { developmentActual: "customfield_10031", reviewTime: "customfield_10030" };
+  // The actual-hours field ids come from the squad's own Jira settings (set in the fixtures); the shared rules hold none.
+  const FIELDS = FAKE_JIRA_FIELDS;
   const noRules = {
     fieldIds: { developmentActual: "", testingActual: "", reviewTime: "" },
     neededFor: { developmentEstimate: [], testingEstimate: [], developmentActual: [], testingActual: [], reviewTime: [] },
   };
   const rules = {
-    fieldIds: { ...noRules.fieldIds, ...FIELDS },
+    ...noRules,
     neededFor: { ...noRules.neededFor, developmentActual: ["Ready for Review"], reviewTime: ["Ready for Testing"] },
   };
   expect((await sendAs(request, "put", "em", "/api/settings/jira-hours", rules)).status()).toBe(403);
