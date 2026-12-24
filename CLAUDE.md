@@ -22,8 +22,14 @@ a change. Details live in [README.md](README.md) (setup, tables, API list, impro
 **Branches and shipping**
 
 - Work on `staging`. Never commit to `master` directly.
-- Each change set: code → checks (section 4) → update README (and user guide / Help when behaviour changes) in the
-  same commit → push `staging` → **ask** before production.
+- Each change set, four steps, each waiting for the owner (owner's order, 24 Dec):
+  1. Code + quick checks (tsc, eslint, vitest) + README (and user guide / Help when behaviour changes) in the same
+     commit; tell the owner it is done and the app is running on http://localhost:3108.
+  2. **Ask** to run the full e2e (it runs before the staging push, never after).
+  3. **Ask** to push `staging`.
+  4. **Ask** to push `master`.
+  A change with a new migration can't pass e2e before the push (staging only gets the columns when Vercel deploys
+  it): say so at step 2 and ask.
 - Production = fast-forward `master` to the tested `staging` commit, only after the owner says so:
   `git merge-base --is-ancestor origin/master <sha> && git push origin <sha>:refs/heads/master`.
 
@@ -175,6 +181,8 @@ AUTH_SECRET=build-only-dummy npm run e2e -- --build [spec]         # e2e: build 
   those hours and Push sends them with the status change; a story's value is the sum of its sub-tasks' values.
 - Jira hours field ids (estimate and actual) are per squad, under Squad → Jira fields. The statuses each field is
   needed for and the review % stay shared (Sprint settings → Jira hours fields).
+- Actual hours come from Jira only: the planner doesn't store them, Pull doesn't write them, Delivery reads them.
+  Push keeps J-1 (asks for the hours a status change needs, keeps the story totals in step); no other writes (24 Dec).
 - Migrations are never squashed.
 
 ---
