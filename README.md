@@ -281,10 +281,10 @@ flowchart LR
 | Capacity | `/capacity` | Each home person's sprint hours: reserved (shared activities by level and track), days off (dated vacations), planner estimates of stories Jira does not count yet, Jira estimates (development for the assignee, testing for the QC engineer; managers: none) here and lent to borrowing squads; remaining, over capacity, 🚩 when nothing is left; squad totals; borrowed people's hours here; **Refresh from Jira**; **Days off** opens the vacation dialog; **1-1 days** (shown when an activity falls on each person's 1-1 day): the EM picks each person's day. Planning days count as working days, but what their meetings leave is not free for tasks (no story work on them). People without a level are listed but not counted; product managers and senior EMs are left out | All squad roles view · days off: as on My People · 1-1 days: EM, super admin |
 | Timeline | `/timeline` | Gantt view of each story's phases: FE/BE/Mobile → Integration → QC → Buffer → UAT → Production | All |
 | History | `/history` | Archived sprints, recalculated; **Restore** one to the live board (the live board is archived first) | All view · restore: EM, super admin |
-| Delivery | `/delivery` | Jira-based delivery report for a date range, filters, **Export to Excel** | EM, super admin |
+| Delivery | `/delivery` | Jira-based delivery report for a date range: estimated and actual hours per ticket with the over/under difference, filters, **Export to Excel** | EM, super admin |
 | Squad → My People | `/squad?tab=people` | People by title, each with the Capacity page's numbers (reserved, days off, Jira, hours left, 🚩) and **Refresh from Jira**; **Borrow** a person from another squad | All view · borrow: EM, super admin |
 | Squad → Vacations | `/squad?tab=vacation` | Month calendar: each person has a colour and each vacation is one connected bar; the current sprint is highlighted (blue band), public holidays and weekends are shaded, and today is circled. Point at a name to see only their days off; click a bar or name to edit (`vacationCalendarLayout.ts`) | EM and super admin edit anyone; editors edit their own |
-| Squad → Sprint settings | `/squad?tab=sprint` | Six sections, each hidden until **Show** (or **Show all**): this squad's sprint (dates, hours, release ordering), who's off this sprint, working days, hours and holidays (all squads), mobile apps, story statuses, reserved activities. Each header shows a summary, **This squad** / **All squads**, and **You can edit** / **View only** (and **Unsaved** when hidden mid-edit) | Everyone sees every section · release ordering and every shared section: super admin (the API refuses an EM's release-ordering change) |
+| Squad → Sprint settings | `/squad?tab=sprint` | Seven sections, each hidden until **Show** (or **Show all**): this squad's sprint (dates, hours, release ordering), who's off this sprint, working days, hours and holidays (all squads), mobile apps, story statuses, Jira hours fields, reserved activities. Each header shows a summary, **This squad** / **All squads**, and **You can edit** / **View only** (and **Unsaved** when hidden mid-edit) | Everyone sees every section · release ordering and every shared section: super admin (the API refuses an EM's release-ordering change) |
 | Squad → Jira fields | `/squad?tab=jira` | Jira site, project, field ids, issue types left out of Delivery | Super admin |
 | Squad → Access Control | `/squad?tab=access` | Squads (name, icon from a fixed set, unique per squad; `Squad.icon`), people, titles, roles, access on/off; capacity level per person ("Needs a level" until set; not shown for product managers) | Super admin · level: super admin, or the EM of the person's home squad |
 | Help | `/docs` | In-app guide | All |
@@ -506,7 +506,7 @@ All routes are under `src/app/api/`. All except `/api/auth/*` need a session. Th
 | `/api/access/level` | PUT | Super admin · EM of the person's home squad | Set or clear one person's capacity level (changes nothing else on the person) |
 | `/api/settings/app` | GET · PUT | Public · super admin | Allowed email domain (GET is public for the sign-in page) |
 | `/api/settings/board` | GET · PUT | Session · super admin | Shared board settings: mobile apps (ids never change; hide, never remove) and story statuses (a rename also renames stories and their stored Jira copy; a used status cannot be removed) |
-| `/api/settings/jira-hours` | GET · PUT | Session · super admin | Shared Jira hours rules (J-1): the Jira field ids of Development Actual, Testing Actual and Review Time in Hours, and for each of the five hours fields the statuses Jira needs it for |
+| `/api/settings/jira-hours` | GET · PUT | Session · super admin | Shared Jira hours rules (J-1): the Jira field ids of Development Actual, Testing Actual and Review Time in Hours, and for each of the five hours fields the statuses Jira needs it for; also the expected review share the Delivery report uses (J-2, default 10%) |
 | `/api/settings/capacity` | GET · PUT | Session · super admin | Shared reserved activities for the Capacity page (names unique; hours per level per sprint, per working day or per team member; which days) |
 | `/api/capacity/jira-hours` | GET · POST | Squad member (read access) | GET: the saved open-sprint Jira hours of the squad, plus its home people's hours on squads that borrow them. POST: read Jira again for the squad and those borrowing squads with the caller's own Jira key and save (each squad's current sprint: the active sprint most of its board's stories are in; a squad read in the last minute is reused) |
 | `/api/settings/sprint` | GET · PUT | Session · super admin | Shared sprint settings (`apply: now / next_sprint`) |
@@ -648,8 +648,8 @@ An ESLint rule (`no-restricted-imports` in `eslint.config.mjs`) stops any code o
 
 | Check | Command | Status |
 | --- | --- | --- |
-| Unit and route tests | `npm test` | 164 files, 1,294 tests passing |
-| End-to-end (API + browser) | `npm run e2e` | 38 tests passing (31 API, 7 browser) |
+| Unit and route tests | `npm test` | 195 files, 1,544 tests passing (24 Dec) |
+| End-to-end (API + browser) | `npm run e2e` | 54 tests passing (22 Dec) |
 | Load and stress | `npm run e2e:load` | No failures at 50 readers + 2 writers; a burst of 10 saves from one version gives 1 save and 9 conflicts (409) |
 | Types | `npm run typecheck` | Clean |
 | Build | `npm run build` (also run by the pre-commit hook) | Passing |
@@ -670,7 +670,7 @@ Unit and route tests sit next to the code (`*.test.ts`, route tests in `src/app/
 **Load test** (`e2e/load/loadTest.ts`, same runner and safeguards): rising readers (`E2E_LOAD_STAGES`, default 5, 10, 25, 50; `E2E_LOAD_SECONDS` per stage, default 20) on the test squad plus read-only loads of one real squad, two writers saving a 60-story board throughout, then a burst of 10 saves from one version. It reports requests, p50/p95/p99/max and failures per endpoint. Run from a PC, every database query crosses the internet (about 90 ms to the Frankfurt database), so the times are far above production, where Vercel (`fra1`) and Neon (eu-central-1) are in the same region; what it shows is stability, conflict handling and where requests queue (5 database connections per server instance).
 
 --- | --- | --- |
-| Unit tests | `npm test` | 128 files, 865 tests passing |
+| Unit tests | `npm test` | 195 files, 1,544 tests passing (24 Dec) |
 | Types | `npm run typecheck` | Clean |
 | Build | `npm run build` (also run by the pre-commit hook) | Passing |
 | Lint | `npm run lint` | Clean: no errors or warnings |
@@ -708,7 +708,7 @@ commands and which checks to run for each size of change.
 Priorities: **Critical** (security, data integrity, things that break), **High** (real bugs, performance, architecture), **Medium** (maintainability), **Low** (cleanup).
 Status: ✅ done · 🔜 next · ⏳ later. Nothing below changes behaviour without approval.
 
-### Status at a glance (14 Dec 2026)
+### Status at a glance (24 Dec 2026)
 
 Done:
 
@@ -720,15 +720,28 @@ Done:
 - [x] Docs and tests: T-1 to T-9 (route tests, end-to-end API + browser tests, load test, neutral test data, Help in step, no company data in code or migrations)
 - [x] Every change goes to `staging` first; `master` moves only with the owner's OK
 
-Still open:
+Still open (final list after the whole-project check, 24 Dec):
 
-- [ ] P-9 Each server instance has 5 database connections; requests queue under heavy load on one instance. Since 21 Dec a `db_pool_wait` warning (numbers only, at most once a minute per instance) is logged when a request waited 0.5 s or more for a busy pool (`src/lib/db/poolWaitLog.ts`): raise `connection_limit` if production's logs show it often
+- [ ] P-9 Each server instance has 5 database connections; requests queue under heavy load on one instance. Since 21 Dec a `db_pool_wait` warning (numbers only, at most once a minute per instance) is logged when a request waited 0.5 s or more for a busy pool (`src/lib/db/poolWaitLog.ts`): raise `connection_limit` if production's logs show it often. Needs a look at production's Vercel logs (Hobby keeps runtime logs only for a short time, so check right after a busy period); close it if `db_pool_wait` never shows
+- [ ] A-9 `pg` warns that one connection runs two queries at once (inside Prisma's driver adapter); matters when moving to `pg` 9. Waits on a Prisma or `pg` release (rechecked 22 Dec: none yet)
+- [ ] S-9 (rest) `next-auth` 5 is still a beta, and `exceljs` has had no release since 4.4.0 (its fixes come from `package.json` `overrides`): move to `next-auth` stable when it ships; replace `exceljs` if it stays unmaintained
+- [ ] A-13 Delivery rows carry a `children` list that is always empty (each ticket became its own row; rows are built with no children): remove `DeliveryChildRecord` and the code that merges child rows (`applyDeliveryDetails`, `clearPeriodFlags`, the detail keys in `DeliveryReportView`). Cleanup, no behaviour change
+- [ ] A-14 `vitest.config.ts` is ES module syntax loaded as CommonJS; Vite warns its coming native config loader will refuse it: rename it to `vitest.config.mts` (or set `"type": "module"`). Cleanup
+- [ ] T-10 Delivery end to end: the fake Jira answers only `parent =` and `key in (…)` searches, so the Delivery report (project search, changelogs, sprint lists) is not covered by `npm run e2e`. Its rules are unit tested and the page was checked with a sample report (22 Dec). Teach the fake those calls and add a Delivery spec
+
+Settings to fill in the app (owner, no code):
+
+- [ ] Super admin: **Squad → Sprint settings → Jira hours fields**: type the Jira field ids of Development Actual, Testing Actual and Review Time in Hours and tick the statuses that need each one. Until then Delivery's **Actual hours** show - and Push asks for nothing (staging had none saved on 24 Dec). Change **Expected review time** if 10% of the development estimate is not right
+- [ ] Optional: to put 1-1s on each person's own day, set the 1-1 reserved activities' When to **Each person's 1-1 day** (on staging they were **Spread** on 22 Dec); each EM then picks the days on Capacity
+
+Closed recently:
+
 - [x] P-10 Load test from the production region: closed by the owner (22 Dec); the load test from a PC is enough for now
-- [ ] A-9 `pg` warns that one connection runs two queries at once (inside Prisma's driver adapter); matters when moving to `pg` 9 (rechecked 22 Dec: no fixed release yet)
 - [x] A-12 "To Do" and "Discoped" keep their names: owner decision (21 Dec), the app relies on them
 - [x] T-8 Push, Pull and sub-tasks end to end against a fake Jira inside the tests (21 Dec; the live Jira is never used)
-- [x] J-2 Delivery report: actual hours beside the estimated hours on each row, in the totals and in the Excel, with the over/under difference (22 Dec; see the 22 Dec entry below)
-- [x] J-1 Jira hours on status changes (21 Dec): Push asks for the empty hours Jira needs and sends them; a story's actual and review hours are the sum of its sub-tasks (see the 21 Dec entry below)
+- [x] J-1 Jira hours on status changes (21 Dec): Push asks for the empty hours Jira needs and sends them; a story's actual and review hours are the sum of its sub-tasks
+- [x] J-2 Delivery report: actual hours beside the estimated hours on each row, in the totals and in the Excel, with the over/under difference (22 Dec)
+- [x] Neutral test data (24 Dec): Jira keys and names in tests and comments that may be company data replaced with placeholders
 
 Done: **Capacity page** (replaces the reserved-hours sheet).
 
@@ -862,6 +875,8 @@ Done: **Capacity page** (replaces the reserved-hours sheet).
 | A-9 | Low | ⏳ `pg` deprecation warning (two queries on one connection) comes from Prisma's driver adapter, not our code. Rechecked 22 Dec: `@prisma/adapter-pg` 7.10.1 and `pg` 8.23.1 are the latest releases (Prisma 8 is only a release candidate), so nothing to change yet | Recheck when upgrading Prisma or `pg` |
 | A-10 | Low | ✅ `TaskTable.tsx` 2,116 → 1,377 lines: filters, popups, the pull banner, "needs push" and the squad's PM flags moved into hooks in `taskTable/` (`useStatusTypeFilters`, `useOwnerFilter`, `useSquadPmFlags`, `useNeedsPush`, `usePullSuggestion`, `useJiraPushPrompts`, `useStoryFieldsMenu`, `useBulkStoryMenu`, `useAssigneePicker`, `useMobileOptionsMenu`). Pure moves, no behaviour change; checked by the end-to-end tests | Done |
 | A-11 | Medium | ✅ A status rename showed "needs push" on Jira-linked stories until the next pull: each story keeps a copy of what Jira last held, and that copy kept the old name. The rename now updates the copy in the same transaction (case ignored, swaps safe) | `writeBoardSettings` in `src/lib/settings/boardSettingsStore.ts` |
+| A-13 | Low | ⏳ Delivery rows carry a `children` list that is always empty (each ticket is its own row) | Remove `DeliveryChildRecord` and the child-merge code; no behaviour change |
+| A-14 | Low | ⏳ `vitest.config.ts` is ES module syntax loaded as CommonJS; Vite's coming native config loader will refuse it | Rename to `vitest.config.mts` |
 
 ### Docs and tests
 
@@ -872,10 +887,11 @@ Done: **Capacity page** (replaces the reserved-hours sheet).
 | T-3 | Medium | ✅ In-app Help (`HelpDocs.tsx`) matches the user guide: full role table, every page and Squad tab, shared development hours, no History limit, Delivery's worked rule and worklogs described as they work | Done |
 | T-4 | Low | ✅ Migrations are kept as they are (owner decision: no squash). New schema changes are added as new migrations | Done |
 | T-5 | Low | ✅ Old `docs/chatgpt-handoff-prompt.md` deleted | Done |
-| T-6 | High | ✅ End-to-end tests: 38 Playwright tests (31 API, 7 browser) on the staging database, `e2e-` data only, Jira blocked, settings restored (section 15) | `npm run e2e` |
+| T-6 | High | ✅ End-to-end tests: Playwright tests (38 when added; 54 on 22 Dec) on the staging database, `e2e-` data only, Jira blocked, settings restored (section 15) | `npm run e2e` |
 | T-7 | Medium | ✅ Load and stress test: no failures at 50 readers + 2 writers; 10 saves from one version give 1 save and 9 conflicts | `npm run e2e:load` |
 | T-8 | Low | ✅ Jira push, pull and sub-tasks end to end against the in-memory fake Jira (`e2e/support/fakeJira.ts`, `e2e/api/jira.spec.ts`), 21 Dec | Add a fake answer when Push or Pull starts calling a new Jira endpoint |
 | T-9 | Medium | ✅ No company data in code or migrations (15 Dec): company issue-type names in migration `20261206180000` replaced with sample names (text only; databases untouched, `prisma migrate status` stays clean); built-in mobile apps removed; remaining real first names in tests replaced | Done |
+| T-10 | Low | ⏳ The Delivery report is not covered end to end: the fake Jira answers only `parent =` and `key in (…)` searches | Add project search, changelog and sprint-list answers to the fake Jira, then a Delivery spec |
 
 ### Suggested order
 
@@ -885,6 +901,6 @@ Done: **Capacity page** (replaces the reserved-hours sheet).
 4. ✅ **Batch 4 (Medium):** A-2 settings, E-5 endpoint layout, P-4 to P-7, S-5 to S-9, A-3
 5. ✅ **Batch 5:** A-1 tracker interface, A-4 splits, docs and comments, Low items
 6. ✅ **Batch 6 (14 Dec):** API 401/403, A-2 settings and squad ids (D-11), A-8, TaskTable and store splits, T-6 and T-7, E-7 and E-8
-7. ⏳ **Later:** P-9, A-9 (A-12 closed 21 Dec: the two names stay fixed; T-8 and J-1 done 21 Dec; J-2 done and P-10 closed 22 Dec)
+7. ⏳ **Later:** P-9 (production logs), A-9 (waits on Prisma or `pg`), S-9 rest (`next-auth` stable, `exceljs`), A-13, A-14, T-10 (A-12 closed 21 Dec; T-8 and J-1 done 21 Dec; J-2 done and P-10 closed 22 Dec)
 
 Each batch: explain → change → tests, typecheck, build → staging → merge to `master`.
