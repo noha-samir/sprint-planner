@@ -204,6 +204,7 @@ export const createFakeTracker = () => ({
     findRemoteChanges: vi.fn(),
     findOtherSquads: vi.fn(),
     checkHours: vi.fn(),
+    checkPush: vi.fn(),
     discoverEmStories: vi.fn(),
     discoverStandaloneTasks: vi.fn(),
     preview: vi.fn(),

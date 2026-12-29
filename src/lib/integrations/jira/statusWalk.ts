@@ -84,6 +84,16 @@ export const isProductHandoffStatus = (status: string): boolean => {
   return PRE_DEVELOPMENT_STATUSES.has(value) && value !== "backlog" && value !== "ready for development";
 };
 
+/** Bug-fix loop statuses: a walk forward never steps into them (Jira only goes back from there); they can be a target. */
+const LOOP_BACK_STATUSES = new Set(["pending bug fixes"]);
+
+/**
+ * True for a status a forward walk must not use as a step (e.g. Pending Bug Fixes, which only leads back).
+ * @param status - Planner or Jira status name.
+ */
+export const isLoopBackJiraStatus = (status: string): boolean =>
+  LOOP_BACK_STATUSES.has(behavesLikeStatus(status).trim().toLowerCase());
+
 export type JiraStatusJump = {
   fromStatus: string;
   toStatus: string;

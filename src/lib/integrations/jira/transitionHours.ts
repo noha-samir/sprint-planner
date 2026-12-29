@@ -5,7 +5,6 @@
  * the shared rules (src/lib/settings/jiraHoursRules.ts); each field's Jira id comes from the squad (Squad → Jira fields).
  */
 import type { Task } from "@/lib/scheduler/types";
-import { isReleasedTaskStatus } from "@/lib/scheduler/taskStatus";
 import {
   hasJiraHoursRules,
   isSummedJiraHoursField,
@@ -24,7 +23,7 @@ import { parseJiraIssueKey } from "./issueKey";
 import { jiraWriteErrorMessage } from "./jiraErrors";
 import { quoteJql, searchJqlIssues } from "./jiraSearch";
 import { jiraStatusForwardRank } from "./statusWalk";
-import { SUBTASK_DONE_STATUS, subtaskStatusLeftAlone } from "./subtaskDone";
+import { statusToPushFor, subtaskFinalTargets } from "./pushCheck";
 import { roleFromSubtaskSummary } from "./discoverSubtasks";
 import { taskHasJiraDevWork } from "./syncEligibility";
 import type { SquadJiraConfig } from "./types";
@@ -76,7 +75,14 @@ const hoursValue = (value: unknown): number | null => {
   return null;
 };
 
-type IssueHours = { key: string; summary: string; status: string; values: Partial<Record<JiraHoursFieldKey, number | null>> };
+type IssueHours = {
+  key: string;
+  summary: string;
+  status: string;
+  /** Issue type name ("" when not read). */
+  issueType: string;
+  values: Partial<Record<JiraHoursFieldKey, number | null>>;
+};
 
 const readHours = (fields: Record<string, unknown> | undefined, ids: Record<JiraHoursFieldKey, string>) =>
   Object.fromEntries(
@@ -94,26 +100,40 @@ const readStoryHours = async (credentials: JiraApiCredentials, key: string, ids:
     throw new JiraApiError(`Could not read ${key} from Jira (${response.status}).`, response.status);
   }
   const body = (await response.json()) as { fields?: Record<string, unknown> & { summary?: string; status?: { name?: string } } };
-  return { key, summary: body.fields?.summary ?? "", status: body.fields?.status?.name ?? "", values: readHours(body.fields, ids) };
+  return {
+    key,
+    summary: body.fields?.summary ?? "",
+    status: body.fields?.status?.name ?? "",
+    issueType: "",
+    values: readHours(body.fields, ids),
+  };
 };
 
 /** Every sub-task of the story with its status and hours fields, in key order. */
 const readSubtaskHours = async (credentials: JiraApiCredentials, parentKey: string, ids: Record<JiraHoursFieldKey, string>): Promise<IssueHours[]> => {
   const issues = await searchJqlIssues(credentials, `parent = ${quoteJql(parentKey)} ORDER BY key ASC`, 100, {
-    fields: ["summary", "status", ...idList(ids)],
+    fields: ["summary", "status", "issuetype", ...idList(ids)],
   });
   if (!issues) throw new JiraApiError(`Could not read the sub-tasks of ${parentKey} from Jira.`, 502);
   return issues
     .filter((issue) => issue.key)
     .map((issue) => {
-      const fields = issue.fields as (Record<string, unknown> & { summary?: string; status?: { name?: string } | null }) | undefined;
-      return { key: issue.key!, summary: fields?.summary ?? "", status: fields?.status?.name ?? "", values: readHours(fields, ids) };
+      const fields = issue.fields as
+        | (Record<string, unknown> & { summary?: string; status?: { name?: string } | null; issuetype?: { name?: string } | null })
+        | undefined;
+      return {
+        key: issue.key!,
+        summary: fields?.summary ?? "",
+        status: fields?.status?.name ?? "",
+        issueType: fields?.issuetype?.name ?? "",
+        values: readHours(fields, ids),
+      };
     });
 };
 
 /**
- * What a Push of `task` would leave empty in Jira and Jira needs for the status change: the story's fields, and for a
- * Production push each sub-task that moves to Done. A story with sub-tasks takes its actual and review hours as their
+ * What a Push of `task` would leave empty in Jira and Jira needs for the status change: the story's fields, and when
+ * the story reaches a final status each sub-task that moves to its own (Done or Production; Closed). A story with sub-tasks takes its actual and review hours as their
  * sum, so those are asked per sub-task. Estimates Push writes itself (the story's, and Development Estimate on
  * [FE]/[BE]/[Android]/[IOS] sub-tasks) are not asked.
  * @returns The asks, or null when nothing is missing (or no rules are set).
@@ -144,7 +164,8 @@ export const checkTransitionHours = async (
   const summedOnStory: JiraHoursFieldKey[] = [];
   const configured = (field: JiraHoursFieldKey) => Boolean(ids[field]);
 
-  const storyNeeds = jiraHoursFieldsNeededFor(rules, statusesEntered(story.status, task.status, ruleStatuses)).filter(configured);
+  const storyTarget = statusToPushFor(task, subtasks.map((subtask) => subtask.status));
+  const storyNeeds = jiraHoursFieldsNeededFor(rules, statusesEntered(story.status, storyTarget, ruleStatuses)).filter(configured);
   for (const field of storyNeeds) {
     if (isSummedJiraHoursField(field) && subtasks.length > 0) {
       summedOnStory.push(field);
@@ -156,10 +177,12 @@ export const checkTransitionHours = async (
     }
   }
 
-  if (isReleasedTaskStatus(task.status)) {
+  const finalTargets = await subtaskFinalTargets(credentials, parentKey, storyTarget, subtasks);
+  if (finalTargets.size > 0) {
     for (const subtask of subtasks) {
-      if (subtaskStatusLeftAlone(subtask.status)) continue;
-      const needs = jiraHoursFieldsNeededFor(rules, statusesEntered(subtask.status, SUBTASK_DONE_STATUS, ruleStatuses)).filter(configured);
+      const goal = finalTargets.get(subtask.key);
+      if (!goal) continue;
+      const needs = jiraHoursFieldsNeededFor(rules, statusesEntered(subtask.status, goal, ruleStatuses)).filter(configured);
       for (const field of needs) {
         if (field === "developmentEstimate" && roleFromSubtaskSummary(subtask.summary)) continue; // Push writes it.
         ask(subtask, field, subtask.summary || subtask.key);

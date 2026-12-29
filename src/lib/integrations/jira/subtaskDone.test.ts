@@ -1,6 +1,21 @@
 import { describe, expect, it } from "vitest";
 import type { Task } from "@/lib/scheduler/types";
-import { markSubtasksDone, subtaskStatusLeftAlone } from "./subtaskDone";
+import { markSubtasksDone, pickSubtaskFinalStatus, subtaskFinalCandidates, subtaskStatusLeftAlone } from "./subtaskDone";
+
+describe("sub-task final status", () => {
+  it("follows the story: Production or Done → Done (else Production), Closed → Closed, others → none", () => {
+    expect(subtaskFinalCandidates("Production")).toEqual(["Done", "Production"]);
+    expect(subtaskFinalCandidates("Done")).toEqual(["Done", "Production"]);
+    expect(subtaskFinalCandidates("Closed")).toEqual(["Closed"]);
+    expect(subtaskFinalCandidates("Testing")).toBeNull();
+  });
+
+  it("picks the first one the sub-task's workflow has, or the first when the workflow is unknown", () => {
+    expect(pickSubtaskFinalStatus(["Done", "Production"], new Set(["to do", "production", "closed"]))).toBe("Production");
+    expect(pickSubtaskFinalStatus(["Done", "Production"], new Set(["done", "production"]))).toBe("Done");
+    expect(pickSubtaskFinalStatus(["Done", "Production"], null)).toBe("Done");
+  });
+});
 
 const task = (subtasks: NonNullable<Task["jira"]>["subtasks"]): Task =>
   ({

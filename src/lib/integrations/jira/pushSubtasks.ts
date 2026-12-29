@@ -22,10 +22,11 @@ import { parseJiraIssueKey, projectKeyFromIssueKey } from "./issueKey";
 import { taskHasJiraDevWork } from "./syncEligibility";
 import { buildJiraSyncedFields, listJiraPendingChanges } from "./syncedFields";
 import { branchNameToPush, buildParentJiraFieldPayload } from "./parentFields";
-import { SUBTASK_DONE_STATUS, subtaskStatusLeftAlone } from "./subtaskDone";
+import { readSubtasksForCheck, subtaskFinalTargets } from "./pushCheck";
+import { subtaskFinalCandidates } from "./subtaskDone";
 import { pushPlannerStatusToJira } from "./syncIssueStatus";
 import { isSameJiraStatus } from "./statusMap";
-import { isDiscopedTaskStatus, isReleasedTaskStatus } from "@/lib/scheduler/taskStatus";
+import { isDiscopedTaskStatus } from "@/lib/scheduler/taskStatus";
 import { resolveParentStatusFromChildren } from "./parentStatusFromChildren";
 import {
   buildParentIssuePlan,
@@ -70,42 +71,43 @@ const hoursFor = (byKey: Record<string, Record<string, unknown>>, key: string): 
   byKey[key] ? [byKey[key]] : [];
 
 /**
- * Move each open subtask to Done. Cancelled, Discoped, Closed, and Done stay as they are.
- * @returns Keys Jira confirmed as Done.
+ * Move each open sub-task to its final status when the story reaches one: Done (Production when the sub-task's
+ * workflow has no Done) for a Production or Done story, Closed for a Closed story. Each walks forward like the story.
+ * Cancelled, Discoped, Closed and Done sub-tasks stay as they are.
+ * @returns Sub-task key → the final status Jira confirmed.
  */
-const closeSubtasksAsDone = async (
+const moveSubtasksToFinal = async (
   credentials: JiraApiCredentials,
-  keys: string[],
-  statusByKey: Map<string, string | undefined>,
+  parentKey: string,
+  storyStatus: string,
   warnings: string[],
   /** J-1: hours Jira did not take as an edit, sent with each sub-task's status change. */
   fieldsByKey: Record<string, Record<string, unknown>> = {},
-): Promise<Set<string>> => {
-  const done = new Set<string>();
-  const seen = new Set<string>();
-  for (const key of keys) {
-    const issueKey = key.trim();
-    if (!issueKey || seen.has(issueKey)) continue;
-    seen.add(issueKey);
-    if (subtaskStatusLeftAlone(statusByKey.get(issueKey))) continue;
+): Promise<Map<string, string>> => {
+  const reached = new Map<string, string>();
+  let targets: Map<string, string>;
+  try {
+    targets = await subtaskFinalTargets(credentials, parentKey, storyStatus, await readSubtasksForCheck(credentials, parentKey));
+  } catch (error) {
+    warnings.push(error instanceof Error ? error.message : `Could not read the sub-tasks of ${parentKey}.`);
+    return reached;
+  }
+  for (const [issueKey, goal] of targets) {
     try {
-      const result = await pushPlannerStatusToJira(credentials, issueKey, SUBTASK_DONE_STATUS, ...hoursFor(fieldsByKey, issueKey));
+      const result = await pushPlannerStatusToJira(credentials, issueKey, goal, ...hoursFor(fieldsByKey, issueKey));
       if (result.warning) {
         warnings.push(`Subtask ${issueKey}: ${result.warning}`);
         continue;
       }
-      if (
-        isSameJiraStatus(result.toStatus ?? "", SUBTASK_DONE_STATUS) ||
-        isSameJiraStatus(result.fromStatus, SUBTASK_DONE_STATUS)
-      ) {
-        done.add(issueKey);
+      if (isSameJiraStatus(result.toStatus ?? "", goal) || isSameJiraStatus(result.fromStatus, goal)) {
+        reached.set(issueKey, goal);
       }
     } catch (error) {
-      const message = error instanceof Error ? error.message : "Failed to move subtask to Done";
+      const message = error instanceof Error ? error.message : `Failed to move subtask to ${goal}`;
       warnings.push(`Subtask ${issueKey}: ${message}`);
     }
   }
-  return done;
+  return reached;
 };
 
 /**
@@ -138,8 +140,8 @@ export const refuseOtherSquadStory = async (
  * then update parent story custom fields and status.
  * Stories without dev work are parent-only: subtasks are not touched and a 0 Development estimate is not written
  * (Testing estimate, QC Engineer, PM, branch and status still push — including 0 Testing hours).
- * When the story is pushed as Production, every open subtask is moved to Done.
- * Subtasks further along move the pushed status forward only when the planner status was not edited since the last sync.
+ * When the story is pushed as Production or Done, every open subtask is moved to Done (Production when its workflow
+ * has no Done); a Closed story closes them. Subtasks further along move the pushed status forward only when the planner status was not edited since the last sync.
  * @param task - Planner story to push.
  * @param squadConfig - Squad Jira config.
  * @returns Updated Jira meta plus warnings / errors for the summary.
@@ -368,23 +370,11 @@ export const syncTaskToJira = async (
     resultSubtasks.map((row) => row.key),
   );
 
-  if (isReleasedTaskStatus(statusToPush)) {
-    const statusByKey = new Map(childStatusByKey);
-    for (const [key, status] of createdStatusByKey) statusByKey.set(key, status);
-    const doneKeys = await closeSubtasksAsDone(
-      credentials,
-      [...children.map((child) => child.key), ...resultSubtasks.map((row) => row.key)],
-      statusByKey,
-      warnings,
-      pendingHours,
-    );
-    if (doneKeys.size > 0) {
-      resultSubtasks = resultSubtasks.map((row) =>
-        doneKeys.has(row.key) ? { ...row, status: SUBTASK_DONE_STATUS } : row,
-      );
-      otherSubtasks = otherSubtasks.map((row) =>
-        doneKeys.has(row.key) ? { ...row, status: SUBTASK_DONE_STATUS } : row,
-      );
+  if (subtaskFinalCandidates(statusToPush)) {
+    const reached = await moveSubtasksToFinal(credentials, parentIssueKey, statusToPush, warnings, pendingHours);
+    if (reached.size > 0) {
+      resultSubtasks = resultSubtasks.map((row) => (reached.has(row.key) ? { ...row, status: reached.get(row.key)! } : row));
+      otherSubtasks = otherSubtasks.map((row) => (reached.has(row.key) ? { ...row, status: reached.get(row.key)! } : row));
     }
   }
 

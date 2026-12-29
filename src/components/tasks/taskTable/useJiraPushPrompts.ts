@@ -5,7 +5,11 @@
 import { useRef, useState } from "react";
 import type { listBulkSyncLeftOutStories } from "@/lib/tracker/shared";
 import type { JiraPushConflictChoice, JiraPushConflictStory } from "@/components/sync/JiraPushConflictDialog";
-import type { TransitionHoursChoice, TransitionHoursStoryView } from "@/components/sync/JiraTransitionHoursDialog";
+import type {
+  PushProblemView,
+  TransitionHoursChoice,
+  TransitionHoursStoryView,
+} from "@/components/sync/JiraTransitionHoursDialog";
 
 /** What the push-conflict dialog shows. */
 export type PushConflictModel = {
@@ -21,7 +25,10 @@ export const useJiraPushPrompts = () => {
   const pushConflictResolveRef = useRef<((choice: JiraPushConflictChoice) => void) | null>(null);
   const [pushConfirm, setPushConfirm] = useState<{ message: string; statusJump: string | null } | null>(null);
   const pushConfirmResolveRef = useRef<((confirmed: boolean) => void) | null>(null);
-  const [transitionHours, setTransitionHours] = useState<TransitionHoursStoryView[] | null>(null);
+  const [transitionHours, setTransitionHours] = useState<{
+    stories: TransitionHoursStoryView[];
+    problems: PushProblemView[];
+  } | null>(null);
   const transitionHoursResolveRef = useRef<((choice: TransitionHoursChoice) => void) | null>(null);
 
   /** Open the push-conflict dialog and wait for Pull first / Push anyway / Cancel. */
@@ -55,11 +62,14 @@ export const useJiraPushPrompts = () => {
     setPushConfirm(null);
   };
 
-  /** J-1: ask for the empty hours Jira needs before it changes these stories' statuses. */
-  const askTransitionHours = (stories: TransitionHoursStoryView[]): Promise<TransitionHoursChoice> =>
+  /** The check before Push: show what stops it, or ask for the empty hours Jira needs (J-1). */
+  const askTransitionHours = (
+    stories: TransitionHoursStoryView[],
+    problems: PushProblemView[],
+  ): Promise<TransitionHoursChoice> =>
     new Promise((resolve) => {
       transitionHoursResolveRef.current = resolve;
-      setTransitionHours(stories);
+      setTransitionHours({ stories, problems });
     });
 
   const resolveTransitionHours = (choice: TransitionHoursChoice) => {

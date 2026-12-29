@@ -1,4 +1,4 @@
-/** Route tests for POST /api/tracker/stories/hours-check (J-1: empty hours Jira needs before a Push). */
+/** Route tests for POST /api/tracker/stories/hours-check (the check before Push: J-1 hours and what stops a Push). */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   apiRequest,
@@ -8,6 +8,7 @@ import {
   internalError,
   isolateRouteTest,
   rolesExcept,
+  SECRET_ERROR_TEXT,
   sessionFor,
   setSession,
   testRegistry,
@@ -53,6 +54,7 @@ beforeEach(() => {
   vi.mocked(readSquadJiraConfig).mockResolvedValue(squadConfig);
   vi.mocked(readJiraHoursRules).mockResolvedValue(rules);
   tracker.stories.checkHours.mockImplementation(async (task: { id: string }) => (task.id === "t1" ? asked : null));
+  tracker.stories.checkPush.mockResolvedValue([]);
 });
 
 describe("POST /api/tracker/stories/hours-check", () => {
@@ -64,28 +66,54 @@ describe("POST /api/tracker/stories/hours-check", () => {
 
   it("lists only the stories with empty hours, checked with the squad's settings and the caller", async () => {
     setSession(sessionFor("em"));
-    expect(await (await post({ tasks })).json()).toEqual({ stories: [asked] });
+    expect(await (await post({ tasks })).json()).toEqual({ stories: [asked], problems: [] });
     expect(tracker.stories.checkHours).toHaveBeenCalledTimes(2);
+    expect(tracker.stories.checkPush).toHaveBeenCalledWith(expect.objectContaining({ id: "t2" }), squadConfig, {
+      squadId: HOME_SQUAD,
+      email: "em@example.com",
+    });
     expect(tracker.stories.checkHours).toHaveBeenCalledWith(expect.objectContaining({ id: "t1" }), squadConfig, rules, {
       squadId: HOME_SQUAD,
       email: "em@example.com",
     });
   });
 
-  it("asks Jira nothing when no rules are set", async () => {
+  it("asks for no hours when no rules are set, but still checks what would stop the Push", async () => {
     setSession(sessionFor("em"));
     vi.mocked(readJiraHoursRules).mockResolvedValue(EMPTY_JIRA_HOURS_RULES);
-    expect(await (await post({ tasks })).json()).toEqual({ stories: [] });
+    expect(await (await post({ tasks })).json()).toEqual({ stories: [], problems: [] });
     expect(tracker.stories.checkHours).not.toHaveBeenCalled();
+    expect(tracker.stories.checkPush).toHaveBeenCalledTimes(2);
   });
 
-  it("leaves out a story Jira could not be read for", async () => {
+  it("returns the problems that stop the Push", async () => {
     setSession(sessionFor("em"));
-    tracker.stories.checkHours.mockImplementation(async (task: { id: string }) => {
+    const problem = {
+      taskId: "t2",
+      parentKey: "NOR-5",
+      issueKey: "NOR-6",
+      issueLabel: "[BE] API",
+      fromStatus: "Blocked",
+      toStatus: "Done",
+      available: ["To Do"],
+      reason: "This sub-task is Blocked.",
+    };
+    tracker.stories.checkPush.mockImplementation(async (task: { id: string }) => (task.id === "t2" ? [problem] : []));
+    expect(await (await post({ tasks })).json()).toEqual({ stories: [asked], problems: [problem] });
+  });
+
+  it("turns a story Jira could not be read for into a problem, without leaking the error", async () => {
+    setSession(sessionFor("em"));
+    tracker.stories.checkPush.mockImplementation(async (task: { id: string }) => {
       if (task.id === "t2") throw internalError();
-      return asked;
+      return [];
     });
-    expect(await (await post({ tasks })).json()).toEqual({ stories: [asked] });
+    const body = await (await post({ tasks })).json();
+    expect(body.stories).toEqual([asked]);
+    expect(body.problems).toEqual([
+      expect.objectContaining({ taskId: "t2", parentKey: "NOR-5", reason: "Could not check this story in Jira. Try again in a moment." }),
+    ]);
+    expect(JSON.stringify(body)).not.toContain(SECRET_ERROR_TEXT);
   });
 
   it("answers 400 without tasks or with more than 100", async () => {

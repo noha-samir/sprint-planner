@@ -1,6 +1,6 @@
 /** Handlers for Push to Jira and Pull from Jira on the dashboard. */
 
-import { parseJiraIssueKey, isTaskEligibleForJiraPull, isTaskEligibleForJiraSync, listBulkSyncLeftOutStories, JIRA_SYNC_ADDED_TAG, type RemoteChangedTask, formatBulkSyncConfirmMessage, formatJiraStatusJumpWarning, jiraStatusJump, formatBulkPullConfirmMessage } from "@/lib/tracker/shared";
+import { subtaskFinalCandidates, parseJiraIssueKey, isTaskEligibleForJiraPull, isTaskEligibleForJiraSync, listBulkSyncLeftOutStories, JIRA_SYNC_ADDED_TAG, type RemoteChangedTask, formatBulkSyncConfirmMessage, formatJiraStatusJumpWarning, jiraStatusJump, formatBulkPullConfirmMessage } from "@/lib/tracker/shared";
 import {
   type Resource,
   type Task,
@@ -10,13 +10,16 @@ import {
   type JiraPushConflictChoice,
   type JiraPushConflictStory,
 } from "@/components/sync/JiraPushConflictDialog";
-import type { TransitionHoursChoice, TransitionHoursStoryView } from "@/components/sync/JiraTransitionHoursDialog";
+import type {
+  PushProblemView,
+  TransitionHoursChoice,
+  TransitionHoursStoryView,
+} from "@/components/sync/JiraTransitionHoursDialog";
 import type { TransitionHoursValues } from "@/lib/settings/jiraHoursRules";
 import { usePlannerStore } from "@/store/usePlannerStore";
 import {
   DEFAULT_TASK_STATUS,
   isDiscopedTaskStatus,
-  isReleasedTaskStatus,
 } from "@/lib/scheduler/taskStatus";
 
 
@@ -25,7 +28,7 @@ import {
   type DiscoveredBoardStory,
 } from "./helpers";
 import {
-  checkPushHours,
+  checkBeforePush,
   checkRemoteJiraChanges,
   searchMissingJiraStories,
 } from "./jiraRequests";
@@ -36,6 +39,19 @@ import type { JiraSyncPreparing } from "@/store/useJiraSyncStore";
 import type { BulkSyncLeftOutStory } from "@/lib/tracker/shared";
 import type { BulkPasteRow } from "@/lib/planner/bulkTaskPaste";
 
+/** Shown when the check before Push could not reach Jira: nothing is pushed. */
+const PUSH_CHECK_FAILED: PushProblemView = {
+  taskId: "",
+  parentKey: "",
+  issueKey: "",
+  issueLabel: "",
+  fromStatus: "",
+  toStatus: "",
+  available: [],
+  reason: "Could not check with Jira, so nothing was pushed. Try again in a moment.",
+  storyName: "",
+};
+
 /** What useJiraPushPull reads from the task table. */
 export type JiraPushPullContext = {
   runAfterBulkMenuClose: (action: () => void | Promise<void>) => void;
@@ -45,7 +61,7 @@ export type JiraPushPullContext = {
   askPushConflict: (eligibleCount: number, changed: JiraPushConflictStory[], leftOut: BulkSyncLeftOutStory[], statusJump: string | null) => Promise<JiraPushConflictChoice>;
   resources: Resource[];
   askPushConfirm: (message: string, statusJump: string | null) => Promise<boolean>;
-  askTransitionHours: (stories: TransitionHoursStoryView[]) => Promise<TransitionHoursChoice>;
+  askTransitionHours: (stories: TransitionHoursStoryView[], problems: PushProblemView[]) => Promise<TransitionHoursChoice>;
   orderedTasks: Task[];
   selectedTaskIdSet: Set<string>;
   visibleStatuses: string[];
@@ -174,37 +190,42 @@ export const useJiraPushPull = (ctx: JiraPushPullContext) => {
   };
 
   /**
-   * J-1: find the empty hours Jira needs for this push's status changes and ask for them. Only stories whose status
-   * changes, or that are released (their sub-tasks close as Done), are checked.
-   * @returns Typed hours by task id ({} when nothing is needed or "Push without hours"), or null on Cancel.
+   * The check before Push: ask for the empty hours Jira needs (J-1) and stop the whole Push when anything would fail
+   * (Jira offers no way to a status, a sub-task can't reach its final status, or the check itself failed). Only stories
+   * whose status changes, or that reach a final status (their sub-tasks move with them), are checked.
+   * @returns Typed hours by task id ({} when nothing is needed), or null when nothing may be pushed.
    */
   const askHoursJiraNeeds = async (squadId: string, tasks: Task[]): Promise<Record<string, TransitionHoursValues> | null> => {
     const toCheck = tasks.filter((task) => {
       const synced = task.jira?.syncedFields?.status?.trim().toLowerCase() ?? "";
-      return synced !== task.status.trim().toLowerCase() || isReleasedTaskStatus(task.status);
+      return synced !== task.status.trim().toLowerCase() || subtaskFinalCandidates(task.status) !== null;
     });
     if (toCheck.length === 0) return {};
     setJiraSyncPreparing({
       mode: "push",
       title: "Getting ready to push",
-      detail: "Checking which hours Jira needs for the status changes…",
+      detail: "Checking with Jira that every status change can go through…",
     });
-    let stories;
+    let result;
     try {
-      stories = await checkPushHours(squadId, toCheck);
+      result = await checkBeforePush(squadId, toCheck);
     } finally {
       setJiraSyncPreparing(null);
     }
-    if (stories.length === 0) return {};
     const taskById = new Map(toCheck.map((task) => [task.id, task]));
-    const choice = await askTransitionHours(
-      stories.flatMap((story) => {
-        const task = taskById.get(story.taskId);
-        return task ? [{ ...story, storyName: storyLabelForSync(task) }] : [];
-      }),
+    const nameOf = (taskId: string) => {
+      const task = taskById.get(taskId);
+      return task ? storyLabelForSync(task) : "";
+    };
+    const problems: PushProblemView[] = result
+      ? result.problems.map((problem) => ({ ...problem, storyName: nameOf(problem.taskId) }))
+      : [PUSH_CHECK_FAILED];
+    const stories = (result?.stories ?? []).flatMap((story) =>
+      taskById.has(story.taskId) ? [{ ...story, storyName: nameOf(story.taskId) }] : [],
     );
-    if (choice.action === "cancel") return null;
-    return choice.action === "push" ? choice.valuesByTask : {};
+    if (problems.length === 0 && stories.length === 0) return {};
+    const choice = await askTransitionHours(stories, problems);
+    return choice.action === "push" ? choice.valuesByTask : null;
   };
 
   const bulkSyncToJira = () =>

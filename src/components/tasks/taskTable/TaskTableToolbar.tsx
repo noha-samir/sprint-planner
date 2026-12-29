@@ -91,6 +91,10 @@ export type TaskTableToolbarContext = {
   needsPushFilterActive: boolean;
   needsPushToolbarHint: string;
   toggleUnpushedFilter: () => void;
+  /** Open stories with no update for 5+ working days. */
+  staleUpdatesCount: number;
+  staleUpdatesOnly: boolean;
+  toggleStaleUpdatesFilter: () => void;
   sortMenuRef: RefObject<HTMLDivElement | null>;
   isSortMenuOpen: boolean;
   dashboardSort: DashboardSortMode;
@@ -171,6 +175,9 @@ export function TaskTableToolbar({ ctx }: { ctx: TaskTableToolbarContext }) {
     needsPushFilterActive,
     needsPushToolbarHint,
     toggleUnpushedFilter,
+    staleUpdatesCount,
+    staleUpdatesOnly,
+    toggleStaleUpdatesFilter,
     sortMenuRef,
     isSortMenuOpen,
     dashboardSort,
@@ -384,6 +391,21 @@ export function TaskTableToolbar({ ctx }: { ctx: TaskTableToolbarContext }) {
             <span>Unpushed ({needsPushCount})</span>
           </button>
         ) : null}
+        {staleUpdatesCount > 0 || staleUpdatesOnly ? (
+          <button
+            type="button"
+            className={toolbarTriggerClass(staleUpdatesOnly)}
+            aria-pressed={staleUpdatesOnly}
+            title={
+              staleUpdatesOnly
+                ? "Showing open stories with no update for 5 or more working days. Click to go back to the usual filters."
+                : "Show only open stories with no update for 5 or more working days (stories that never had an update are left out)"
+            }
+            onClick={toggleStaleUpdatesFilter}
+          >
+            <span>⚠ No update ({staleUpdatesCount})</span>
+          </button>
+        ) : null}
       </div>
       <div className="task-table-toolbar-sort">
         <div className="task-table-toolbar-divider" aria-hidden />
@@ -409,7 +431,9 @@ export function TaskTableToolbar({ ctx }: { ctx: TaskTableToolbarContext }) {
                 ? "Release"
                 : dashboardSort === "order"
                   ? "Order"
-                  : "Default"}
+                  : dashboardSort === "lastUpdate"
+                    ? "Last update"
+                    : "Default"}
           </span>
         </button>
         {isSortMenuOpen ? (

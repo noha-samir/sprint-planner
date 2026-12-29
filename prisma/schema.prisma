@@ -188,6 +188,8 @@ model Squad {
   personHomes       PersonHome[]
   personBorrows     PersonBorrow[]
   capacityJiraHours CapacityJiraHours?
+  storyUpdates      StoryUpdate[]
+  storyBlockedAcks  StoryBlockedAck[]
 
   @@index([hidden])
 }
@@ -645,6 +647,41 @@ model SprintHistory {
   createdAt         DateTime @default(now())
 
   @@index([squadId, archivedAt])
+}
+
+/// Updates log: a short note on a story (its last touch point). Anyone signed in to the squad writes one; the writer,
+/// the squad's EM or a super admin hides it (soft delete).
+model StoryUpdate {
+  id          String    @id @default(cuid())
+  squadId     String
+  squad       Squad     @relation(fields: [squadId], references: [id], onDelete: Cascade)
+  /// Board story id (Task.id). Not a foreign key, so the history stays when a story leaves the board.
+  taskId      String
+  /// Up to 280 characters.
+  text        String
+  authorEmail String
+  /// The writer's name from Access Control when the update was written.
+  authorName  String    @default("")
+  createdAt   DateTime  @default(now())
+  /// Soft delete: hidden, not erased.
+  deletedAt   DateTime?
+  deletedBy   String?
+
+  @@index([squadId, taskId, createdAt])
+}
+
+/// The EM's "No" to "Make story Blocked?": the blocked sub-task keys it covered. The question comes back when another
+/// sub-task gets blocked.
+model StoryBlockedAck {
+  squadId     String
+  squad       Squad    @relation(fields: [squadId], references: [id], onDelete: Cascade)
+  /// Board story id (Task.id).
+  taskId      String
+  subtaskKeys String[] @default([])
+  ackBy       String
+  ackAt       DateTime @default(now())
+
+  @@id([squadId, taskId])
 }
 
 /// Shared fixed-window rate-limit counters (one row per hashed key), so every server instance sees the same count.

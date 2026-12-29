@@ -26,6 +26,7 @@ import type { verifyJiraEmailAndApiKey } from "@/lib/integrations/jira/signIn";
 import type { syncTaskFromJira } from "@/lib/integrations/jira/pullFromJira";
 import type { syncTaskToJira } from "@/lib/integrations/jira/pushSubtasks";
 import type { checkTransitionHours } from "@/lib/integrations/jira/transitionHours";
+import type { checkPushProblems } from "@/lib/integrations/jira/pushCheck";
 import type { findRemoteJiraChanges } from "@/lib/integrations/jira/remoteChanges";
 import type { findOtherSquadStories } from "@/lib/integrations/jira/storySquads";
 import type { fetchJiraUserByAccountId, searchJiraUsers } from "@/lib/integrations/jira/userSearch";
@@ -61,6 +62,8 @@ export interface Tracker {
     push: typeof syncTaskToJira;
     /** Hours fields a push would leave empty that the status change needs (J-1), for the Push dialog. */
     checkHours: typeof checkTransitionHours;
+    /** The check before Push: what would stop it (read only). */
+    checkPush: typeof checkPushProblems;
     /** Stories changed in the tracker since the board last synced them. */
     findRemoteChanges: typeof findRemoteJiraChanges;
     /** Stories the tracker gives to another squad (its Squad field), by issue key. */

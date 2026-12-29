@@ -8,7 +8,8 @@ import {
   lastWorkingWeekday,
   weekdayName,
 } from "@/lib/scheduler/calendar";
-import { isJiraStoryLink, buildJiraIssueBrowseUrl, buildSubtaskStatusChips, countJiraSubtasks, JIRA_NEEDS_PUSH_TAG, formatRevertToJiraHint } from "@/lib/tracker/shared";
+import { isJiraStoryLink, buildJiraIssueBrowseUrl, buildSubtaskStatusChips, countJiraSubtasks, JIRA_NEEDS_PUSH_TAG, formatRevertToJiraHint, formatCommentTime } from "@/lib/tracker/shared";
+import { blockedSubtaskKeys, needsBlockedQuestion } from "@/lib/storyUpdates/shared";
 import { formatNeedsPushRowHint } from "./needsPushHint";
 import { issueTypeChipClass } from "@/lib/ui/issueTypeChip";
 import {
@@ -103,6 +104,10 @@ export function TaskRow({ task, taskIndex, ctx }: { task: Task; taskIndex: numbe
     expandedJiraTaskIdSet,
     toggleJiraExpanded,
     tableColSpan,
+    canManageSprintLifecycle,
+    storyUpdates,
+    staleUpdateDaysById,
+    setUpdatesTaskId,
   } = ctx;
   const { storyStatuses } = useBoardSettings();
   const computed = taskResultMap.get(task.id);
@@ -137,6 +142,16 @@ export function TaskRow({ task, taskIndex, ctx }: { task: Task; taskIndex: numbe
   const subtaskStatusChips =
     subtaskStatusesVisible || rowSubtasksExpanded ? buildSubtaskStatusChips(task) : [];
   const rowSubtaskChipsClosable = !subtaskStatusesVisible && rowSubtasksExpanded;
+  const updateCount = storyUpdates.updatesByTask.get(task.id)?.length ?? 0;
+  const latestUpdate = storyUpdates.latestByTask.get(task.id);
+  const staleDays = staleUpdateDaysById.get(task.id) ?? null;
+  const updatesHint = latestUpdate
+    ? `Latest update · ${latestUpdate.authorName || "Someone"}, ${formatCommentTime(latestUpdate.createdAt)}:\n${latestUpdate.text}${
+        staleDays !== null ? `\n\n⚠ No update for ${staleDays} working days.` : ""
+      }\n\nClick to see all updates or add one.`
+    : "No updates yet. Click to add the first one.";
+  const blockedKeys = blockedSubtaskKeys(task);
+  const askBlocked = canManageSprintLifecycle && needsBlockedQuestion(task, storyUpdates.blockedAcks[task.id]);
   return (
     <Fragment key={task.id}>
     <tr
@@ -270,6 +285,21 @@ export function TaskRow({ task, taskIndex, ctx }: { task: Task; taskIndex: numbe
                   <span className="task-flag-chip-label">💬 Comments</span>
                 </button>
               ) : null}
+              <button
+                type="button"
+                className={`task-flag-chip task-story-type-chip task-flag-chip-updates${staleDays !== null ? " task-flag-chip-updates-stale" : ""}`}
+                aria-label={`Updates on ${storyLabel}: ${updateCount}${staleDays !== null ? `, no update for ${staleDays} working days` : ""}`}
+                title={updatesHint}
+                onClick={() => {
+                  setAssigneePickerOpen(null);
+                  setUpdatesTaskId(task.id);
+                }}
+              >
+                <span className="task-flag-chip-label">
+                  📝{updateCount > 0 ? ` ${updateCount}` : ""}
+                  {staleDays !== null ? ` · ⚠ ${staleDays}d` : ""}
+                </span>
+              </button>
               {task.issueType ? (
                 <span
                   className={`task-flag-chip task-story-type-chip ${issueTypeChipClass(task.issueType)}`}
@@ -514,6 +544,40 @@ export function TaskRow({ task, taskIndex, ctx }: { task: Task; taskIndex: numbe
             )}
           </div>
         </div>
+        {blockedKeys.length > 0 ? (
+          <div
+            className="status-blocked-flag"
+            title={`Blocked in Jira (last Pull or Push): ${blockedKeys.join(", ")}`}
+          >
+            ⛔ {blockedKeys.length} {blockedKeys.length === 1 ? "sub-task" : "sub-tasks"} blocked
+          </div>
+        ) : null}
+        {askBlocked ? (
+          <div className="status-blocked-question" role="group" aria-label={`Make ${storyLabel} Blocked?`}>
+            <span>Make story Blocked?</span>
+            <button
+              type="button"
+              title="Set this story's status to Blocked (push it to send it to Jira)"
+              onClick={() => {
+                revealStatusInFilter("Blocked");
+                updateTask(task.id, { status: "Blocked" });
+              }}
+            >
+              Yes
+            </button>
+            <button
+              type="button"
+              title="Keep the status. The flag stays; the question comes back only when another sub-task gets blocked."
+              onClick={() => {
+                void storyUpdates.answerBlockedNo(task.id, blockedKeys).then((result) => {
+                  if (!result.ok) window.alert(result.error);
+                });
+              }}
+            >
+              No
+            </button>
+          </div>
+        ) : null}
         {!subtaskStatusesVisible && subtaskCount > 0 && !rowSubtasksExpanded ? (
           <button
             type="button"

@@ -1,3 +1,7 @@
+/**
+ * Walks a Jira issue's status toward the planner's status, one transition at a time (Push), and tells the check before
+ * Push whether Jira offers a first step. A forward walk never steps into a bug-fix loop status (Pending Bug Fixes).
+ */
 import type { JiraApiCredentials } from "./credentials";
 import {
   getJiraIssueStatusName,
@@ -7,7 +11,7 @@ import {
 } from "./client";
 import { isProductTeamStatus } from "./deliveryReport";
 import { isSameJiraStatus, pickTransitionForTargetStatus } from "./statusMap";
-import { isPreDevelopmentJiraStatus, jiraStatusForwardRank } from "./statusWalk";
+import { isLoopBackJiraStatus, isPreDevelopmentJiraStatus, jiraStatusForwardRank } from "./statusWalk";
 
 export type SyncIssueStatusResult = {
   changed: boolean;
@@ -82,7 +86,7 @@ const pickForwardStepTransition = (
   for (const transition of transitions) {
     const rank = jiraStatusForwardRank(transition.toStatusName);
     if (rank == null || rank <= currentRank || rank >= targetRank) continue;
-    if (visited.has(statusKey(transition.toStatusName))) continue;
+    if (visited.has(statusKey(transition.toStatusName)) || isLoopBackJiraStatus(transition.toStatusName)) continue;
     if (!best || rank < best.rank) best = { transition, rank };
   }
   return best?.transition ?? null;
@@ -106,16 +110,46 @@ const pickReleaseDetourTransition = (
   for (const transition of transitions) {
     const rank = jiraStatusForwardRank(transition.toStatusName);
     if (rank == null || rank <= 0 || rank >= currentRank || rank >= targetRank) continue;
-    if (visited.has(statusKey(transition.toStatusName))) continue;
+    if (visited.has(statusKey(transition.toStatusName)) || isLoopBackJiraStatus(transition.toStatusName)) continue;
     if (!best || rank > best.rank) best = { transition, rank };
   }
   return best?.transition ?? null;
 };
 
+/** The next step of a walk toward `target`, and whether it lands on the target itself. */
+const nextStatusStep = (
+  open: JiraIssueTransition[],
+  currentStatus: string,
+  target: string,
+  visited: Set<string>,
+): { next: JiraIssueTransition | null; direct: boolean } => {
+  const developmentExit = pickProductDevelopmentExit(open, currentStatus, target, visited);
+  const direct = developmentExit ? null : pickTransitionForTargetStatus(open, target);
+  const next =
+    developmentExit ??
+    direct ??
+    pickForwardStepTransition(open, currentStatus, target, visited) ??
+    pickReleaseDetourTransition(open, currentStatus, target, visited);
+  return { next, direct: Boolean(direct) };
+};
+
+/**
+ * The first step a status walk from `currentStatus` toward `targetStatus` would take, without moving anything
+ * (the check before Push). Jira only shows the steps from the current status, so later steps are not checked.
+ * @param transitions - Transitions Jira offers from the current status.
+ * @returns The transition, or null when Jira offers no way toward the target.
+ */
+export const firstStatusStep = (
+  transitions: JiraIssueTransition[],
+  currentStatus: string,
+  targetStatus: string,
+): JiraIssueTransition | null =>
+  nextStatusStep(transitions, currentStatus, targetStatus.trim(), new Set([statusKey(currentStatus)])).next;
+
 /**
  * Push planner status to Jira by transitioning the parent issue to that status name.
  * When the workflow has no direct transition, steps forward one status at a time
- * through Ready for Testing, then STAGING → UAT → Ready for Production → Production.
+ * through Ready for Testing, then STAGING → UAT → Ready for Production → Production (never through Pending Bug Fixes).
  * A product status moving to To Do steps through Ready for Development, then To Do.
  * A transition Jira rejects is skipped. The story stays on the furthest status that was accepted.
  * @param transitionFields - Hours Jira did not take as an edit (J-1): a refused step is tried once more with them.
@@ -149,13 +183,7 @@ export const pushPlannerStatusToJira = async (
   let lastRefusal = "";
   for (let step = 0; step < MAX_FORWARD_STEPS; step += 1) {
     const open = transitions.filter((transition) => !rejected.has(statusKey(transition.toStatusName)));
-    const developmentExit = pickProductDevelopmentExit(open, currentStatus, target, visited);
-    const direct = developmentExit ? null : pickTransitionForTargetStatus(open, target);
-    const next =
-      developmentExit ??
-      direct ??
-      pickForwardStepTransition(open, currentStatus, target, visited) ??
-      pickReleaseDetourTransition(open, currentStatus, target, visited);
+    const { next, direct } = nextStatusStep(open, currentStatus, target, visited);
     if (!next) break;
     try {
       await transitionWithFieldsOnRefusal(credentials, issueKey, next.id, transitionFields);

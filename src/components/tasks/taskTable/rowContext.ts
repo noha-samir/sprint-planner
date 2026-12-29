@@ -4,6 +4,7 @@ import type { NudeReleaseGroupColor } from "@/lib/planner/releaseGroupColors";
 import type { Config, Resource, ScheduledTask, Task } from "@/lib/scheduler/types";
 import type { JiraPendingChange } from "@/lib/tracker/shared";
 import type { AssigneePickerKind, AssigneePickerOpen } from "./helpers";
+import type { StoryUpdatesState } from "./useStoryUpdates";
 
 /** Everything a task row reads from the table: its state, derived lookups and handlers. */
 export type TaskRowContext = {
@@ -73,4 +74,9 @@ export type TaskRowContext = {
   expandedJiraTaskIdSet: Set<string>;
   toggleJiraExpanded: (taskId: string) => void;
   tableColSpan: number;
+  /** Updates log of the squad and the EM's "No" answers to "Make story Blocked?". */
+  storyUpdates: StoryUpdatesState;
+  /** Story id → working days since its last update, for open stories past the warning. */
+  staleUpdateDaysById: Map<string, number>;
+  setUpdatesTaskId: Dispatch<SetStateAction<string | null>>;
 };

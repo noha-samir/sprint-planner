@@ -453,7 +453,7 @@ export function KindFilterPanel({ kindFilter, setKindFilter, setKindFilterOpen }
   );
 }
 
-/** Sort menu: default, status, release date or order (a release group stays together). */
+/** Sort menu: default, status, release date, order (a release group stays together) or last update. */
 export function SortMenuPanel({ dashboardSort, setDashboardSort, setUnpushedOrder, setIsSortMenuOpen }: {
   dashboardSort: DashboardSortMode;
   setDashboardSort: (mode: DashboardSortMode) => void;
@@ -477,6 +477,7 @@ export function SortMenuPanel({ dashboardSort, setDashboardSort, setUnpushedOrde
             ["status", "Status", "Group stays together at its furthest status"],
             ["release", "Release date", "Group stays together at its soonest date. Blocked stays at the end"],
             ["order", "Order", "Group stays together at its lowest Order"],
+            ["lastUpdate", "Last update", "Oldest update first, stories with no update last. Each story on its own"],
           ] as const
         ).map(([mode, label, hint]) => {
           const on = dashboardSort === mode;

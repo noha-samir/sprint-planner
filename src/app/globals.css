@@ -1351,6 +1351,56 @@ body {
     @apply border-sky-500/50 bg-slate-900 text-sky-300 hover:bg-sky-950/40;
   }
 
+  /* Updates log chip (app notes, not Jira) and its "no update for a while" warning */
+  .task-flag-chip-updates {
+    @apply cursor-pointer border-emerald-300 bg-white text-emerald-800 transition hover:bg-emerald-50;
+  }
+
+  .task-flag-chip-updates-stale {
+    @apply border-amber-400 bg-amber-50 text-amber-900 hover:bg-amber-100;
+  }
+
+  html.color-scheme-dark .task-flag-chip-updates {
+    @apply border-emerald-500/50 bg-slate-900 text-emerald-300 hover:bg-emerald-950/40;
+  }
+
+  html.color-scheme-dark .task-flag-chip-updates-stale {
+    @apply border-amber-500/60 bg-amber-950/40 text-amber-200;
+  }
+
+  .story-update-stale {
+    @apply rounded-md border border-amber-300 bg-amber-50 px-2 py-1 text-[12px] text-amber-900;
+  }
+
+  html.color-scheme-dark .story-update-stale {
+    @apply border-amber-500/50 bg-amber-950/40 text-amber-200;
+  }
+
+  /* Blocked sub-tasks: flag under the story status and the EM's "Make story Blocked?" question */
+  .status-blocked-flag {
+    @apply mt-1 inline-flex w-full items-center justify-center gap-1 rounded-md border border-rose-300 bg-rose-50 px-1.5 py-0.5 text-[11px] font-semibold text-rose-800;
+  }
+
+  .status-blocked-question {
+    @apply mt-1 flex flex-wrap items-center justify-center gap-1 rounded-md border border-rose-200 bg-white px-1.5 py-1 text-[11px] text-slate-800;
+  }
+
+  .status-blocked-question button {
+    @apply rounded border border-slate-300 bg-white px-1.5 py-0.5 font-semibold hover:bg-slate-50 disabled:opacity-50;
+  }
+
+  html.color-scheme-dark .status-blocked-flag {
+    @apply border-rose-500/50 bg-rose-950/40 text-rose-200;
+  }
+
+  html.color-scheme-dark .status-blocked-question {
+    @apply border-rose-500/40 bg-slate-900 text-slate-100;
+  }
+
+  html.color-scheme-dark .status-blocked-question button {
+    @apply border-white/20 bg-slate-800 hover:bg-slate-700;
+  }
+
   .story-comment-list {
     @apply m-0 flex list-none flex-col gap-2 p-0;
   }

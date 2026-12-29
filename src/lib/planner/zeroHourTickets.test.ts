@@ -298,6 +298,29 @@ describe("Blocked and Production", () => {
       ]),
     ).toEqual(["subtask:DEF-33"]);
   });
+
+  it("leaves out Staging, UAT and Ready for Production stories and sub-tasks (development is over)", () => {
+    expect(
+      keys([
+        baseTask({ id: "stg", storyLink: "https://jira.example/browse/DEF-34", status: "STAGING", qcHours: 0 }),
+        baseTask({ id: "uat", storyLink: "https://jira.example/browse/DEF-35", status: "UAT", qcHours: 0 }),
+        baseTask({ id: "rfp", storyLink: "https://jira.example/browse/DEF-36", status: "Ready for Production", qcHours: 0 }),
+        baseTask({
+          id: "open",
+          storyLink: "https://jira.example/browse/DEF-37",
+          qcHours: 4,
+          jira: {
+            parentIssueKey: "DEF-37",
+            lastPushedAt: null,
+            subtasks: [
+              { key: "DEF-38", role: "fe", assigneeName: "Ada", hours: 0, status: "UAT" },
+              { key: "DEF-39", role: "be", assigneeName: "Bea", hours: 0, status: "In Progress" },
+            ],
+          },
+        }),
+      ]),
+    ).toEqual(["subtask:DEF-39"]);
+  });
 });
 
 describe("groupZeroHourTicketsByStory", () => {

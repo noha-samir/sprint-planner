@@ -1,8 +1,11 @@
 import { normalizeReleaseGroup } from "@/lib/scheduler/releaseGroups";
 import type { ScheduleResult, Task } from "@/lib/scheduler/types";
 
-/** How the dashboard list is ordered. A release group stays one block in every mode. */
-export type DashboardSortMode = "default" | "status" | "release" | "order";
+/**
+ * How the dashboard list is ordered. A release group stays one block in every mode except "lastUpdate" (oldest last
+ * update first, each story on its own; the Dashboard sorts it with the Updates log, here it falls back to default).
+ */
+export type DashboardSortMode = "default" | "status" | "release" | "order" | "lastUpdate";
 
 /**
  * Workflow position for the dashboard, latest step first.

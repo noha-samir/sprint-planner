@@ -1,10 +1,16 @@
 /**
  * Zero-hour tickets (Dashboard → Tasks): every story of the open squad, and every Jira sub-task, whose hours are
- * missing or 0, grouped by story. Finished, Blocked and Production work is left out.
+ * missing or 0, grouped by story. Finished, Blocked, Staging, UAT, Ready for Production and Production work is left out.
  */
 import { buildJiraIssueBrowseUrl, parseJiraIssueKey } from "@/lib/tracker/shared";
 import { effectiveIssueType } from "@/lib/planner/taskIssueFilters";
-import { isBlockedTaskStatus, isExcludedFromSchedule, isReleasedTaskStatus } from "@/lib/scheduler/taskStatus";
+import {
+  isBlockedTaskStatus,
+  isBufferPhaseTaskStatus,
+  isExcludedFromSchedule,
+  isReleasedTaskStatus,
+  isUatTaskStatus,
+} from "@/lib/scheduler/taskStatus";
 import type { Task } from "@/lib/scheduler/types";
 
 export type ZeroHourReason = "zero" | "missing";
@@ -89,12 +95,19 @@ const storyNameOf = (task: Task): string => {
   return trimmed || "Untitled";
 };
 
-/** Finished, Blocked and Production work stays out of the list (stories and sub-tasks alike). */
+/**
+ * Finished, Blocked, Staging, UAT, Ready for Production and Production work stays out of the list (stories and
+ * sub-tasks alike): development is over by then.
+ */
 const isLeftOutStatus = (status: string): boolean =>
-  isExcludedFromSchedule(status) || isBlockedTaskStatus(status) || isReleasedTaskStatus(status);
+  isExcludedFromSchedule(status) ||
+  isBlockedTaskStatus(status) ||
+  isBufferPhaseTaskStatus(status) ||
+  isUatTaskStatus(status) ||
+  isReleasedTaskStatus(status);
 
 /**
- * Finished, Blocked and Production work, design statuses, and design, test, or automation tickets stay out of the list.
+ * Finished, Blocked, Staging, UAT, Ready for Production and Production work, design statuses, and design, test, or automation tickets stay out of the list.
  * Title and issue type match those words as whole words. Latest is not a match for test.
  */
 const isLeftOutTicket = (task: Task): boolean => {

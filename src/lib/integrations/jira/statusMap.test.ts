@@ -1,6 +1,6 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { isSameJiraStatus, pickTransitionForTargetStatus } from "./statusMap";
-import { pushPlannerStatusToJira } from "./syncIssueStatus";
+import { firstStatusStep, pushPlannerStatusToJira } from "./syncIssueStatus";
 import * as client from "./client";
 
 describe("statusMap", () => {
@@ -46,6 +46,31 @@ describe("pushPlannerStatusToJira", () => {
     const result = await pushPlannerStatusToJira(credentials, "ABC-1", "In Progress");
     expect(result.changed).toBe(true);
     expect(transition).toHaveBeenCalledWith(credentials, "ABC-1", "71");
+  });
+
+  it("never steps into Pending Bug Fixes on the way forward", async () => {
+    vi.spyOn(client, "getJiraIssueStatusName").mockResolvedValue("Ready for Testing");
+    vi.spyOn(client, "listJiraIssueTransitions")
+      .mockResolvedValueOnce([
+        { id: "1", name: "Bugs", toStatusName: "Pending Bug Fixes" },
+        { id: "2", name: "Ship", toStatusName: "Production" },
+      ])
+      .mockResolvedValueOnce([{ id: "3", name: "Finish", toStatusName: "Done" }]);
+    const transition = vi.spyOn(client, "transitionJiraIssue").mockResolvedValue(undefined);
+    const result = await pushPlannerStatusToJira(credentials, "ABC-1", "Done");
+    expect(transition.mock.calls.map((call) => call[2])).toEqual(["2", "3"]);
+    expect(result).toMatchObject({ changed: true, toStatus: "Done" });
+  });
+
+  it("tells the check before Push whether Jira offers a first step", () => {
+    const offered = [
+      { id: "1", name: "Bugs", toStatusName: "Pending Bug Fixes" },
+      { id: "9", name: "Close", toStatusName: "Closed" },
+    ];
+    expect(firstStatusStep(offered, "Ready for Testing", "Done")).toBeNull();
+    expect(firstStatusStep(offered, "Ready for Testing", "Closed")?.id).toBe("9");
+    expect(firstStatusStep(offered, "Ready for Testing", "Pending Bug Fixes")?.id).toBe("1");
+    expect(firstStatusStep([{ id: "4", name: "Ship", toStatusName: "Production" }], "Testing", "Done")?.id).toBe("4");
   });
 
   it("warns when the target status is not reachable", async () => {

@@ -30,6 +30,7 @@ export { DELIVERY_ACTUAL_NOTE, DELIVERY_DURATION_NOTE, DELIVERY_ESTIMATE_NOTE, P
 export type { DeliveryDetailPatch, DeliveryMode, DeliveryPreset, DeliveryRecord, DeliveryReport } from "@/lib/integrations/jira/deliveryReport";
 export type { DiscoveredEmStory } from "@/lib/integrations/jira/discoverEmStories";
 export { buildJiraIssueBrowseUrl, isJiraStoryLink, parseJiraIssueKey, projectKeyFromIssueKey } from "@/lib/integrations/jira/issueKey";
+export type { PushProblem } from "@/lib/integrations/jira/pushCheck";
 export type { JiraIssuePreview } from "@/lib/integrations/jira/issuePreview";
 export { DEFAULT_PLANNER_ISSUE_TYPE, PLANNER_ISSUE_TYPES, STANDALONE_TASK_ISSUE_TYPES } from "@/lib/integrations/jira/issueTypes";
 export type { PlannerIssueType } from "@/lib/integrations/jira/issueTypes";
@@ -39,7 +40,7 @@ export { JIRA_NEEDS_PUSH_TAG, JIRA_SYNC_ADDED_TAG, withoutLegacyNeedsPushTag } f
 export type { MentionSuggestion } from "@/lib/integrations/jira/mentionUsers";
 export type { RemoteChangedTask } from "@/lib/integrations/jira/remoteChanges";
 export { formatJiraStatusJumpWarning, jiraStatusJump } from "@/lib/integrations/jira/statusWalk";
-export { markSubtasksDone } from "@/lib/integrations/jira/subtaskDone";
+export { markSubtasksDone, subtaskFinalCandidates } from "@/lib/integrations/jira/subtaskDone";
 export { buildSubtaskStatusChips, countJiraSubtasks } from "@/lib/integrations/jira/subtaskStatusChips";
 export { PULL_SUGGEST_INTERVAL_MS, storiesSafeToSuggestPull, tasksEligibleForPullSuggestion, tasksForSuggestedPull } from "@/lib/integrations/jira/suggestPull";
 export type { PullSuggestStory } from "@/lib/integrations/jira/suggestPull";

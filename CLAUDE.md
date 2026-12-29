@@ -101,9 +101,10 @@ Postgres, Vitest, Playwright e2e. Hosted on Vercel Hobby (`fra1`); mind function
 | People, homes, borrows, days off | `src/lib/people/index.ts` (person service), `src/lib/planner/personRoster.ts`, `personCapacity.ts`, `vacationAccess.ts`; UI `src/components/resources/*` |
 | Access Control | `src/lib/access/*`, UI `src/components/access/*` |
 | Jira | `src/lib/integrations/jira/` (client, JQL, push/pull, subtasks, delivery report, capacity hours); facade `src/lib/tracker/*` |
+| Updates log, blocked sub-tasks | `src/lib/storyUpdates/*` (rules + store), `/api/board/story-updates`, `/api/board/blocked-ack`, `src/components/tasks/taskTable/useStoryUpdates.ts`, `StoryUpdatesDialog.tsx` |
 | History | `src/lib/history/*`, `/api/history`, `/api/board/sprints` (Start New Sprint) |
 | Security | `src/proxy.ts`, `src/lib/security/*` (CSP, rate limit, same-origin), `src/lib/logging/*` (redacted logs) |
-| Database | `prisma/schema.prisma` (38 models/enums), `src/lib/db/*` (`createPrismaClient` is the only place a client is built; `connectTimeout.ts` gives each DB address 2.5 s) |
+| Database | `prisma/schema.prisma` (42 models/enums), `src/lib/db/*` (`createPrismaClient` is the only place a client is built; `connectTimeout.ts` gives each DB address 2.5 s) |
 | Docs in the app | Help: `src/components/docs/HelpDocs.tsx`; the capacity explainer in `src/components/resources/myPeople/parts.tsx` |
 | Tests | Unit next to code (`*.test.ts`). e2e: `e2e/api/*.spec.ts`, `e2e/ui/flows.spec.ts`, helpers `e2e/support/*` |
 
@@ -185,6 +186,17 @@ AUTH_SECRET=build-only-dummy npm run e2e -- --build [spec]         # e2e: build 
 - Actual hours come from Jira only: the planner doesn't store them, Pull doesn't write them, Delivery reads them.
   Push keeps J-1 (asks for the hours a status change needs, keeps the story totals in step); no other writes (24 Dec).
 - Migrations are never squashed.
+- Push (29 Dec): a check before Push; any problem (a status Jira offers no way to, a story that can't be checked)
+  stops the whole Push with nothing sent. No "Push without hours": every asked hours box must be filled. Story to
+  Production or Done: its sub-tasks go to Done (Production when their workflow has no Done); Closed: sub-tasks Closed.
+  Status walks never step into Pending Bug Fixes.
+- Blocked sub-task (29 Dec): flag "⛔ N sub-task(s) blocked" by the story's status; only the EM (or super admin) answers
+  "Make story Blocked?"; a No counts for everyone; the flag stays and the question hides until another sub-task is
+  blocked.
+- Updates log (29 Dec): in the app, not Jira; anyone signed in to the squad writes (reviewers too), 280 characters;
+  the writer, EM or super admin deletes (soft); ⚠ after 5 working days only for open stories that had an update;
+  Dashboard "Last update" sort and "No update" filter.
+- Zero-hour list leaves out Staging, UAT and Ready for Production (as well as Blocked and Production).
 
 ---
 

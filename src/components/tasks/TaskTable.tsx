@@ -56,11 +56,13 @@ const JiraPushConfirmDialog = dynamic(() => import("@/components/sync/JiraPushCo
 const JiraTransitionHoursDialog = dynamic(() =>
   import("@/components/sync/JiraTransitionHoursDialog").then((mod) => mod.JiraTransitionHoursDialog),
 );
+const StoryUpdatesDialog = dynamic(() => import("@/components/tasks/StoryUpdatesDialog").then((mod) => mod.StoryUpdatesDialog));
 
 import {
   COMMENTS_PREFETCH_DELAY_MS,
   DETAILS_ESTIMATE_COLUMNS,
   openAssigneeInsight,
+  storyDisplayName,
   type AssigneePickerKind,
 } from "./taskTable/helpers";
 import {
@@ -84,6 +86,8 @@ import { OtherSquadRemovedToast } from "./taskTable/OtherSquadRemovedToast";
 import { useSquadPmFlags } from "./taskTable/useSquadPmFlags";
 import { useStatusTypeFilters } from "./taskTable/useStatusTypeFilters";
 import { useStoryFieldsMenu } from "./taskTable/useStoryFieldsMenu";
+import { useStoryUpdates } from "./taskTable/useStoryUpdates";
+import { sortTasksByLastUpdate, staleUpdateDays } from "@/lib/storyUpdates/shared";
 import { TaskTableDialogs, type TaskTableDialogsContext } from "./taskTable/TaskTableDialogs";
 import { TaskTableHead, type TaskTableHeadContext } from "./taskTable/TaskTableHead";
 import type { TaskRowContext } from "./taskTable/rowContext";
@@ -235,6 +239,8 @@ export function TaskTable() {
   const [dashboardSort, setDashboardSort] = useState<DashboardSortMode>("default");
   const [isSortMenuOpen, setIsSortMenuOpen] = useState(false);
   const [needsPushOnly, setNeedsPushOnly] = useState(false);
+  const [staleUpdatesOnly, setStaleUpdatesOnly] = useState(false);
+  const [updatesTaskId, setUpdatesTaskId] = useState<string | null>(null);
   const [typeFilterOpen, setTypeFilterOpen] = useState(false);
   const [ownerFilterOpen, setOwnerFilterOpen] = useState(false);
   const [kindFilterOpen, setKindFilterOpen] = useState(false);
@@ -343,6 +349,15 @@ export function TaskTable() {
   }, [activeTasks]);
   const { pendingJiraChangesById, needsPushCount, needsPushToolbarHint } = useNeedsPush(tasks, isEditor, needsPushOnly);
   const needsPushFilterActive = needsPushOnly;
+  const storyUpdates = useStoryUpdates(activeSquadId);
+  const staleUpdateDaysById = useMemo(() => {
+    const byId = new Map<string, number>();
+    for (const task of tasks) {
+      const days = staleUpdateDays(task, storyUpdates.lastUpdateAtByTask.get(task.id), storyUpdates.now, config);
+      if (days !== null) byId.set(task.id, days);
+    }
+    return byId;
+  }, [tasks, storyUpdates.lastUpdateAtByTask, storyUpdates.now, config]);
   const anyEmStoryMarked = useMemo(() => tasks.some((task) => Boolean(task.isEmStory)), [tasks]);
   const anyPmStoryMarked = useMemo(
     () =>
@@ -468,6 +483,7 @@ export function TaskTable() {
     );
     if (kindFilter === "stories") setKindFilter("all");
     if (needsPushOnly) setNeedsPushOnly(false);
+    if (staleUpdatesOnly) setStaleUpdatesOnly(false);
     if (boardSearch.trim()) setBoardSearch("");
     const teamNames = new Set(listOwnerPeopleGroups("team", resources).flatMap((group) => group.names));
     const newTaskHidden =
@@ -567,6 +583,7 @@ export function TaskTable() {
     setKindFilterOpen(false);
     setIsSortMenuOpen(false);
     setNeedsPushOnly(false);
+    setStaleUpdatesOnly(false);
     setJiraSprintFilter("open");
     setVisibleStatuses(defaultVisibleStatusOptions);
     setTypeFilter([...typeFilterOptions]);
@@ -643,17 +660,21 @@ export function TaskTable() {
       if (kindFilter === "standalone" && !isParentlessPlannerTask(task)) return false;
       if (kindFilter === "stories" && isParentlessPlannerTask(task)) return false;
       if (needsPushFilterActive && !pendingJiraChangesById.has(task.id)) return false;
+      if (staleUpdatesOnly && !staleUpdateDaysById.has(task.id)) return false;
       return true;
     });
     const releaseDateById = new Map(
       safeResult.tasks.map((item) => [item.id, item.releaseDate] as const),
     );
-    const sorted = sortTasksForDashboard(filtered, releaseDateById, dashboardSort);
+    const sorted =
+      dashboardSort === "lastUpdate"
+        ? sortTasksByLastUpdate(sortTasksForDashboard(filtered, releaseDateById, "default"), storyUpdates.lastUpdateAtByTask)
+        : sortTasksForDashboard(filtered, releaseDateById, dashboardSort);
     if (needsPushFilterActive && unpushedOrder && unpushedOrder.length > 0) {
       return sortTasksByFrozenOrder(filtered, unpushedOrder);
     }
     return sorted;
-  }, [tasks, safeResult.tasks, visibleStatuses, jiraSprintFilter, ownerBucketSet, teamPeopleMatchSet, pmPeopleMatchSet, typeFilter, kindFilter, needsPushFilterActive, pendingJiraChangesById, dashboardSort, squadPmNames, resources, boardSearch, unpushedOrder]);
+  }, [tasks, safeResult.tasks, visibleStatuses, jiraSprintFilter, ownerBucketSet, teamPeopleMatchSet, pmPeopleMatchSet, typeFilter, kindFilter, needsPushFilterActive, pendingJiraChangesById, dashboardSort, squadPmNames, resources, boardSearch, unpushedOrder, staleUpdatesOnly, staleUpdateDaysById, storyUpdates.lastUpdateAtByTask]);
 
    
   const orderedTaskIds = useMemo(() => orderedTasks.map((task) => task.id), [orderedTasks]);
@@ -791,6 +812,7 @@ export function TaskTable() {
       return;
     }
     setNeedsPushOnly(true);
+    setStaleUpdatesOnly(false);
     setJiraSprintFilter("all");
     setVisibleStatuses([...statusFilterOptions]);
     setTypeFilter([...typeFilterOptions]);
@@ -799,6 +821,32 @@ export function TaskTable() {
     setKindFilter("all");
     setBoardSearch("");
   };
+
+  /** "No update for a while" on: every open story with no update for 5+ working days, whatever the other filters. */
+  const toggleStaleUpdatesFilter = () => {
+    setIsSprintFilterOpen(false);
+    setIsStatusFilterOpen(false);
+    setTypeFilterOpen(false);
+    setOwnerFilterOpen(false);
+    setKindFilterOpen(false);
+    setIsSortMenuOpen(false);
+    if (staleUpdatesOnly) {
+      restoreDefaultBoardFilters();
+      return;
+    }
+    setStaleUpdatesOnly(true);
+    setNeedsPushOnly(false);
+    setJiraSprintFilter("all");
+    setVisibleStatuses([...statusFilterOptions]);
+    setTypeFilter([...typeFilterOptions]);
+    setOwnerBuckets([]);
+    setOwnerPeople([]);
+    setKindFilter("all");
+    setBoardSearch("");
+  };
+
+  const updatesTask = updatesTaskId ? tasks.find((task) => task.id === updatesTaskId) ?? null : null;
+  const closeUpdates = useCallback(() => setUpdatesTaskId(null), []);
 
   const allVisibleSelected =
     orderedTasks.length > 0 && visibleSelectedCount === orderedTasks.length;
@@ -1106,6 +1154,9 @@ export function TaskTable() {
     expandedJiraTaskIdSet,
     toggleJiraExpanded,
     tableColSpan,
+    storyUpdates,
+    staleUpdateDaysById,
+    setUpdatesTaskId,
   };
   const taskTableDialogsContext: TaskTableDialogsContext = {
     selectedTimelineTask,
@@ -1234,6 +1285,9 @@ export function TaskTable() {
     needsPushFilterActive,
     needsPushToolbarHint,
     toggleUnpushedFilter,
+    staleUpdatesCount: staleUpdateDaysById.size,
+    staleUpdatesOnly,
+    toggleStaleUpdatesFilter,
     sortMenuRef,
     isSortMenuOpen,
     dashboardSort,
@@ -1289,7 +1343,25 @@ export function TaskTable() {
           onChoose={resolvePushConfirm}
         />
       ) : null}
-      {transitionHours ? <JiraTransitionHoursDialog stories={transitionHours} onChoose={resolveTransitionHours} /> : null}
+      {transitionHours ? (
+        <JiraTransitionHoursDialog
+          stories={transitionHours.stories}
+          problems={transitionHours.problems}
+          onChoose={resolveTransitionHours}
+        />
+      ) : null}
+      {updatesTask ? (
+        <StoryUpdatesDialog
+          storyName={storyDisplayName(updatesTask)}
+          updates={storyUpdates.updatesByTask.get(updatesTask.id) ?? []}
+          currentEmail={session?.user?.email ?? ""}
+          canModerate={canManageSprintLifecycle}
+          staleDays={staleUpdateDaysById.get(updatesTask.id) ?? null}
+          onAdd={(text) => storyUpdates.addUpdate(updatesTask.id, text)}
+          onDelete={storyUpdates.deleteUpdate}
+          onClose={closeUpdates}
+        />
+      ) : null}
       {zeroHourOpen ? (
         <ZeroHourTicketsDialog groups={groupZeroHourTicketsByStory(tasks)} onClose={() => setZeroHourOpen(false)} />
       ) : null}

@@ -1,24 +1,29 @@
 "use client";
 
 /**
- * J-1: before a Push, asks for the hours Jira needs for the status changes and has empty, per story and sub-task.
- * "Push with these hours" sends what was typed (blank boxes are left out); "Push without hours" pushes everything
- * else and Jira's refused status changes are reported; Cancel pushes nothing.
+ * The check before Push. When something would fail (Jira offers no way to a status, a sub-task can't reach its final
+ * status, or the check could not reach Jira), it lists the problems and nothing is pushed. Otherwise it asks for the
+ * hours Jira needs for the status changes and has empty (J-1): every box must be filled before "Push with these hours";
+ * Cancel pushes nothing.
  */
 import { useState } from "react";
 import { jiraHoursFieldLabel, type TransitionHoursStory, type TransitionHoursValues } from "@/lib/settings/jiraHoursRules";
+import type { PushProblem } from "@/lib/tracker/shared";
 
 /** One story in the dialog, with its board name. */
 export type TransitionHoursStoryView = TransitionHoursStory & { storyName: string };
 
+/** One problem that stops the Push, with the story's board name. */
+export type PushProblemView = PushProblem & { storyName: string };
+
 /** What the person chose. `valuesByTask`: task id → issue key → field → hours. */
 export type TransitionHoursChoice =
   | { action: "cancel" }
-  | { action: "without" }
   | { action: "push"; valuesByTask: Record<string, TransitionHoursValues> };
 
 type Props = {
   stories: TransitionHoursStoryView[];
+  problems: PushProblemView[];
   onChoose: (choice: TransitionHoursChoice) => void;
 };
 
@@ -39,17 +44,86 @@ const typedValues = (stories: TransitionHoursStoryView[], typed: Record<string, 
   return result;
 };
 
+/** The problems that stop the Push, grouped by story. */
+function PushProblemsList({ problems }: { problems: PushProblemView[] }) {
+  const groups = new Map<string, PushProblemView[]>();
+  for (const problem of problems) {
+    const key = problem.taskId || problem.reason;
+    groups.set(key, [...(groups.get(key) ?? []), problem]);
+  }
+  return (
+    <div className="mt-3 max-h-[55vh] space-y-3 overflow-y-auto pr-1">
+      {[...groups.values()].map((group) => (
+        <section key={group[0].taskId || group[0].reason} className="rounded-xl border border-rose-200 bg-rose-50/60 p-3">
+          {group[0].parentKey ? (
+            <h4 className="text-sm font-semibold text-slate-900">
+              {group[0].parentKey} · {group[0].storyName}
+            </h4>
+          ) : null}
+          <ul className="mt-1 space-y-1.5 text-[13px] text-slate-800">
+            {group.map((problem, index) => (
+              <li key={`${problem.issueKey}-${index}`}>
+                {problem.issueKey ? (
+                  <span className="font-medium">
+                    {problem.issueLabel === "Story" ? "Story" : `Sub-task ${problem.issueKey} · ${problem.issueLabel}`}:{" "}
+                  </span>
+                ) : null}
+                {problem.reason}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+    </div>
+  );
+}
+
 /**
- * The Push hours dialog.
+ * The Push check dialog.
  * @param stories - Stories with empty hours Jira needs (from POST /api/tracker/stories/hours-check).
+ * @param problems - What stops the Push; when any, only Close is offered.
  * @param onChoose - The person's answer.
  */
-export function JiraTransitionHoursDialog({ stories, onChoose }: Props) {
+export function JiraTransitionHoursDialog({ stories, problems, onChoose }: Props) {
   const [typed, setTyped] = useState<Record<string, string>>({});
   const filledCount = Object.values(typedValues(stories, typed)).reduce(
     (count, issues) => count + Object.values(issues).reduce((sum, fields) => sum + Object.keys(fields).length, 0),
     0,
   );
+  const askCount = stories.reduce((count, story) => count + story.asks.length, 0);
+  const blocked = problems.length > 0;
+
+  if (blocked) {
+    return (
+      <div
+        className="fixed inset-0 z-[60] flex items-start justify-center overflow-y-auto bg-slate-900/50 p-4 pt-[min(10vh,5rem)]"
+        onClick={() => onChoose({ action: "cancel" })}
+        role="presentation"
+      >
+        <div
+          className="w-full max-w-2xl rounded-2xl border border-slate-200 bg-white p-5 shadow-xl"
+          onClick={(event) => event.stopPropagation()}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="jira-push-problems-title"
+        >
+          <h3 id="jira-push-problems-title" className="text-lg font-semibold text-slate-900">
+            Push stopped: nothing was sent to Jira
+          </h3>
+          <p className="mt-1 text-[13px] text-slate-600">
+            These status changes would not go through in Jira, so nothing was pushed. Fix them (in Jira or on the board),
+            then push again.
+          </p>
+          <PushProblemsList problems={problems} />
+          <div className="mt-4 flex justify-end">
+            <button type="button" className="btn-primary px-3 py-1.5 text-sm" onClick={() => onChoose({ action: "cancel" })}>
+              Close
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div
@@ -68,7 +142,7 @@ export function JiraTransitionHoursDialog({ stories, onChoose }: Props) {
           Jira needs hours for these status changes
         </h3>
         <p className="mt-1 text-[13px] text-slate-600">
-          Jira won&apos;t change these statuses while these hours are empty. Type the hours (0 is fine). A story&apos;s
+          Jira won&apos;t change these statuses while these hours are empty. Fill every box (0 is fine). A story&apos;s
           actual and review hours are the sum of its sub-tasks, so they are filled for you.
         </p>
         <div className="mt-3 max-h-[55vh] space-y-3 overflow-y-auto pr-1">
@@ -116,16 +190,9 @@ export function JiraTransitionHoursDialog({ stories, onChoose }: Props) {
           </button>
           <button
             type="button"
-            className="btn-secondary px-3 py-1.5 text-sm"
-            title="Push everything else; Jira keeps the statuses it refuses and the result says why"
-            onClick={() => onChoose({ action: "without" })}
-          >
-            Push without hours
-          </button>
-          <button
-            type="button"
             className="btn-primary px-3 py-1.5 text-sm"
-            disabled={filledCount === 0}
+            disabled={filledCount < askCount}
+            title={filledCount < askCount ? `Fill every box first (${askCount - filledCount} left)` : undefined}
             onClick={() => onChoose({ action: "push", valuesByTask: typedValues(stories, typed) })}
           >
             Push with these hours

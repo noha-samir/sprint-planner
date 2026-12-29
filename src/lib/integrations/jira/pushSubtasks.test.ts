@@ -69,6 +69,13 @@ vi.mock("./syncIssueStatus", () => ({
   })),
 }));
 
+vi.mock("./pushCheck", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./pushCheck")>()),
+  readSubtasksForCheck: vi.fn(async () => []),
+}));
+
+vi.mock("./projectStatuses", () => ({ readIssueTypeStatuses: vi.fn(async () => null) }));
+
 const baseTask = (overrides: Partial<Task> = {}): Task => ({
   id: "task-1",
   storyName: "Pricing Engine",
@@ -246,6 +253,12 @@ describe("syncTaskToJira", () => {
       { key: "XYZ-QA", summary: "QA checklist", status: "Done" },
       { key: "XYZ-X", summary: "Dropped", status: "Cancelled" },
     ]);
+    const { readSubtasksForCheck } = await import("./pushCheck");
+    vi.mocked(readSubtasksForCheck).mockResolvedValueOnce([
+      { key: "XYZ-FE", summary: "[FE] Pricing Engine", status: "In Progress", issueType: "Sub-task" },
+      { key: "XYZ-QA", summary: "QA checklist", status: "Done", issueType: "Sub-task" },
+      { key: "XYZ-X", summary: "Dropped", status: "Cancelled", issueType: "Sub-task" },
+    ]);
     vi.mocked(pushPlannerStatusToJira).mockClear();
     vi.mocked(pushPlannerStatusToJira)
       .mockResolvedValueOnce({ changed: true, fromStatus: "In Progress", toStatus: "Production" })
@@ -282,6 +295,11 @@ describe("syncTaskToJira", () => {
       { key: "XYZ-FE", summary: "[FE] Pricing Engine", status: "In Progress" },
       { key: "XYZ-DR", summary: "Design review", status: "In Progress" },
     ]);
+    const { readSubtasksForCheck } = await import("./pushCheck");
+    vi.mocked(readSubtasksForCheck).mockResolvedValueOnce([
+      { key: "XYZ-FE", summary: "[FE] Pricing Engine", status: "In Progress", issueType: "Sub-task" },
+      { key: "XYZ-DR", summary: "Design review", status: "In Progress", issueType: "Sub-task" },
+    ]);
     vi.mocked(pushPlannerStatusToJira).mockClear();
     vi.mocked(pushPlannerStatusToJira)
       .mockResolvedValueOnce({ changed: true, fromStatus: "In Progress", toStatus: "Production" })
@@ -299,6 +317,50 @@ describe("syncTaskToJira", () => {
 
     expect(result.jira.subtasks.map((row) => row.key)).toEqual(["XYZ-FE"]);
     expect(result.jira.otherSubtasks).toEqual([{ key: "XYZ-DR", summary: "Design review", status: "Done" }]);
+  });
+
+  it("ends sub-tasks at Production when their workflow has no Done, and closes them for a Closed story", async () => {
+    const config = defaultSquadJiraConfig();
+    const { pushPlannerStatusToJira } = await import("./syncIssueStatus");
+    const { readSubtasksForCheck } = await import("./pushCheck");
+    const { readIssueTypeStatuses } = await import("./projectStatuses");
+    const { listParentSubtasks } = await import("./discoverSubtasks");
+    const child = { key: "XYZ-FE", summary: "[FE] Pricing Engine", status: "Ready for Testing" };
+    vi.mocked(listParentSubtasks).mockResolvedValueOnce([child]).mockResolvedValueOnce([child]);
+    const open = [{ key: "XYZ-FE", summary: "[FE] Pricing Engine", status: "Ready for Testing", issueType: "Sub-task" }];
+    const task = baseTask({ status: "Production", feDevs: [], feHours: 0 });
+    task.jira = {
+      parentIssueKey: "XYZ-1",
+      lastPushedAt: null,
+      subtasks: [{ key: "XYZ-FE", role: "fe", assigneeName: "Jordan", hours: 4, status: "Ready for Testing" }],
+    };
+
+    vi.mocked(readSubtasksForCheck).mockResolvedValueOnce(open);
+    vi.mocked(readIssueTypeStatuses).mockResolvedValueOnce(
+      new Map([["sub-task", new Set(["to do", "ready for testing", "production", "closed"])]]),
+    );
+    vi.mocked(pushPlannerStatusToJira).mockClear();
+    vi.mocked(pushPlannerStatusToJira)
+      .mockResolvedValueOnce({ changed: true, fromStatus: "Testing", toStatus: "Production" })
+      .mockResolvedValueOnce({ changed: true, fromStatus: "Ready for Testing", toStatus: "Production" });
+    const released = await syncTaskToJira(task, config);
+    expect(vi.mocked(pushPlannerStatusToJira).mock.calls.map((call) => [call[1], call[2]])).toEqual([
+      ["XYZ-1", "Production"],
+      ["XYZ-FE", "Production"],
+    ]);
+    expect(released.jira.subtasks[0]?.status).toBe("Production");
+
+    vi.mocked(readSubtasksForCheck).mockResolvedValueOnce(open);
+    vi.mocked(pushPlannerStatusToJira).mockClear();
+    vi.mocked(pushPlannerStatusToJira)
+      .mockResolvedValueOnce({ changed: true, fromStatus: "Testing", toStatus: "Closed" })
+      .mockResolvedValueOnce({ changed: true, fromStatus: "Ready for Testing", toStatus: "Closed" });
+    const closed = await syncTaskToJira({ ...task, status: "Closed" }, config);
+    expect(vi.mocked(pushPlannerStatusToJira).mock.calls.map((call) => [call[1], call[2]])).toEqual([
+      ["XYZ-1", "Closed"],
+      ["XYZ-FE", "Closed"],
+    ]);
+    expect(closed.jira.subtasks[0]?.status).toBe("Closed");
   });
 
   it("still moves an unedited status forward from the subtasks", async () => {

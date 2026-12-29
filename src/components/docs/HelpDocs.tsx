@@ -181,13 +181,33 @@ export function HelpDocs() {
             <strong>Zero-hour tickets.</strong> {ZERO_HOUR_TICKETS_HINT}
           </li>
           <li>
+            <strong>Updates (📝).</strong> Each story has a small 📝 chip with its number of updates: a short note on
+            where the story stands (its last touch point), kept in the app, not in Jira. Point at the chip to read the
+            latest one; click it to see them all and add one (up to 280 characters). Anyone signed in to the squad can
+            add an update, reviewers too. The writer, the squad&apos;s EM or a super admin can delete one. An open story
+            that had updates but none for 5 working days (weekends and public holidays skipped) shows ⚠ and the number
+            of days. Sort → Last update puts the oldest update first; the ⚠ No update button shows only those stories.
+          </li>
+          <li>
+            <strong>Blocked sub-tasks.</strong> When Jira has a story&apos;s sub-task in Blocked (as of the last Pull
+            or Push), ⛔ N sub-task(s) blocked shows under the story&apos;s status. The squad&apos;s EM (or a super
+            admin) is asked Make story Blocked?: Yes sets the story to Blocked (push it to send it to Jira); No keeps
+            the status for everyone. The flag stays, and the question comes back only when another sub-task gets
+            blocked.
+          </li>
+          <li>
             <strong>Push to Jira.</strong> {PUSH_ACTION_HINT} {PUSH_CREATES_NOTE} A Technical Task does not
             get those subtasks; its Development estimate stays on the story. An existing subtask for the same
-            person is updated instead of creating another one. When a status change needs hours Jira has empty (set
-            by the super admin under Squad → Sprint settings → Jira hours fields), a dialog asks for them
-            per story and sub-task: Push with these hours, Push without hours, or Cancel. A story&apos;s actual and
-            review hours are the sum of its sub-tasks, filled for you. When Jira refuses a change, the result shows
-            Jira&apos;s own reason. A story whose Squad field in Jira names another squad is not pushed.
+            person is updated instead of creating another one. Before anything is sent, the app checks each story
+            and its sub-tasks in Jira. When a status change needs hours Jira has empty (set by the super admin under
+            Squad → Sprint settings → Jira hours fields), a dialog asks for them per story and sub-task: fill every
+            box, then Push with these hours (or Cancel). When Jira offers no way to the new status (for example a
+            Blocked sub-task), Push stops and nothing is sent: the dialog lists each problem and the statuses Jira
+            does offer. Statuses move step by step the way Jira allows, never through Pending Bug Fixes. When a story
+            goes to Production or Done, its open sub-tasks go to Done (Production when their workflow has no Done); a
+            Closed story closes its sub-tasks. A story&apos;s actual and review hours are the sum of its sub-tasks,
+            filled for you. When Jira refuses a change, the result shows Jira&apos;s own reason. A story whose Squad
+            field in Jira names another squad is not pushed.
           </li>
           <li>
             <strong>Pull from Jira.</strong> {PULL_ACTION_HINT} Closed-sprint leftovers are not Done,
