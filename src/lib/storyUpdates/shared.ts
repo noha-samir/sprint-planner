@@ -73,11 +73,45 @@ export const staleUpdateDays = (
   return days >= STALE_UPDATE_WORKING_DAYS ? days : null;
 };
 
-/** Keys of the story's Blocked sub-tasks (role and other sub-tasks), as of the last Pull or Push. */
-export const blockedSubtaskKeys = (task: Pick<Task, "jira">): string[] => {
-  const rows = [...(task.jira?.subtasks ?? []), ...(task.jira?.otherSubtasks ?? [])];
-  return [...new Set(rows.filter((row) => row.status && isBlockedTaskStatus(row.status)).map((row) => row.key))];
+/** One Blocked sub-task as the "sub-task blocked" dialog lists it. */
+export type BlockedSubtaskRow = { key: string; label: string; assigneeName: string; status: string };
+
+const SUBTASK_ROLE_LABELS: Record<NonNullable<Task["jira"]>["subtasks"][number]["role"], string> = {
+  fe: "Front-end",
+  be: "Back-end",
+  android: "Android",
+  ios: "iOS",
 };
+
+/**
+ * The story's Blocked sub-tasks (role sub-tasks first, then other sub-tasks), one row per key, as of the last Pull or
+ * Push.
+ */
+export const blockedSubtaskRows = (task: Pick<Task, "jira">): BlockedSubtaskRow[] => {
+  const rows: BlockedSubtaskRow[] = [
+    ...(task.jira?.subtasks ?? []).map((row) => ({
+      key: row.key,
+      label: SUBTASK_ROLE_LABELS[row.role] ?? row.role,
+      assigneeName: row.assigneeName ?? "",
+      status: row.status ?? "",
+    })),
+    ...(task.jira?.otherSubtasks ?? []).map((row) => ({
+      key: row.key,
+      label: row.summary,
+      assigneeName: "",
+      status: row.status ?? "",
+    })),
+  ];
+  const seen = new Set<string>();
+  return rows.filter((row) => {
+    if (!row.status || !isBlockedTaskStatus(row.status) || seen.has(row.key)) return false;
+    seen.add(row.key);
+    return true;
+  });
+};
+
+/** Keys of the story's Blocked sub-tasks (role and other sub-tasks), as of the last Pull or Push. */
+export const blockedSubtaskKeys = (task: Pick<Task, "jira">): string[] => blockedSubtaskRows(task).map((row) => row.key);
 
 /**
  * True when the EM still has to answer "Make story Blocked?": a sub-task is Blocked, the story isn't, and the EM's last

@@ -17,6 +17,7 @@ import { archiveSprintSnapshot } from "@/lib/history/client";
 import { fetchSharedSprintSettings } from "@/lib/planner/sharedSprintSettingsClient";
 import type { SprintHistoryEntry, SprintHistoryListItem } from "@/lib/history/types";
 import { safeStoryHref } from "@/lib/ui/safeStoryHref";
+import { showConfirm } from "@/lib/ui/appDialog";
 
 const fmtDateTime = (value: string) => {
   const parsed = new Date(value);
@@ -175,12 +176,15 @@ export default function HistoryPage() {
       return;
     }
     if (
-      !window.confirm(
-        `Restore this archived sprint to the live dashboard?\n\n` +
+      !(await showConfirm({
+        title: "Restore this archived sprint to the live dashboard?",
+        message:
           `Sprint start: ${selectedEntry.sprintStartDate}\n` +
           `Work items: ${selectedEntry.tasks.length}\n\n` +
           `The current live board is saved to History first, then replaced.`,
-      )
+        confirmLabel: "Restore sprint",
+        tone: "danger",
+      }))
     ) {
       return;
     }

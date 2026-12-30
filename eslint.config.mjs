@@ -47,6 +47,11 @@ const eslintConfig = defineConfig([
       ],
     },
   },
+  // No browser pop-ups: messages and questions use showAlert / showConfirm / showPrompt from @/lib/ui/appDialog.
+  {
+    files: ["src/**/*.{ts,tsx}"],
+    rules: { "no-alert": "error" },
+  },
   // Override default ignores of eslint-config-next.
   globalIgnores([
     // Default ignores of eslint-config-next:

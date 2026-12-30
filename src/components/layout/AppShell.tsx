@@ -16,6 +16,8 @@ import { useJiraSyncStore } from "@/store/useJiraSyncStore";
 import { usePlannerSaveStore } from "@/store/usePlannerSaveStore";
 import { usePlannerStore } from "@/store/usePlannerStore";
 import { FloatingToast, ToastHost } from "@/components/layout/FloatingToast";
+import { AppDialogHost } from "@/components/layout/AppDialogHost";
+import { showConfirm } from "@/lib/ui/appDialog";
 import {
   getActiveSquadSection,
   getActiveSquadSectionServer,
@@ -46,13 +48,12 @@ function PlannerSaveStatusChip() {
   }
 
   const reloadSavedPlanner = async () => {
-    if (
-      !window.confirm(
-        "Load the saved planner? Changes on this screen that were not saved will be replaced. Jira data can be pulled again.",
-      )
-    ) {
-      return;
-    }
+    const confirmed = await showConfirm({
+      title: "Load the saved planner?",
+      message: "Changes on this screen that were not saved will be replaced. Jira data can be pulled again.",
+      confirmLabel: "Load saved planner",
+    });
+    if (!confirmed) return;
     setIsReloading(true);
     const loaded = await reloadPlannerFromServer(activeSquadId);
     setIsReloading(false);
@@ -260,6 +261,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <div className="h-full min-h-0 overflow-auto">
         <ToastHost />
         {children}
+        <AppDialogHost />
       </div>
     );
   }
@@ -418,6 +420,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       />
     ) : null}
     {switchingSquad ? <SquadSwitchLoading toName={pendingSquadLabel} /> : null}
+    <AppDialogHost />
     </>
   );
 }

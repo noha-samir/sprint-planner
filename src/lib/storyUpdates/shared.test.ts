@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { Task } from "@/lib/scheduler/types";
 import {
   blockedSubtaskKeys,
+  blockedSubtaskRows,
   latestUpdateByTask,
   needsBlockedQuestion,
   sortTasksByLastUpdate,
@@ -61,6 +62,13 @@ describe("blocked sub-tasks", () => {
   it("lists the blocked role and other sub-tasks", () => {
     expect(blockedSubtaskKeys(story("In Progress", withSubtasks("Blocked")))).toEqual(["ABC-2", "ABC-3"]);
     expect(blockedSubtaskKeys(story("In Progress"))).toEqual([]);
+  });
+
+  it("gives each blocked sub-task's role or summary and assignee for the dialog", () => {
+    expect(blockedSubtaskRows(story("In Progress", withSubtasks("Blocked")))).toEqual([
+      { key: "ABC-2", label: "Back-end", assigneeName: "Dev A", status: "Blocked" },
+      { key: "ABC-3", label: "Copy", assigneeName: "", status: "Blocked" },
+    ]);
   });
 
   it("asks the EM until a No covers every blocked sub-task", () => {

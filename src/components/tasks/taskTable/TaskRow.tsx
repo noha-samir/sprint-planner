@@ -108,6 +108,7 @@ export function TaskRow({ task, taskIndex, ctx }: { task: Task; taskIndex: numbe
     storyUpdates,
     staleUpdateDaysById,
     setUpdatesTaskId,
+    setBlockedTaskId,
   } = ctx;
   const { storyStatuses } = useBoardSettings();
   const computed = taskResultMap.get(task.id);
@@ -241,6 +242,39 @@ export function TaskRow({ task, taskIndex, ctx }: { task: Task; taskIndex: numbe
               })()}
             </div>
           </div>
+          <div className="story-talk-row">
+              {isJiraStoryLink(task.storyLink) ? (
+                <button
+                  type="button"
+                  className="story-talk-btn story-talk-btn-comments"
+                  aria-label={`Jira comments on ${storyLabel}`}
+                  title={isEditor ? "Read and add Jira comments" : "Read Jira comments"}
+                  onPointerEnter={() => scheduleCommentsPrefetch(task.storyLink)}
+                  onPointerLeave={cancelCommentsPrefetch}
+                  onFocus={() => scheduleCommentsPrefetch(task.storyLink)}
+                  onBlur={cancelCommentsPrefetch}
+                  onClick={() => setCommentsTaskId(task.id)}
+                >
+                  <span aria-hidden>💬</span>
+                  <span>Jira comments</span>
+                </button>
+              ) : null}
+              <button
+                type="button"
+                className={`story-talk-btn story-talk-btn-updates${staleDays !== null ? " story-talk-btn-stale" : ""}`}
+                aria-label={`Updates on ${storyLabel}: ${updateCount}${staleDays !== null ? `, no update for ${staleDays} working days` : ""}`}
+                title={updatesHint}
+                onClick={() => {
+                  setAssigneePickerOpen(null);
+                  setUpdatesTaskId(task.id);
+                }}
+              >
+                <span aria-hidden>📝</span>
+                <span>Updates</span>
+                {updateCount > 0 ? <span className="story-talk-count">{updateCount}</span> : null}
+                {staleDays !== null ? <span className="story-talk-stale">⚠ {staleDays} days</span> : null}
+              </button>
+          </div>
           <div className="story-fields-menu story-fields-menu-below">
               {pendingJiraChanges ? (
                 <button
@@ -270,36 +304,6 @@ export function TaskRow({ task, taskIndex, ctx }: { task: Task; taskIndex: numbe
                   <span className="task-flag-chip-label">↺</span>
                 </button>
               ) : null}
-              {isJiraStoryLink(task.storyLink) ? (
-                <button
-                  type="button"
-                  className="task-flag-chip task-story-type-chip task-flag-chip-comments"
-                  aria-label={`Jira comments on ${storyLabel}`}
-                  title={isEditor ? "Read and add Jira comments" : "Read Jira comments"}
-                  onPointerEnter={() => scheduleCommentsPrefetch(task.storyLink)}
-                  onPointerLeave={cancelCommentsPrefetch}
-                  onFocus={() => scheduleCommentsPrefetch(task.storyLink)}
-                  onBlur={cancelCommentsPrefetch}
-                  onClick={() => setCommentsTaskId(task.id)}
-                >
-                  <span className="task-flag-chip-label">💬 Comments</span>
-                </button>
-              ) : null}
-              <button
-                type="button"
-                className={`task-flag-chip task-story-type-chip task-flag-chip-updates${staleDays !== null ? " task-flag-chip-updates-stale" : ""}`}
-                aria-label={`Updates on ${storyLabel}: ${updateCount}${staleDays !== null ? `, no update for ${staleDays} working days` : ""}`}
-                title={updatesHint}
-                onClick={() => {
-                  setAssigneePickerOpen(null);
-                  setUpdatesTaskId(task.id);
-                }}
-              >
-                <span className="task-flag-chip-label">
-                  📝{updateCount > 0 ? ` ${updateCount}` : ""}
-                  {staleDays !== null ? ` · ⚠ ${staleDays}d` : ""}
-                </span>
-              </button>
               {task.issueType ? (
                 <span
                   className={`task-flag-chip task-story-type-chip ${issueTypeChipClass(task.issueType)}`}
@@ -545,38 +549,25 @@ export function TaskRow({ task, taskIndex, ctx }: { task: Task; taskIndex: numbe
           </div>
         </div>
         {blockedKeys.length > 0 ? (
-          <div
-            className="status-blocked-flag"
-            title={`Blocked in Jira (last Pull or Push): ${blockedKeys.join(", ")}`}
+          <button
+            type="button"
+            className={`status-blocked-flag${askBlocked ? " status-blocked-flag-ask" : ""}`}
+            aria-label={`${blockedKeys.length} blocked ${blockedKeys.length === 1 ? "sub-task" : "sub-tasks"} on ${storyLabel}${askBlocked ? ": make the story Blocked?" : ""}`}
+            title={
+              askBlocked
+                ? `Blocked in Jira: ${blockedKeys.join(", ")}. Review and choose: block the story or keep its status.`
+                : `Blocked in Jira (last Pull or Push): ${blockedKeys.join(", ")}`
+            }
+            onClick={() => {
+              setAssigneePickerOpen(null);
+              setBlockedTaskId(task.id);
+            }}
           >
-            ⛔ {blockedKeys.length} {blockedKeys.length === 1 ? "sub-task" : "sub-tasks"} blocked
-          </div>
-        ) : null}
-        {askBlocked ? (
-          <div className="status-blocked-question" role="group" aria-label={`Make ${storyLabel} Blocked?`}>
-            <span>Make story Blocked?</span>
-            <button
-              type="button"
-              title="Set this story's status to Blocked (push it to send it to Jira)"
-              onClick={() => {
-                revealStatusInFilter("Blocked");
-                updateTask(task.id, { status: "Blocked" });
-              }}
-            >
-              Yes
-            </button>
-            <button
-              type="button"
-              title="Keep the status. The flag stays; the question comes back only when another sub-task gets blocked."
-              onClick={() => {
-                void storyUpdates.answerBlockedNo(task.id, blockedKeys).then((result) => {
-                  if (!result.ok) window.alert(result.error);
-                });
-              }}
-            >
-              No
-            </button>
-          </div>
+            <span>
+              ⛔ {blockedKeys.length} {blockedKeys.length === 1 ? "sub-task" : "sub-tasks"} blocked
+            </span>
+            <span className="status-blocked-flag-action">{askBlocked ? "Review ›" : "Details ›"}</span>
+          </button>
         ) : null}
         {!subtaskStatusesVisible && subtaskCount > 0 && !rowSubtasksExpanded ? (
           <button

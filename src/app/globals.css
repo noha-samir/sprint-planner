@@ -1343,29 +1343,67 @@ body {
     @apply border-orange-500/50 bg-slate-900 text-orange-300 hover:bg-orange-950/40;
   }
 
-  .task-flag-chip-comments {
-    @apply cursor-pointer border-sky-300 bg-white text-sky-700 transition hover:bg-sky-50;
+  /* Jira comments and Updates: square outlined buttons on their own line under the story name, unlike the round tags */
+  .story-talk-row {
+    @apply my-1 flex flex-wrap items-center gap-1.5;
   }
 
-  html.color-scheme-dark .task-flag-chip-comments {
-    @apply border-sky-500/50 bg-slate-900 text-sky-300 hover:bg-sky-950/40;
+  .story-talk-btn {
+    @apply inline-flex cursor-pointer items-center gap-1 rounded-md border bg-white px-2 py-0.5 text-[11px] font-semibold leading-5 shadow-sm transition;
   }
 
-  /* Updates log chip (app notes, not Jira) and its "no update for a while" warning */
-  .task-flag-chip-updates {
-    @apply cursor-pointer border-emerald-300 bg-white text-emerald-800 transition hover:bg-emerald-50;
+  .story-talk-btn-comments {
+    @apply border-sky-300 text-sky-800 hover:border-sky-400 hover:bg-sky-50;
   }
 
-  .task-flag-chip-updates-stale {
-    @apply border-amber-400 bg-amber-50 text-amber-900 hover:bg-amber-100;
+  .story-talk-btn-updates {
+    @apply border-emerald-300 text-emerald-800 hover:border-emerald-400 hover:bg-emerald-50;
   }
 
-  html.color-scheme-dark .task-flag-chip-updates {
-    @apply border-emerald-500/50 bg-slate-900 text-emerald-300 hover:bg-emerald-950/40;
+  .story-talk-count {
+    @apply min-w-[1.1rem] rounded-full bg-emerald-600 px-1 text-center text-[10px] font-bold leading-4 text-white;
   }
 
-  html.color-scheme-dark .task-flag-chip-updates-stale {
-    @apply border-amber-500/60 bg-amber-950/40 text-amber-200;
+  /* No update for 5+ working days on an open story */
+  .story-talk-btn-stale {
+    @apply border-amber-400 bg-amber-50 text-amber-900 hover:border-amber-500 hover:bg-amber-100;
+  }
+
+  .story-talk-btn-stale .story-talk-count {
+    @apply bg-amber-600;
+  }
+
+  .story-talk-stale {
+    @apply font-bold text-amber-800;
+  }
+
+  html.color-scheme-dark .story-talk-btn {
+    background-color: #2d2d30;
+  }
+
+  html.color-scheme-dark .story-talk-btn:hover {
+    background-color: #333337;
+  }
+
+  html.color-scheme-dark .story-talk-btn-comments {
+    border-color: #3d5a73;
+    color: #75beff;
+  }
+
+  html.color-scheme-dark .story-talk-btn-updates {
+    border-color: #2f5d47;
+    color: #89d185;
+  }
+
+  html.color-scheme-dark .story-talk-btn-stale,
+  html.color-scheme-dark .story-talk-btn-stale:hover {
+    border-color: #6b5a2e;
+    background-color: #3a3220;
+    color: #e2c08d;
+  }
+
+  html.color-scheme-dark .story-talk-stale {
+    color: #e2c08d;
   }
 
   .story-update-stale {
@@ -1376,29 +1414,103 @@ body {
     @apply border-amber-500/50 bg-amber-950/40 text-amber-200;
   }
 
-  /* Blocked sub-tasks: flag under the story status and the EM's "Make story Blocked?" question */
+  /* Blocked sub-tasks: flag under the story status; it opens the blocked sub-tasks dialog */
   .status-blocked-flag {
-    @apply mt-1 inline-flex w-full items-center justify-center gap-1 rounded-md border border-rose-300 bg-rose-50 px-1.5 py-0.5 text-[11px] font-semibold text-rose-800;
+    @apply mt-1 inline-flex w-full cursor-pointer flex-wrap items-center justify-center gap-x-1 rounded-md border border-rose-300 bg-rose-50 px-1.5 py-0.5 text-[11px] font-semibold text-rose-800 transition hover:bg-rose-100;
   }
 
-  .status-blocked-question {
-    @apply mt-1 flex flex-wrap items-center justify-center gap-1 rounded-md border border-rose-200 bg-white px-1.5 py-1 text-[11px] text-slate-800;
+  .status-blocked-flag-action {
+    @apply whitespace-nowrap underline decoration-rose-300 underline-offset-2;
   }
 
-  .status-blocked-question button {
-    @apply rounded border border-slate-300 bg-white px-1.5 py-0.5 font-semibold hover:bg-slate-50 disabled:opacity-50;
+  /* The EM (or super admin) still has to answer "Make the story Blocked too?": solid red so it stands out */
+  .status-blocked-flag-ask {
+    @apply border-rose-600 bg-rose-600 text-white shadow-sm hover:bg-rose-700;
+  }
+
+  .status-blocked-flag-ask .status-blocked-flag-action {
+    @apply decoration-white/60;
   }
 
   html.color-scheme-dark .status-blocked-flag {
-    @apply border-rose-500/50 bg-rose-950/40 text-rose-200;
+    @apply border-rose-500/50 bg-rose-950/40 text-rose-200 hover:bg-rose-950/60;
   }
 
-  html.color-scheme-dark .status-blocked-question {
-    @apply border-rose-500/40 bg-slate-900 text-slate-100;
+  html.color-scheme-dark .status-blocked-flag-ask {
+    @apply border-rose-500 bg-rose-700 text-white hover:bg-rose-600;
   }
 
-  html.color-scheme-dark .status-blocked-question button {
-    @apply border-white/20 bg-slate-800 hover:bg-slate-700;
+  .blocked-dialog-list {
+    @apply m-0 mt-3 flex list-none flex-col gap-1.5 p-0;
+  }
+
+  .blocked-dialog-row {
+    @apply flex items-center gap-2 rounded-lg border border-rose-200 bg-rose-50/60 px-3 py-2 text-[13px];
+  }
+
+  .blocked-dialog-key {
+    @apply shrink-0 font-mono text-[12px] font-semibold text-sky-700 hover:underline;
+  }
+
+  .blocked-dialog-status {
+    @apply shrink-0 rounded-full border border-rose-300 bg-white px-2 py-px text-[11px] font-semibold text-rose-800;
+  }
+
+  html.color-scheme-dark .blocked-dialog-row {
+    @apply border-rose-500/40 bg-rose-950/30;
+  }
+
+  html.color-scheme-dark .blocked-dialog-key {
+    color: #75beff;
+  }
+
+  html.color-scheme-dark .blocked-dialog-status {
+    @apply border-rose-500/50 bg-rose-950/50 text-rose-200;
+  }
+
+  /* In-app message boxes (AppDialogHost): replace the browser's alert, confirm and prompt; above every other dialog */
+  .app-dialog-backdrop {
+    @apply fixed inset-0 z-[1500] flex items-start justify-center overflow-y-auto bg-slate-900/50 p-4;
+    padding-top: min(14vh, 7rem);
+  }
+
+  .app-dialog {
+    @apply w-full max-w-md rounded-2xl border border-slate-200 bg-white p-5 shadow-xl;
+  }
+
+  .app-dialog-title {
+    @apply text-base font-semibold text-slate-900;
+  }
+
+  .app-dialog-message {
+    @apply mt-2 whitespace-pre-line text-[13px] leading-relaxed text-slate-700;
+  }
+
+  .app-dialog-input {
+    @apply mt-3 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-200;
+  }
+
+  .app-dialog-actions {
+    @apply mt-4 flex justify-end gap-2;
+  }
+
+  html.color-scheme-dark .app-dialog {
+    border-color: #3c3c3c;
+    background-color: #252526;
+  }
+
+  html.color-scheme-dark .app-dialog-title {
+    color: #f3f3f3;
+  }
+
+  html.color-scheme-dark .app-dialog-message {
+    color: #cccccc;
+  }
+
+  html.color-scheme-dark .app-dialog-input {
+    border-color: #3c3c3c;
+    background-color: #1e1e1e;
+    color: #d4d4d4;
   }
 
   .story-comment-list {
@@ -5182,8 +5294,7 @@ html.color-scheme-dark .bulk-assignee-trigger:hover {
   background-color: #333337;
 }
 
-html.color-scheme-dark .task-flag-chip-revert-push,
-html.color-scheme-dark .task-flag-chip-comments {
+html.color-scheme-dark .task-flag-chip-revert-push {
   background-color: #2d2d30;
   color: #d4d4d4;
 }
@@ -5193,13 +5304,7 @@ html.color-scheme-dark .task-flag-chip-revert-push {
   color: #d7ba7d;
 }
 
-html.color-scheme-dark .task-flag-chip-comments {
-  border-color: #3d5a73;
-  color: #75beff;
-}
-
-html.color-scheme-dark .task-flag-chip-revert-push:hover,
-html.color-scheme-dark .task-flag-chip-comments:hover {
+html.color-scheme-dark .task-flag-chip-revert-push:hover {
   background-color: #333337;
 }
 

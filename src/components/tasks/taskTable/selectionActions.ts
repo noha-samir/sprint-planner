@@ -19,6 +19,7 @@ import {
 
 import type { Dispatch, RefObject, SetStateAction } from "react";
 import type { JiraSyncPreparing } from "@/store/useJiraSyncStore";
+import { showConfirm, showPrompt } from "@/lib/ui/appDialog";
 
 /** What useSelectionActions reads from the task table. */
 export type SelectionActionsContext = {
@@ -187,7 +188,7 @@ export const useSelectionActions = (ctx: SelectionActionsContext) => {
     }
   };
 
-  const addSelectedJiraSprints = () => {
+  const addSelectedJiraSprints = async () => {
     if (!isEditor || !activeSquadId) return;
     const { eligible, skipped } = partitionJiraSprintAdd(selectedTasks);
     closeBulkStoryMenu();
@@ -201,7 +202,11 @@ export const useSelectionActions = (ctx: SelectionActionsContext) => {
     }
     const noun = eligible.length === 1 ? "story" : "stories";
     if (
-      !window.confirm(`Add ${eligible.length} ${noun} to a Jira sprint? This updates the ticket in Jira.`)
+      !(await showConfirm({
+        title: `Add ${eligible.length} ${noun} to a Jira sprint?`,
+        message: "This updates the ticket in Jira.",
+        confirmLabel: "Add to sprint",
+      }))
     ) {
       return;
     }
@@ -215,7 +220,7 @@ export const useSelectionActions = (ctx: SelectionActionsContext) => {
     void postAddJiraSprints(tasks);
   };
 
-  const clearSelectedJiraSprints = () => {
+  const clearSelectedJiraSprints = async () => {
     if (!isEditor || !activeSquadId) return;
     const { eligible, skipped } = partitionJiraSprintClear(selectedTasks);
     closeBulkStoryMenu();
@@ -229,9 +234,12 @@ export const useSelectionActions = (ctx: SelectionActionsContext) => {
     }
     const noun = eligible.length === 1 ? "story" : "stories";
     if (
-      !window.confirm(
-        `Remove ${eligible.length} ${noun} from the Jira sprint? They stay on this board with no Jira sprint.`,
-      )
+      !(await showConfirm({
+        title: `Remove ${eligible.length} ${noun} from the Jira sprint?`,
+        message: "They stay on this board with no Jira sprint.",
+        confirmLabel: "Remove from sprint",
+        tone: "danger",
+      }))
     ) {
       return;
     }
@@ -298,15 +306,16 @@ export const useSelectionActions = (ctx: SelectionActionsContext) => {
 
   const setBufferHoursForSelected = () => {
     if (!canManageSprintLifecycle) return;
-    runAfterBulkMenuClose(() => {
+    runAfterBulkMenuClose(async () => {
       const ids = selectedTasks.map((task) => task.id);
       if (ids.length === 0) {
         return;
       }
-      const raw = window.prompt(
-        `Set buffer hours for ${ids.length} selected ${ids.length === 1 ? "story" : "stories"}`,
-        "0",
-      );
+      const raw = await showPrompt({
+        title: `Set buffer hours for ${ids.length} selected ${ids.length === 1 ? "story" : "stories"}`,
+        defaultValue: "0",
+        inputType: "number",
+      });
       if (raw == null) {
         return;
       }
@@ -344,7 +353,7 @@ export const useSelectionActions = (ctx: SelectionActionsContext) => {
   };
 
   const addTagForSelected = () => {
-    runAfterBulkMenuClose(() => {
+    runAfterBulkMenuClose(async () => {
       if (selectedTasks.length === 0) {
         return;
       }
@@ -353,7 +362,11 @@ export const useSelectionActions = (ctx: SelectionActionsContext) => {
         setTaskTagModalId(selectedTasks[0].id);
         return;
       }
-      const raw = window.prompt(`Add a tag to ${selectedTasks.length} selected stories`);
+      const raw = await showPrompt({
+        title: `Add a tag to ${selectedTasks.length} selected stories`,
+        placeholder: "Tag",
+        confirmLabel: "Add tag",
+      });
       if (raw == null) {
         return;
       }
@@ -389,7 +402,7 @@ export const useSelectionActions = (ctx: SelectionActionsContext) => {
   };
 
   const addTodoForSelected = () => {
-    runAfterBulkMenuClose(() => {
+    runAfterBulkMenuClose(async () => {
       if (selectedTasks.length === 0) {
         return;
       }
@@ -398,7 +411,12 @@ export const useSelectionActions = (ctx: SelectionActionsContext) => {
         setTaskTodoModalId(selectedTasks[0].id);
         return;
       }
-      const raw = window.prompt(`Add todo line(s) to ${selectedTasks.length} selected stories`);
+      const raw = await showPrompt({
+        title: `Add todo line(s) to ${selectedTasks.length} selected stories`,
+        message: "One line per todo. Ctrl+Enter saves.",
+        multiline: true,
+        confirmLabel: "Add todo",
+      });
       if (raw == null) {
         return;
       }
@@ -415,12 +433,17 @@ export const useSelectionActions = (ctx: SelectionActionsContext) => {
   };
 
   /** Row ↺ next to Needs push: after a confirm, set the edited fields back to what Jira had at the last pull/push. */
-  const revertTaskToJira = (task: Task, changes: JiraPendingChange[]) => {
+  const revertTaskToJira = async (task: Task, changes: JiraPendingChange[]) => {
     if (jiraSyncInProgress) return;
     const storyLabel = task.storyName.trim() || task.storyLink.trim() || "this story";
     const skippedLines = formatSubtaskAssigneesOutsideRole(subtaskAssigneesOutsideRole(task, resources));
     const skippedNote = skippedLines.length > 0 ? `\n\n⚠ Not put back:\n${skippedLines.map((line) => `• ${line}`).join("\n")}` : "";
-    if (!window.confirm(`${storyLabel}\n\n${formatRevertToJiraHint(changes)}${skippedNote}`)) return;
+    const confirmed = await showConfirm({
+      title: `Put back the Jira values on "${storyLabel}"?`,
+      message: `${formatRevertToJiraHint(changes)}${skippedNote}`,
+      confirmLabel: "Put back Jira values",
+    });
+    if (!confirmed) return;
     updateTask(task.id, buildRevertToJiraPatch(task));
     setActionFeedback(
       [
@@ -431,7 +454,7 @@ export const useSelectionActions = (ctx: SelectionActionsContext) => {
   };
 
   const removeSelectedTasks = () => {
-    runAfterBulkMenuClose(() => {
+    runAfterBulkMenuClose(async () => {
       if (selectedTasks.length === 0) {
         return;
       }
@@ -440,9 +463,12 @@ export const useSelectionActions = (ctx: SelectionActionsContext) => {
         return;
       }
       if (
-        !window.confirm(
-          `Remove ${selectedTasks.length} selected stories from the planner? This cannot be undone.`,
-        )
+        !(await showConfirm({
+          title: `Remove ${selectedTasks.length} selected stories from the planner?`,
+          message: "This cannot be undone.",
+          confirmLabel: "Remove stories",
+          tone: "danger",
+        }))
       ) {
         return;
       }

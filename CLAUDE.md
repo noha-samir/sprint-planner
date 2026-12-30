@@ -71,6 +71,8 @@ a change. Details live in [README.md](README.md) (setup, tables, API list, impro
 - TypeScript. Preserve business logic and backward compatibility.
 - Every exported function gets a short doc comment; every file a header comment.
 - Delete code, docs or files that are no longer used when you find them.
+- No browser `alert` / `confirm` / `prompt`: use `showAlert` / `showConfirm` / `showPrompt` from `@/lib/ui/appDialog`
+  (ESLint `no-alert`).
 - Edit narrowly. There is no Prettier config: never reformat a whole file (line width is ~120). Keep each file's
   line endings (mostly LF; `core.autocrlf=true`).
 
@@ -101,7 +103,8 @@ Postgres, Vitest, Playwright e2e. Hosted on Vercel Hobby (`fra1`); mind function
 | People, homes, borrows, days off | `src/lib/people/index.ts` (person service), `src/lib/planner/personRoster.ts`, `personCapacity.ts`, `vacationAccess.ts`; UI `src/components/resources/*` |
 | Access Control | `src/lib/access/*`, UI `src/components/access/*` |
 | Jira | `src/lib/integrations/jira/` (client, JQL, push/pull, subtasks, delivery report, capacity hours); facade `src/lib/tracker/*` |
-| Updates log, blocked sub-tasks | `src/lib/storyUpdates/*` (rules + store), `/api/board/story-updates`, `/api/board/blocked-ack`, `src/components/tasks/taskTable/useStoryUpdates.ts`, `StoryUpdatesDialog.tsx` |
+| Updates log, blocked sub-tasks | `src/lib/storyUpdates/*` (rules + store), `/api/board/story-updates`, `/api/board/blocked-ack`, `src/components/tasks/taskTable/useStoryUpdates.ts`, `StoryUpdatesDialog.tsx`, `BlockedSubtasksDialog.tsx` |
+| Messages and questions | `src/lib/ui/appDialog.ts` (`showAlert` / `showConfirm` / `showPrompt`), shown by `src/components/layout/AppDialogHost.tsx` |
 | History | `src/lib/history/*`, `/api/history`, `/api/board/sprints` (Start New Sprint) |
 | Security | `src/proxy.ts`, `src/lib/security/*` (CSP, rate limit, same-origin), `src/lib/logging/*` (redacted logs) |
 | Database | `prisma/schema.prisma` (42 models/enums), `src/lib/db/*` (`createPrismaClient` is the only place a client is built; `connectTimeout.ts` gives each DB address 2.5 s) |
@@ -190,9 +193,12 @@ AUTH_SECRET=build-only-dummy npm run e2e -- --build [spec]         # e2e: build 
   stops the whole Push with nothing sent. No "Push without hours": every asked hours box must be filled. Story to
   Production or Done: its sub-tasks go to Done (Production when their workflow has no Done); Closed: sub-tasks Closed.
   Status walks never step into Pending Bug Fixes.
-- Blocked sub-task (29 Dec): flag "⛔ N sub-task(s) blocked" by the story's status; only the EM (or super admin) answers
-  "Make story Blocked?"; a No counts for everyone; the flag stays and the question hides until another sub-task is
-  blocked.
+- Blocked sub-task (29 Dec; dialog 30 Dec): flag "⛔ N sub-task(s) blocked" by the story's status opens a dialog listing
+  them; only the EM (or super admin) answers "Make the story Blocked too?" (Block story / Keep status); Keep counts for
+  everyone; the flag stays and the question hides until another sub-task is blocked.
+- Messages (30 Dec): no browser pop-ups anywhere; in-app boxes (`showAlert` / `showConfirm` / `showPrompt`).
+  "💬 Jira comments" and "📝 Updates" are square buttons on their own line, unlike the round tags; Updates shows
+  on every story, even with 0.
 - Updates log (29 Dec): in the app, not Jira; anyone signed in to the squad writes (reviewers too), 280 characters;
   the writer, EM or super admin deletes (soft); ⚠ after 5 working days only for open stories that had an update;
   Dashboard "Last update" sort and "No update" filter.

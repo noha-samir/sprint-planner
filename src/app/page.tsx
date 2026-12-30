@@ -13,6 +13,7 @@ import { useDaysPastSprintEnd } from "@/components/tasks/useDaysPastSprintEnd";
 import { listBoardOpenSprints } from "@/lib/tracker/shared";
 import { usePlannerStore } from "@/store/usePlannerStore";
 import { flushPlannerStateToServer } from "@/lib/planner/flushPlannerState";
+import { showAlert } from "@/lib/ui/appDialog";
 
 function SprintWindowSummary() {
   const hasHydrated = usePlannerStore((state) => state.hasHydrated);
@@ -118,11 +119,13 @@ function NewSprintButton() {
               });
               setModalOpen(false);
             } catch (error) {
-              window.alert(
-                error instanceof Error
-                  ? error.message
-                  : "Could not archive the current sprint to History. The live board was left unchanged.",
-              );
+              await showAlert({
+                title: "Could not start the new sprint",
+                message:
+                  error instanceof Error
+                    ? error.message
+                    : "Could not archive the current sprint to History. The live board was left unchanged.",
+              });
             } finally {
               setBusy(false);
             }

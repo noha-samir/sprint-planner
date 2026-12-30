@@ -4,7 +4,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSession } from "next-auth/react";
 import { sessionCapabilities } from "@/lib/access/control";
-import { parseJiraIssueKey, listBoardOpenSprints, taskMatchesJiraSprintFilter, type JiraSprintFilter, isTaskEligibleForJiraPull, isTaskEligibleForJiraSync, resolveTaskForJiraSync, tasksForSuggestedPull } from "@/lib/tracker/shared";
+import { parseJiraIssueKey, listBoardOpenSprints, taskMatchesJiraSprintFilter, type JiraSprintFilter, isTaskEligibleForJiraPull, isTaskEligibleForJiraSync, resolveTaskForJiraSync, tasksForSuggestedPull, buildJiraIssueBrowseUrl } from "@/lib/tracker/shared";
 import {
   effectiveIssueType,
   isParentlessPlannerTask,
@@ -46,7 +46,7 @@ import { JiraPushConflictDialog } from "@/components/sync/JiraPushConflictDialog
 import { activeSprintTasks } from "@/store/taskRules";
 import { usePlannerStore } from "@/store/usePlannerStore";
 import { useJiraSyncStore } from "@/store/useJiraSyncStore";
-import { DEFAULT_TASK_STATUS, noReleaseDateLabel } from "@/lib/scheduler/taskStatus";
+import { DEFAULT_TASK_STATUS, isBlockedTaskStatus, noReleaseDateLabel } from "@/lib/scheduler/taskStatus";
 import dynamic from "next/dynamic";
 
 /** Dialogs load on first open, so their code stays out of the dashboard's first download. */
@@ -57,6 +57,9 @@ const JiraTransitionHoursDialog = dynamic(() =>
   import("@/components/sync/JiraTransitionHoursDialog").then((mod) => mod.JiraTransitionHoursDialog),
 );
 const StoryUpdatesDialog = dynamic(() => import("@/components/tasks/StoryUpdatesDialog").then((mod) => mod.StoryUpdatesDialog));
+const BlockedSubtasksDialog = dynamic(() =>
+  import("@/components/tasks/BlockedSubtasksDialog").then((mod) => mod.BlockedSubtasksDialog),
+);
 
 import {
   COMMENTS_PREFETCH_DELAY_MS,
@@ -87,11 +90,18 @@ import { useSquadPmFlags } from "./taskTable/useSquadPmFlags";
 import { useStatusTypeFilters } from "./taskTable/useStatusTypeFilters";
 import { useStoryFieldsMenu } from "./taskTable/useStoryFieldsMenu";
 import { useStoryUpdates } from "./taskTable/useStoryUpdates";
-import { sortTasksByLastUpdate, staleUpdateDays } from "@/lib/storyUpdates/shared";
+import {
+  blockedSubtaskRows,
+  needsBlockedQuestion,
+  sortTasksByLastUpdate,
+  staleUpdateDays,
+} from "@/lib/storyUpdates/shared";
+import { safeStoryHref } from "@/lib/ui/safeStoryHref";
 import { TaskTableDialogs, type TaskTableDialogsContext } from "./taskTable/TaskTableDialogs";
 import { TaskTableHead, type TaskTableHeadContext } from "./taskTable/TaskTableHead";
 import type { TaskRowContext } from "./taskTable/rowContext";
 import { FloatingToast } from "@/components/layout/FloatingToast";
+import { showAlert } from "@/lib/ui/appDialog";
 
 /** Main sprint table on the dashboard. */
 export function TaskTable() {
@@ -241,6 +251,7 @@ export function TaskTable() {
   const [needsPushOnly, setNeedsPushOnly] = useState(false);
   const [staleUpdatesOnly, setStaleUpdatesOnly] = useState(false);
   const [updatesTaskId, setUpdatesTaskId] = useState<string | null>(null);
+  const [blockedTaskId, setBlockedTaskId] = useState<string | null>(null);
   const [typeFilterOpen, setTypeFilterOpen] = useState(false);
   const [ownerFilterOpen, setOwnerFilterOpen] = useState(false);
   const [kindFilterOpen, setKindFilterOpen] = useState(false);
@@ -623,7 +634,10 @@ export function TaskTable() {
       const tasksToPull = [...changedTasks, ...importedTasks];
       const skippedCount = suggestedChanged.filter((story) => !changedIds.has(story.taskId)).length;
       if (tasksToPull.length === 0 && addedTaskIds.length === 0) {
-        window.alert(found.error || "No changed stories to pull, and no new tickets to add.");
+        await showAlert({
+          title: found.error ? "Could not search Jira" : "Nothing to pull",
+          message: found.error || "No changed stories to pull, and no new tickets to add.",
+        });
         return;
       }
       const importedLine =
@@ -847,6 +861,18 @@ export function TaskTable() {
 
   const updatesTask = updatesTaskId ? tasks.find((task) => task.id === updatesTaskId) ?? null : null;
   const closeUpdates = useCallback(() => setUpdatesTaskId(null), []);
+  const blockedTask = blockedTaskId ? tasks.find((task) => task.id === blockedTaskId) ?? null : null;
+  const blockedRows = blockedTask ? blockedSubtaskRows(blockedTask) : [];
+  const closeBlocked = useCallback(() => setBlockedTaskId(null), []);
+  const blockedReason = !blockedTask
+    ? "notEm"
+    : isBlockedTaskStatus(blockedTask.status)
+      ? "storyBlocked"
+      : !canManageSprintLifecycle
+        ? "notEm"
+        : needsBlockedQuestion(blockedTask, storyUpdates.blockedAcks[blockedTask.id])
+          ? "ask"
+          : "answeredNo";
 
   const allVisibleSelected =
     orderedTasks.length > 0 && visibleSelectedCount === orderedTasks.length;
@@ -1157,6 +1183,7 @@ export function TaskTable() {
     storyUpdates,
     staleUpdateDaysById,
     setUpdatesTaskId,
+    setBlockedTaskId,
   };
   const taskTableDialogsContext: TaskTableDialogsContext = {
     selectedTimelineTask,
@@ -1360,6 +1387,20 @@ export function TaskTable() {
           onAdd={(text) => storyUpdates.addUpdate(updatesTask.id, text)}
           onDelete={storyUpdates.deleteUpdate}
           onClose={closeUpdates}
+        />
+      ) : null}
+      {blockedTask && blockedRows.length > 0 ? (
+        <BlockedSubtasksDialog
+          storyName={storyDisplayName(blockedTask)}
+          rows={blockedRows}
+          subtaskHref={(key) => safeStoryHref(buildJiraIssueBrowseUrl(blockedTask.storyLink, key))}
+          reason={blockedReason}
+          onBlock={() => {
+            revealStatusInFilter("Blocked");
+            updateTask(blockedTask.id, { status: "Blocked" });
+          }}
+          onKeep={() => storyUpdates.answerBlockedNo(blockedTask.id, blockedRows.map((row) => row.key))}
+          onClose={closeBlocked}
         />
       ) : null}
       {zeroHourOpen ? (

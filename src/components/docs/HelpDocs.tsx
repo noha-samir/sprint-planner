@@ -181,8 +181,9 @@ export function HelpDocs() {
             <strong>Zero-hour tickets.</strong> {ZERO_HOUR_TICKETS_HINT}
           </li>
           <li>
-            <strong>Updates (📝).</strong> Each story has a small 📝 chip with its number of updates: a short note on
-            where the story stands (its last touch point), kept in the app, not in Jira. Point at the chip to read the
+            <strong>Updates (📝).</strong> Each story has a 📝 Updates button (under its name, next to 💬 Jira comments)
+            with its number of updates: a short note on where the story stands (its last touch point), kept in the app,
+            not in Jira. Point at the button to read the
             latest one; click it to see them all and add one (up to 280 characters). Anyone signed in to the squad can
             add an update, reviewers too. The writer, the squad&apos;s EM or a super admin can delete one. An open story
             that had updates but none for 5 working days (weekends and public holidays skipped) shows ⚠ and the number
@@ -190,10 +191,15 @@ export function HelpDocs() {
           </li>
           <li>
             <strong>Blocked sub-tasks.</strong> When Jira has a story&apos;s sub-task in Blocked (as of the last Pull
-            or Push), ⛔ N sub-task(s) blocked shows under the story&apos;s status. The squad&apos;s EM (or a super
-            admin) is asked Make story Blocked?: Yes sets the story to Blocked (push it to send it to Jira); No keeps
-            the status for everyone. The flag stays, and the question comes back only when another sub-task gets
-            blocked.
+            or Push), ⛔ N sub-task(s) blocked shows under the story&apos;s status; click it to see which sub-tasks.
+            While the squad&apos;s EM (or a super admin) still has to answer, the flag is solid red with Review ›, and
+            the dialog asks Make the story Blocked too?: Block story sets the story to Blocked (push it to send it to
+            Jira); Keep status keeps it for everyone. The flag stays, and the question comes back only when another
+            sub-task gets blocked.
+          </li>
+          <li>
+            <strong>Messages and questions</strong> (for example Remove stories, Pull, Restore a sprint) open as a box
+            over the page. Escape, a click outside or Cancel closes it without doing anything.
           </li>
           <li>
             <strong>Push to Jira.</strong> {PUSH_ACTION_HINT} {PUSH_CREATES_NOTE} A Technical Task does not

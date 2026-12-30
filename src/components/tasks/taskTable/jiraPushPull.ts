@@ -36,6 +36,7 @@ import { runJiraPullForTasks, runJiraPushForTasks } from "./jiraSync";
 
 import type { Dispatch, SetStateAction } from "react";
 import type { JiraSyncPreparing } from "@/store/useJiraSyncStore";
+import { showAlert, showConfirm } from "@/lib/ui/appDialog";
 import type { BulkSyncLeftOutStory } from "@/lib/tracker/shared";
 import type { BulkPasteRow } from "@/lib/planner/bulkTaskPaste";
 
@@ -100,7 +101,7 @@ export const useJiraPushPull = (ctx: JiraPushPullContext) => {
   const pushTasksToJira = (taskIds: string[]) => {
     runAfterBulkMenuClose(async () => {
       if (!activeSquadId) {
-        window.alert("Select a squad before syncing to Jira.");
+        await showAlert({ title: "No squad selected", message: "Select a squad before syncing to Jira." });
         return;
       }
 
@@ -113,15 +114,17 @@ export const useJiraPushPull = (ctx: JiraPushPullContext) => {
       const leftOutStories = listBulkSyncLeftOutStories(selectedTasksForSync);
 
       if (selectedTasksForSync.length === 0) {
-        window.alert("Select one or more stories to push to Jira.");
+        await showAlert({ title: "Nothing to push", message: "Select one or more stories to push to Jira." });
         return;
       }
       if (eligibleTasks.length === 0) {
-        window.alert(
-          discopedTasks.length > 0
-            ? "Discoped stories are not synced to Jira."
-            : "No selected stories with a Jira link.",
-        );
+        await showAlert({
+          title: "Nothing to push",
+          message:
+            discopedTasks.length > 0
+              ? "Discoped stories are not synced to Jira."
+              : "No selected stories with a Jira link.",
+        });
         return;
       }
       setJiraSyncPreparing({
@@ -271,7 +274,7 @@ export const useJiraPushPull = (ctx: JiraPushPullContext) => {
   const bulkPullFromJira = () => {
     runAfterBulkMenuClose(async () => {
       if (!activeSquadId) {
-        window.alert("Select a squad before syncing from Jira.");
+        await showAlert({ title: "No squad selected", message: "Select a squad before syncing from Jira." });
         return;
       }
 
@@ -294,38 +297,38 @@ export const useJiraPushPull = (ctx: JiraPushPullContext) => {
       let discoverWarning = found.warning;
       if (found.error) {
         if (eligibleTasks.length === 0) {
-          window.alert(found.error);
+          await showAlert({ title: "Could not search Jira", message: found.error });
           return;
         }
         discoverWarning = found.error;
       }
 
       if (eligibleTasks.length === 0 && missingStories.length === 0) {
-        window.alert(
-          discopedTasks.length > 0
-            ? "Discoped stories are not synced from Jira."
-            : discoverWarning ||
+        await showAlert({
+          title: "Nothing to pull",
+          message:
+            discopedTasks.length > 0
+              ? "Discoped stories are not synced from Jira."
+              : discoverWarning ||
                 (selectedTasksForSync.length > 0
                   ? "No selected stories with a Jira link to pull."
                   : "No matching Jira tickets are missing from the dashboard."),
-        );
+        });
         return;
       }
-      if (
-        !window.confirm(
-          [
-            formatBulkPullConfirmMessage(
-              eligibleTasks.length,
-              selectedTasksForSync.length,
-              discopedTasks.length,
-              missingStories.length,
-            ),
-            discoverWarning,
-          ]
-            .filter(Boolean)
-            .join("\n\n"),
-        )
-      ) {
+      const [pullQuestion, ...pullDetails] = [
+        formatBulkPullConfirmMessage(
+          eligibleTasks.length,
+          selectedTasksForSync.length,
+          discopedTasks.length,
+          missingStories.length,
+        ),
+        discoverWarning,
+      ]
+        .filter(Boolean)
+        .join("\n\n")
+        .split("\n\n");
+      if (!(await showConfirm({ title: pullQuestion, message: pullDetails.join("\n\n"), confirmLabel: "Pull" }))) {
         return;
       }
 

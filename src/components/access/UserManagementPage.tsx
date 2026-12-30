@@ -38,6 +38,7 @@ import {
   type UserManagementPayload,
 } from "./userManagement/helpers";
 import { SignInDomainForm, StatusBanner, UserFilterButtons } from "./userManagement/parts";
+import { showConfirm } from "@/lib/ui/appDialog";
 
 /** Access Control: people, titles and squads. Shown alone or inside the Squad page when `embedded` is set. */
 export default function UserManagementPage({ embedded = false }: { embedded?: boolean }) {
@@ -321,7 +322,13 @@ export default function UserManagementPage({ embedded = false }: { embedded?: bo
       setStatusMessage({ tone: "error", text: "At least one Super Admin must remain." });
       return;
     }
-    if (!window.confirm(`Remove ${personLabel(user)}?\n\nThey stay listed under Removed and leave assignee lists.`)) {
+    const confirmed = await showConfirm({
+      title: `Remove ${personLabel(user)}?`,
+      message: "They stay listed under Removed and leave assignee lists.",
+      confirmLabel: "Remove",
+      tone: "danger",
+    });
+    if (!confirmed) {
       return;
     }
     setBusyKey(`user-remove-${email}`);
@@ -440,7 +447,12 @@ export default function UserManagementPage({ embedded = false }: { embedded?: bo
 
   const toggleSquadHidden = async (squad: Squad) => {
     const hide = !squad.hidden;
-    if (!window.confirm(hide ? `Hide squad "${squad.name}"?` : `Restore squad "${squad.name}"?`)) return;
+    const confirmed = await showConfirm({
+      title: hide ? `Hide squad "${squad.name}"?` : `Restore squad "${squad.name}"?`,
+      confirmLabel: hide ? "Hide squad" : "Restore squad",
+      tone: hide ? "danger" : "default",
+    });
+    if (!confirmed) return;
     setBusyKey(`squad-hide-${squad.id}`);
     setStatusMessage(null);
     try {

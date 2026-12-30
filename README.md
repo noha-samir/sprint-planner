@@ -156,7 +156,7 @@ Prisma schema: [prisma/schema.prisma](prisma/schema.prisma). Migrations: [prisma
 | `PersonBorrow` | `id` | A person borrowed by another squad |
 | `PersonVacation` | `id` | A person's vacation dates |
 | `StoryUpdate` | `id` | Updates log: a short note (up to 280 characters) on a story, its writer and time; soft delete (`deletedAt`, `deletedBy`). `taskId` has no foreign key, so an update outlives a story removed from the board |
-| `StoryBlockedAck` | `squadId + taskId` | The EM's "No" to "Make story Blocked?": the blocked sub-task keys it covered, who answered and when |
+| `StoryBlockedAck` | `squadId + taskId` | The EM's **Keep status** answer to "Make the story Blocked too?": the blocked sub-task keys it covered, who answered and when |
 | `SprintHistory` | `id` | Archived sprints (full JSON snapshot of tasks, people and settings). Never pruned |
 | `RateLimitBucket` | `key` | Shared sign-in rate-limit counters. `key` is a SHA-256 hash; expired rows are cleaned up automatically |
 
@@ -302,8 +302,9 @@ Old routes `/config`, `/resources` and `/jira-settings` redirect to the matching
 - Mobile options: app flag (apps come from board settings; none are built in. Until a list is saved, the list is the app flags stories already use), "iOS needed", mobile start date. Integration needs: DevOps, CDC, DB sync, other squad, third party.
 - Status, priority (PO order), release group, tags, to-dos, comments with @mentions (stored in Jira).
 - Filters: status, issue type, kind, owner (EM / Team / PM), Jira sprint, search, **⚠ No update** (open stories with no update for 5 working days); sort (including **Last update**, oldest first).
-- **Updates log** (📝 chip on each story): short notes on where a story stands, kept in the app (not Jira); hover shows the latest, click shows all and adds one (280 characters). Anyone in the squad writes, reviewers included; the writer, the EM or a super admin deletes (soft delete).
-- **Blocked sub-tasks**: ⛔ N sub-task(s) blocked under the story's status; the EM (or a super admin) answers **Make story Blocked?** (Yes sets Blocked; No is remembered for everyone until another sub-task gets blocked).
+- **Updates log** (📝 **Updates** button on each story, on its own line under the story name next to 💬 **Jira comments**; both are square buttons, unlike the round tags such as Story, EM and PM): short notes on where a story stands, kept in the app (not Jira); hover shows the latest, click shows all and adds one (280 characters). Anyone in the squad writes, reviewers included; the writer, the EM or a super admin deletes (soft delete).
+- **Blocked sub-tasks**: **⛔ N sub-task(s) blocked · Review ›** under the story's status (solid red while the EM still has to answer; **Details ›** otherwise). It opens a dialog listing the blocked sub-tasks (key with a Jira link, role or summary, assignee). The EM (or a super admin) chooses **Block story** (sets Blocked; push to send it) or **Keep status** (remembered for everyone until another sub-task gets blocked); everyone else sees the list.
+- **Messages and questions** open as an in-app box over the page, never a browser pop-up: `showAlert` / `showConfirm` / `showPrompt` in `src/lib/ui/appDialog.ts`, shown by `AppDialogHost` (mounted once in `AppShell`). Remove, hide and restore have a red button; Escape or a click outside cancels. ESLint `no-alert` keeps browser pop-ups out.
 - Bulk actions: status, assignees, add to / remove from the Jira sprint, copy.
 - **Mark Progress** (EM): freezes the "Estimated" dates and progress snapshot.
 - **Push / Pull** with Jira, conflict check before push, and a "Jira has changes" banner.
@@ -501,7 +502,7 @@ All routes are under `src/app/api/`. All except `/api/auth/*` need a session. Th
 | `/api/board/sprints` | POST | EM, super admin | Start a new sprint: archive + new board in one transaction |
 | `/api/board/story-updates` | GET · POST | Read · read (reviewers too) | The squad's Updates log (newest first, plus the EM's blocked answers) · add an update (`{ taskId, text }`, up to 280 characters) |
 | `/api/board/story-updates/{id}` | DELETE | Read: the writer, EM, super admin | Hide an update (soft delete) |
-| `/api/board/blocked-ack` | PUT | EM, super admin | The EM's "No" to "Make story Blocked?" (`{ taskId, subtaskKeys }`) |
+| `/api/board/blocked-ack` | PUT | EM, super admin | The EM's **Keep status** to "Make the story Blocked too?" (`{ taskId, subtaskKeys }`) |
 | `/api/history` | GET · POST | Read · EM, super admin | List or read archives · archive a sprint (used by Restore) |
 | `/api/squads` | GET | Session | Squads you can see |
 | `/api/squads/pms` | GET | Read | Product manager names |
@@ -658,7 +659,7 @@ An ESLint rule (`no-restricted-imports` in `eslint.config.mjs`) stops any code o
 
 | Check | Command | Status |
 | --- | --- | --- |
-| Unit and route tests | `npm test` | 199 files, 1,589 tests passing (29 Dec) |
+| Unit and route tests | `npm test` | 200 files, 1,593 tests passing (30 Dec) |
 | End-to-end (API + browser) | `npm run e2e` | 54 tests passing (22 Dec) |
 | Load and stress | `npm run e2e:load` | No failures at 50 readers + 2 writers; a burst of 10 saves from one version gives 1 save and 9 conflicts (409) |
 | Types | `npm run typecheck` | Clean |
@@ -680,7 +681,7 @@ Unit and route tests sit next to the code (`*.test.ts`, route tests in `src/app/
 **Load test** (`e2e/load/loadTest.ts`, same runner and safeguards): rising readers (`E2E_LOAD_STAGES`, default 5, 10, 25, 50; `E2E_LOAD_SECONDS` per stage, default 20) on the test squad plus read-only loads of one real squad, two writers saving a 60-story board throughout, then a burst of 10 saves from one version. It reports requests, p50/p95/p99/max and failures per endpoint. Run from a PC, every database query crosses the internet (about 90 ms to the Frankfurt database), so the times are far above production, where Vercel (`fra1`) and Neon (eu-central-1) are in the same region; what it shows is stability, conflict handling and where requests queue (5 database connections per server instance).
 
 --- | --- | --- |
-| Unit tests | `npm test` | 199 files, 1,589 tests passing (29 Dec) |
+| Unit tests | `npm test` | 200 files, 1,593 tests passing (30 Dec) |
 | Types | `npm run typecheck` | Clean |
 | Build | `npm run build` (also run by the pre-commit hook) | Passing |
 | Lint | `npm run lint` | Clean: no errors or warnings |
@@ -720,7 +721,7 @@ commands and which checks to run for each size of change.
 Priorities: **Critical** (security, data integrity, things that break), **High** (real bugs, performance, architecture), **Medium** (maintainability), **Low** (cleanup).
 Status: ✅ done · 🔜 next · ⏳ later. Nothing below changes behaviour without approval.
 
-### Status at a glance (29 Dec 2026)
+### Status at a glance (30 Dec 2026)
 
 Done:
 
@@ -758,6 +759,7 @@ Closed recently:
 - [x] One planning day per sprint (24 Dec): the mid-sprint 14-day cycle day of a long sprint is a normal working day
 - [x] Push with no issues (29 Dec): a check before Push stops it with nothing sent when Jira offers no way to a status; sub-tasks follow the story to Done/Production/Closed; walks skip Pending Bug Fixes
 - [x] Updates log and blocked sub-tasks on the Dashboard (29 Dec); Zero-hour list leaves out Staging, UAT and Ready for Production
+- [x] In-app message boxes instead of browser pop-ups, a dialog for blocked sub-tasks, and clearer **Jira comments** / **Updates** buttons (30 Dec)
 
 Done: **Capacity page** (replaces the reserved-hours sheet).
 
@@ -801,6 +803,7 @@ Done: **Capacity page** (replaces the reserved-hours sheet).
 - ✅ Readability (22 Dec): **Vacations** bars use pale colours with dark text (a stronger edge marks where each vacation starts) and weekends look disabled (grey with a light hatch), also in Sprint settings → Who is off. **Reserved activities**: each When group (last day, planning day, one day, 1-1 day, every day, spread) has its own pale colour, and the 1-1 day group links to Capacity → 1-1 days; Capacity explains how to turn the per-person 1-1 day on when no activity uses it. **Capacity breakdown**: the Reserved hours open from a rounded chip with a turning chevron (Capacity table and My People); step by step is a ledger with −/= signs and the usage-bar colours, details on their own line, and a highlighted Hours left; day by day shows the weekday, Day off / Planning / Last day / 1-1 labels, a bar per day and grey weekend rows; **Show meetings / Hide meetings** (hidden by default) lists each meeting in its group colour and adds the per-day meetings. **Delivery**: hours are labelled as estimated (page, totals, Excel); reading the actual fields is J-2 in §17. No migration.
 - ✅ Push with no issues (29 Dec): production Push showed warnings (Review Time empty, a sub-task with no way from Production to Done, a walk stuck in Pending Bug Fixes). Now: (1) **Check before Push**: before anything is sent, the planner reads each story's and sub-task's Jira transitions (`POST /api/tracker/stories/hours-check` now returns `{ stories, problems }`; `Tracker.stories.checkPush`). A status Jira offers no way to, or a story that could not be checked, stops the whole Push: nothing is sent and the dialog lists each problem with the statuses Jira does offer. **Push without hours** is removed: every empty hours box must be filled. (2) **Sub-tasks follow the story**: Production or Done → every open sub-task to Done (Production when its workflow has no Done, read once per project from Jira and cached 10 minutes); Closed → sub-tasks Closed; the J-1 hours ask uses the same goals. (3) Status walks go step by step the way Jira allows and never step into **Pending Bug Fixes**. No migration.
 - ✅ Updates log and blocked sub-tasks (29 Dec, team request): each story on the Dashboard has a 📝 chip with its number of updates (short notes, up to 280 characters, kept in the app, not Jira): hover shows the latest, click opens the list and a box to add one. Anyone signed in to the squad writes, reviewers included; the writer, the EM or a super admin deletes (soft delete). An open story that had updates but none for 5 working days (weekends and holidays skipped) shows ⚠ Nd; **Sort → Last update** (oldest first, each story on its own) and a **⚠ No update** filter button. A sub-task Blocked in Jira (last Pull or Push) shows ⛔ N sub-task(s) blocked under the story's status, and the EM (or a super admin) is asked **Make story Blocked?**: Yes sets Blocked; No is remembered for everyone until another sub-task gets blocked. The list reloads when the squad opens and when the tab comes back after a minute. Migration `20261229120000_story_updates` adds the tables `StoryUpdate` and `StoryBlockedAck` (new tables only, no data changed); routes `GET/POST /api/board/story-updates`, `DELETE /api/board/story-updates/{id}`, `PUT /api/board/blocked-ack`. Zero-hour list: Staging, UAT and Ready for Production stories and sub-tasks are left out too.
+- ✅ Messages and story buttons (30 Dec, owner request): (1) every browser pop-up (21 of them: messages, yes/no questions and typed values such as Add tag or Set buffer hours) is now an in-app box over the page, with a red button for remove, hide and restore; (2) the blocked sub-tasks flag opens a dialog that lists the blocked sub-tasks and asks the EM **Block story** or **Keep status**, instead of small Yes/No buttons in the status cell; (3) **💬 Jira comments** (was "Comments") and **📝 Updates** (with its count, and **⚠ N days** when stale) are square buttons on their own line, so they no longer look like the tags.
 - ✅ One planning day per sprint (24 Dec): a sprint longer than two weeks used to get a second planning day 14 days after the first (e.g. 27 Dec in a 13–31 Dec sprint), with no planning meeting on it: the board booked no stories that day and Capacity took what its small meetings left off each person ("Planning day, no story work", about 6.5 h). Now a sprint has one planning day, the first, with the Sprint planning meeting; the mid-sprint day is a normal working day with its usual meetings (story work on the board, free hours on Capacity). After the sprint window the 14-day cycle is unchanged, so work that runs past the sprint end still skips the next sprint's planning day (`isPlanningCycleSunday` in `calendar.ts`). Two-week sprints don't change. No migration, no data changed.
 - ✅ Actual hours field ids per squad (24 Dec): the Jira field ids of Development Actual, Testing Actual and Review Time in Hours now belong to each squad, like the estimate fields. **Squad → Jira fields** has a **Hours fields** section with two columns, **Estimate** and **Actual**, then **Story fields** (QC engineer, product manager, branch). **Squad → Sprint settings → Jira hours fields** keeps only the shared parts (the statuses each field is needed for, and **Expected review time**), marks each field **Estimate** or **Actual**, and links to Squad → Jira fields for the ids. Delivery and Push read the squad's ids (`jiraHoursFieldIds` in `transitionHours.ts`); a squad with none falls back to the older shared ids, if any were saved. Ticking a status no longer needs a shared id. Migration `20261224120000_squad_actual_hours_fields` adds three nullable `SquadJiraConfig` columns (`developmentActualFieldId`, `testingActualFieldId`, `reviewTimeFieldId`); no data changed.
 - ✅ Neutral test data (24 Dec): Jira keys and names in unit tests and code comments that may be real company data are now placeholders (`BR-…` → `ABC-…`, or `XYZ-…` where a file already used the same `ABC-` number; `VEN-…` → `DEF-…`; the example group `MMT` → `GRP`). Tests and comments only: no app behaviour changed.

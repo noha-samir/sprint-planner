@@ -79,4 +79,6 @@ export type TaskRowContext = {
   /** Story id → working days since its last update, for open stories past the warning. */
   staleUpdateDaysById: Map<string, number>;
   setUpdatesTaskId: Dispatch<SetStateAction<string | null>>;
+  /** Opens the blocked sub-tasks dialog of a story (the "⛔ N sub-task(s) blocked" flag). */
+  setBlockedTaskId: Dispatch<SetStateAction<string | null>>;
 };
