@@ -100,14 +100,7 @@ export function DeliveryReportView() {
         return;
       }
       setReport(data);
-      const keys = [
-        ...new Set(
-          [...data.records, ...(data.stillWorking ?? [])].flatMap((record) => [
-            record.key,
-            ...record.children.map((child) => child.key),
-          ]),
-        ),
-      ];
+      const keys = [...new Set([...data.records, ...(data.stillWorking ?? [])].map((record) => record.key))];
       if (keys.length === 0) return;
       const batchesTotal = Math.ceil(keys.length / DETAIL_BATCH);
       const samples: number[] = [];

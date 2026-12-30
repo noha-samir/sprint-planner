@@ -15,11 +15,6 @@ export const clearPeriodFlags = (record: DeliveryRecord): DeliveryRecord => ({
   createdInPeriod: null,
   completedNotReleased: null,
   inProgressAtPeriodEnd: null,
-  children: record.children.map((child) => ({
-    ...child,
-    workedInPeriod: null,
-    releasedInPeriod: null,
-  })),
 });
 
 /**

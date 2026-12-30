@@ -660,7 +660,7 @@ An ESLint rule (`no-restricted-imports` in `eslint.config.mjs`) stops any code o
 | Check | Command | Status |
 | --- | --- | --- |
 | Unit and route tests | `npm test` | 200 files, 1,593 tests passing (30 Dec) |
-| End-to-end (API + browser) | `npm run e2e` | 54 tests passing (22 Dec) |
+| End-to-end (API + browser) | `npm run e2e` | 56 tests passing (30 Dec) |
 | Load and stress | `npm run e2e:load` | No failures at 50 readers + 2 writers; a burst of 10 saves from one version gives 1 save and 9 conflicts (409) |
 | Types | `npm run typecheck` | Clean |
 | Build | `npm run build` (also run by the pre-commit hook) | Passing |
@@ -672,7 +672,7 @@ Unit and route tests sit next to the code (`*.test.ts`, route tests in `src/app/
 
 - **Database:** the test (staging) database. `e2e/run.ts` refuses to start unless both `DATABASE_URL` and `DIRECT_URL` point at the host named in `E2E_ALLOWED_DB_HOST` (set it in `.env.e2e`, which is not committed; the URLs come from `.env.local`). Never point it at production.
 - **Jira is never called:** the test server is started with `e2e/support/blockNetwork.cjs`, which refuses every outgoing HTTP(S) request; the browser aborts every request that leaves the machine. The run ends with the list of refused hosts (so far: none).
-- **Fake Jira (T-8):** the runner starts an in-memory Jira (`e2e/support/fakeJira.ts`) on localhost (`E2E_FAKE_JIRA_PORT`, default the server port + 1). The north test squad's Jira settings point at the made-up site `e2e-fake-jira.atlassian.net` (project ABC, made-up estimate and actual hours field ids, Dev A and Dev B mapped to fake accounts), and the EM has a made-up encrypted token. The network guard sends only that host's `fetch` calls to the fake, so the app's real Push, Pull and sub-task code runs end to end. Tests seed issues, sub-tasks and required transition fields with `resetFakeJira` and read the issues and request log with `readFakeJira` (`e2e/api/jira.spec.ts`). The test squad's settings row is dated 2000-01-01, and the "any squad" site fallback and the new-squad template skip `e2e-` squads (`notTestSquadJiraConfig`), so the fake site is never used for a real squad or sign-in.
+- **Fake Jira (T-8):** the runner starts an in-memory Jira (`e2e/support/fakeJira.ts`) on localhost (`E2E_FAKE_JIRA_PORT`, default the server port + 1). The north test squad's Jira settings point at the made-up site `e2e-fake-jira.atlassian.net` (project ABC, made-up estimate and actual hours field ids, Dev A and Dev B mapped to fake accounts), and the EM has a made-up encrypted token. The network guard sends only that host's `fetch` calls to the fake, so the app's real Push, Pull and sub-task code runs end to end. Tests seed issues, sub-tasks and required transition fields with `resetFakeJira` and read the issues and request log with `readFakeJira` (`e2e/api/jira.spec.ts`). **Delivery (T-10):** the south test squad also points at the fake, with a made-up Squad field and option, and its EM has a made-up token; the fake answers the Delivery calls (project search, `parent in (…)`, board sprints, changelogs), and `e2e/ui/delivery.spec.ts` checks the list, the detail batches (outcome, sprints, estimate and actual hours) and the page; another squad's ticket stays out. The test squads' settings rows are dated 2000-01-01, and the "any squad" site fallback and the new-squad template skip `e2e-` squads (`notTestSquadJiraConfig`), so the fake site is never used for a real squad or sign-in.
 - **Data:** each run creates two `e2e-<run>-…` squads and `e2e-<run>-…@example.com` users (super admin, EM, editor, reviewer, an EM of the other squad, and one whose access is turned off), saves the shared settings first, and always writes the settings back and deletes its own rows at the end, also after a failure. A run removes leftovers of an earlier stopped run.
 - **Sign-in:** the runner signs each test user in with a session cookie made with a one-run secret (no Jira sign-in), shaped like the one Auth.js issues.
 - **What is covered:** 401 when signed out, roles and squad scope (403), cross-site writes, Access scope, turning access off signs the person out, board save round trip, 409 on stale saves, 304 polling, 413 and 400 limits, shared status list (add, rename on stories and their stored Jira copy, blocked removal), starting a sprint (EM only, archived to History, stale start refused), tracker routes failing cleanly without Jira, Delivery role check, Pull (story, role sub-tasks and other sub-tasks), Push (sub-tasks per person with hours and assignees, parent estimates, status), Push to Production closing every open sub-task, a refused status change with Jira's reason, and in the browser: sign-in redirect, dashboard, editing a story name saved to the database, reviewer read-only, another squad's stories hidden, the shared settings page, and every page opening without a page error.
@@ -729,8 +729,8 @@ Done:
 - [x] Data integrity: D-1 to D-11 (soft delete only, one-transaction sprint start, locks, version checks, squad ids from names)
 - [x] Performance: P-1 to P-8 (write only what changed, indexes, 304 polling, lazy dialogs, throttled local save)
 - [x] Endpoints and errors: E-1 to E-8 (one error map, clean 401/403/400/413, no leaked internals)
-- [x] Architecture: A-1 to A-8, A-10 and A-11 (Jira behind one tracker layer, shared settings, one person service, large files split, the dashboard table's state in hooks, a status rename no longer shows "needs push")
-- [x] Docs and tests: T-1 to T-9 (route tests, end-to-end API + browser tests, load test, neutral test data, Help in step, no company data in code or migrations)
+- [x] Architecture: A-1 to A-8, A-10, A-11, A-13 and A-14 (Jira behind one tracker layer, shared settings, one person service, large files split, the dashboard table's state in hooks, a status rename no longer shows "needs push")
+- [x] Docs and tests: T-1 to T-10 (route tests, end-to-end API + browser tests (Delivery too), load test, neutral test data, Help in step, no company data in code or migrations)
 - [x] Every change goes to `staging` first; `master` moves only with the owner's OK
 
 Still open (final list after the whole-project check, 24 Dec):
@@ -738,9 +738,6 @@ Still open (final list after the whole-project check, 24 Dec):
 - [ ] P-9 Each server instance has 5 database connections; requests queue under heavy load on one instance. Since 21 Dec a `db_pool_wait` warning (numbers only, at most once a minute per instance) is logged when a request waited 0.5 s or more for a busy pool (`src/lib/db/poolWaitLog.ts`): raise `connection_limit` if production's logs show it often. Needs a look at production's Vercel logs (Hobby keeps runtime logs only for a short time, so check right after a busy period); close it if `db_pool_wait` never shows
 - [ ] A-9 `pg` warns that one connection runs two queries at once (inside Prisma's driver adapter); matters when moving to `pg` 9. Waits on a Prisma or `pg` release (rechecked 22 Dec: none yet)
 - [ ] S-9 (rest) `next-auth` 5 is still a beta, and `exceljs` has had no release since 4.4.0 (its fixes come from `package.json` `overrides`): move to `next-auth` stable when it ships; replace `exceljs` if it stays unmaintained
-- [ ] A-13 Delivery rows carry a `children` list that is always empty (each ticket became its own row; rows are built with no children): remove `DeliveryChildRecord` and the code that merges child rows (`applyDeliveryDetails`, `clearPeriodFlags`, the detail keys in `DeliveryReportView`). Cleanup, no behaviour change
-- [ ] A-14 `vitest.config.ts` is ES module syntax loaded as CommonJS; Vite warns its coming native config loader will refuse it: rename it to `vitest.config.mts` (or set `"type": "module"`). Cleanup
-- [ ] T-10 Delivery end to end: the fake Jira answers only `parent =` and `key in (…)` searches, so the Delivery report (project search, changelogs, sprint lists) is not covered by `npm run e2e`. Its rules are unit tested and the page was checked with a sample report (22 Dec). Teach the fake those calls and add a Delivery spec
 
 Settings to fill in the app (owner, no code):
 
@@ -760,6 +757,9 @@ Closed recently:
 - [x] Push with no issues (29 Dec): a check before Push stops it with nothing sent when Jira offers no way to a status; sub-tasks follow the story to Done/Production/Closed; walks skip Pending Bug Fixes
 - [x] Updates log and blocked sub-tasks on the Dashboard (29 Dec); Zero-hour list leaves out Staging, UAT and Ready for Production
 - [x] In-app message boxes instead of browser pop-ups, a dialog for blocked sub-tasks, and clearer **Jira comments** / **Updates** buttons (30 Dec)
+- [x] A-13 (30 Dec): the always-empty Delivery `children` list and the code that merged child rows are gone; no behaviour change
+- [x] A-14 (30 Dec): `vitest.config.mts` (ES module), so Vite's coming native config loader accepts it
+- [x] T-10 (30 Dec): the Delivery report runs end to end on the fake Jira (`e2e/ui/delivery.spec.ts`)
 
 Done: **Capacity page** (replaces the reserved-hours sheet).
 
@@ -898,8 +898,8 @@ Done: **Capacity page** (replaces the reserved-hours sheet).
 | A-9 | Low | ⏳ `pg` deprecation warning (two queries on one connection) comes from Prisma's driver adapter, not our code. Rechecked 22 Dec: `@prisma/adapter-pg` 7.10.1 and `pg` 8.23.1 are the latest releases (Prisma 8 is only a release candidate), so nothing to change yet | Recheck when upgrading Prisma or `pg` |
 | A-10 | Low | ✅ `TaskTable.tsx` 2,116 → 1,377 lines: filters, popups, the pull banner, "needs push" and the squad's PM flags moved into hooks in `taskTable/` (`useStatusTypeFilters`, `useOwnerFilter`, `useSquadPmFlags`, `useNeedsPush`, `usePullSuggestion`, `useJiraPushPrompts`, `useStoryFieldsMenu`, `useBulkStoryMenu`, `useAssigneePicker`, `useMobileOptionsMenu`). Pure moves, no behaviour change; checked by the end-to-end tests | Done |
 | A-11 | Medium | ✅ A status rename showed "needs push" on Jira-linked stories until the next pull: each story keeps a copy of what Jira last held, and that copy kept the old name. The rename now updates the copy in the same transaction (case ignored, swaps safe) | `writeBoardSettings` in `src/lib/settings/boardSettingsStore.ts` |
-| A-13 | Low | ⏳ Delivery rows carry a `children` list that is always empty (each ticket is its own row) | Remove `DeliveryChildRecord` and the child-merge code; no behaviour change |
-| A-14 | Low | ⏳ `vitest.config.ts` is ES module syntax loaded as CommonJS; Vite's coming native config loader will refuse it | Rename to `vitest.config.mts` |
+| A-13 | Low | ✅ Delivery rows carried a `children` list that was always empty (each ticket is its own row): `DeliveryChildRecord` and the child-merge code removed, 30 Dec | No behaviour change |
+| A-14 | Low | ✅ `vitest.config.ts` was ES module syntax loaded as CommonJS: renamed to `vitest.config.mts` (paths from `import.meta.url`), 30 Dec | Cleanup |
 
 ### Docs and tests
 
@@ -914,7 +914,7 @@ Done: **Capacity page** (replaces the reserved-hours sheet).
 | T-7 | Medium | ✅ Load and stress test: no failures at 50 readers + 2 writers; 10 saves from one version give 1 save and 9 conflicts | `npm run e2e:load` |
 | T-8 | Low | ✅ Jira push, pull and sub-tasks end to end against the in-memory fake Jira (`e2e/support/fakeJira.ts`, `e2e/api/jira.spec.ts`), 21 Dec | Add a fake answer when Push or Pull starts calling a new Jira endpoint |
 | T-9 | Medium | ✅ No company data in code or migrations (15 Dec): company issue-type names in migration `20261206180000` replaced with sample names (text only; databases untouched, `prisma migrate status` stays clean); built-in mobile apps removed; remaining real first names in tests replaced | Done |
-| T-10 | Low | ⏳ The Delivery report is not covered end to end: the fake Jira answers only `parent =` and `key in (…)` searches | Add project search, changelog and sprint-list answers to the fake Jira, then a Delivery spec |
+| T-10 | Low | ✅ The Delivery report runs end to end: the fake Jira answers its project search, `parent in (…)`, board sprints and changelogs (`e2e/ui/delivery.spec.ts`, south test squad), 30 Dec | Add a fake answer when Delivery reads something new |
 
 ### Suggested order
 
@@ -924,6 +924,6 @@ Done: **Capacity page** (replaces the reserved-hours sheet).
 4. ✅ **Batch 4 (Medium):** A-2 settings, E-5 endpoint layout, P-4 to P-7, S-5 to S-9, A-3
 5. ✅ **Batch 5:** A-1 tracker interface, A-4 splits, docs and comments, Low items
 6. ✅ **Batch 6 (14 Dec):** API 401/403, A-2 settings and squad ids (D-11), A-8, TaskTable and store splits, T-6 and T-7, E-7 and E-8
-7. ⏳ **Later:** P-9 (production logs), A-9 (waits on Prisma or `pg`), S-9 rest (`next-auth` stable, `exceljs`), A-13, A-14, T-10 (A-12 closed 21 Dec; T-8 and J-1 done 21 Dec; J-2 done and P-10 closed 22 Dec)
+7. ⏳ **Later:** P-9 (production logs), A-9 (waits on Prisma or `pg`), S-9 rest (`next-auth` stable, `exceljs`) (A-13, A-14 and T-10 done 30 Dec; A-12 closed 21 Dec; T-8 and J-1 done 21 Dec; J-2 done and P-10 closed 22 Dec)
 
 Each batch: explain → change → tests, typecheck, build → staging → merge to `master`.

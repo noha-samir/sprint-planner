@@ -257,7 +257,6 @@ describe("epic grouping", () => {
       parentEpicKey: "DEF-100",
       parentEpicName: "Checkout",
     });
-    expect(report.records[0]?.children).toEqual([]);
     expect(report.records[1]).toMatchObject({ outcome: "shipped" });
     expect(report.summary.recordCount).toBe(2);
     expect(report.summary.shipped).toBe(2);

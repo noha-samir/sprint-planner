@@ -6,7 +6,7 @@
  */
 import { createCipheriv, createHash, randomBytes } from "node:crypto";
 import { Prisma, type PrismaClient } from "@prisma/client";
-import { FAKE_JIRA_FIELDS, FAKE_JIRA_PEOPLE, FAKE_JIRA_SITE_URL } from "./fakeJira";
+import { FAKE_JIRA_FIELDS, FAKE_JIRA_PEOPLE, FAKE_JIRA_SITE_URL, FAKE_JIRA_SQUAD_OPTION } from "./fakeJira";
 import type { E2ERole } from "./state";
 
 export const SQUAD_PREFIX = "e2e-";
@@ -144,6 +144,30 @@ export const createTestData = async (prisma: PrismaClient, run: string, jiraToke
   const emAccountId = `${SQUAD_PREFIX}${run}-em`;
   await prisma.jiraAccount.create({
     data: { email: emails.em, accountId: emAccountId, apiTokenEnc: encryptLikeTheApp("e2e-fake-token", jiraTokenSecret) },
+  });
+  // T-10: the south squad reads Delivery from the fake Jira; it has a Squad field, so the report has a squad to match.
+  await prisma.squadJiraConfig.create({
+    data: {
+      squadId: south,
+      siteUrl: FAKE_JIRA_SITE_URL,
+      projectKey: "ABC",
+      issueTypeSubTask: "Sub-task",
+      developmentEstimateFieldId: FAKE_JIRA_FIELDS.developmentEstimate,
+      testingEstimateFieldId: FAKE_JIRA_FIELDS.testingEstimate,
+      developmentActualFieldId: FAKE_JIRA_FIELDS.developmentActual,
+      testingActualFieldId: FAKE_JIRA_FIELDS.testingActual,
+      reviewTimeFieldId: FAKE_JIRA_FIELDS.reviewTime,
+      subtaskSquadFieldId: FAKE_JIRA_FIELDS.squad,
+      subtaskSquadOptionId: FAKE_JIRA_SQUAD_OPTION.id,
+    },
+  });
+  await prisma.$executeRaw`UPDATE "SquadJiraConfig" SET "updatedAt" = '2000-01-01T00:00:00Z' WHERE "squadId" = ${south}`;
+  await prisma.jiraAccount.create({
+    data: {
+      email: emails.otherEm,
+      accountId: `${SQUAD_PREFIX}${run}-other-em`,
+      apiTokenEnc: encryptLikeTheApp("e2e-fake-token", jiraTokenSecret),
+    },
   });
   const realSquad = await prisma.squad.findFirst({
     where: { hidden: false, id: { not: { startsWith: SQUAD_PREFIX } } },

@@ -209,6 +209,6 @@ AUTH_SECRET=build-only-dummy npm run e2e -- --build [spec]         # e2e: build 
 ## 7. Roadmap
 
 Open items are tracked in README §17 ("Still open", final list of 24 Dec): P-9 (connection pool: needs production
-logs), A-9 (`pg` warning: waits on upstream), S-9 rest (`next-auth` stable, `exceljs`), A-13 (empty Delivery `children`
-cleanup), A-14 (`vitest.config.mts`), T-10 (Delivery end to end on the fake Jira), plus two owner settings in the app.
+logs), A-9 (`pg` warning: waits on upstream), S-9 rest (`next-auth` stable, `exceljs`), plus two owner settings in the app
+(A-13, A-14 and T-10 done 30 Dec).
 Pick from there only when the owner asks; add new open items there, not here.

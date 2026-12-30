@@ -1,6 +1,6 @@
 /** Building report rows from Jira issues: per-issue derivation, notes, and the row list for one squad. */
 
-import type { DeliveryChildRecord, DeliveryIssueInput, DeliveryMode, DeliveryOutcome, DeliveryRecord, DeliverySprintRef, DeliveryStatus, ReleaseMatch, ReleaseStatus } from "./types";
+import type { DeliveryIssueInput, DeliveryMode, DeliveryOutcome, DeliveryRecord, DeliverySprintRef, DeliveryStatus, ReleaseMatch, ReleaseStatus } from "./types";
 import { CANCELLED_STATUSES, DEV_END, DEV_START, TEST_END, TEST_START, deliveryStatusForParent, isDeliverySubtask, isUntouchedProductBacklog, normalizeStatus, releaseStatusForParent } from "./statuses";
 import { firstStatusAt } from "./changelog";
 import { blockedCalendarDays, calendarDaysBetween } from "./dates";
@@ -158,7 +158,7 @@ const notesFor = (
   return { releaseNotes: null, blockerDetails: null, cancellationReason: null, notes: comment };
 };
 
-export const recordFromBuilt = (built: BuiltIssue, children: DeliveryChildRecord[]): DeliveryRecord => {
+export const recordFromBuilt = (built: BuiltIssue): DeliveryRecord => {
   const notes = notesFor(built.issue, built.deliveryStatus);
   const releaseDate = built.release.releaseDate;
   return {
@@ -215,7 +215,6 @@ export const recordFromBuilt = (built: BuiltIssue, children: DeliveryChildRecord
     cancellationReason: notes.cancellationReason,
     cancellationDate: built.cancellationDate,
     notes: notes.notes,
-    children,
   };
 };
 
@@ -273,7 +272,7 @@ export const buildDeliveryRecords = (
 
   const records: DeliveryRecord[] = [];
   for (const item of built.values()) {
-    records.push(recordFromBuilt(item, []));
+    records.push(recordFromBuilt(item));
   }
   records.sort(compareDeliveryRecords);
   return records;

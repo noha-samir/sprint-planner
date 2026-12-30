@@ -2,7 +2,8 @@
  * A small in-memory stand-in for Jira Cloud, used only by the end-to-end tests (T-8). The runner starts it on
  * localhost; the test server's network guard (blockNetwork.cjs) sends requests for FAKE_JIRA_SITE_HOST here, so the
  * app's real Jira code runs end to end without any Jira site or network. It answers the calls Push and Pull make
- * (issues, sub-tasks, JQL search, transitions, user search, sprint) and records every request.
+ * (issues, sub-tasks, JQL search, transitions, user search, sprint) and the ones the Delivery report makes (project
+ * search with a Squad field, `parent in (…)`, board sprints, issue changelogs), and records every request.
  *
  * Tests drive it over HTTP: POST /__fake/reset with issues, users and transition rules; GET /__fake/state to read the
  * issues and the request log. All data is made up (ABC-1, Dev A, example.com).
@@ -19,7 +20,12 @@ export const FAKE_JIRA_FIELDS = {
   developmentActual: "customfield_10031",
   testingActual: "customfield_10032",
   reviewTime: "customfield_10030",
+  /** Squad select field (Delivery and the Squad checks). */
+  squad: "customfield_10040",
 } as const;
+
+/** The Squad option id of the e2e squad that has a Squad field set up (south), in the Squad field's shape. */
+export const FAKE_JIRA_SQUAD_OPTION = { id: "20001", value: "E2E South" } as const;
 
 /** Made-up people of the e2e squad, mapped to fake Jira accounts in its Jira settings. */
 export const FAKE_JIRA_PEOPLE = [
@@ -56,7 +62,11 @@ export type FakeIssueSeed = {
   /** Original estimate in hours. */
   estimateHours?: number;
   fields?: Record<string, unknown>;
-  sprint?: { id: number; name: string; state: "active" | "future" | "closed" } | null;
+  sprint?: { id: number; name: string; state: "active" | "future" | "closed"; startDate?: string; endDate?: string } | null;
+  /** When the issue was created (ISO); defaults to now. */
+  created?: string;
+  /** Status changes, oldest first, for the changelog (Delivery reads them). */
+  history?: Array<{ at: string; from: string; to: string }>;
 };
 
 export type FakeUser = { accountId: string; displayName: string; emailAddress?: string };
@@ -81,6 +91,8 @@ type StoredIssue = {
   estimateSeconds: number | null;
   fields: Record<string, unknown>;
   sprint: FakeIssueSeed["sprint"];
+  created: string;
+  history: NonNullable<FakeIssueSeed["history"]>;
 };
 
 /** The fake's state as /__fake/state returns it. */
@@ -126,6 +138,8 @@ export const startFakeJira = (port: number): Promise<Server> => {
       estimateSeconds: seed.estimateHours === undefined ? null : Math.round(seed.estimateHours * 3600),
       fields: { ...(seed.fields ?? {}) },
       sprint: seed.sprint ?? null,
+      created: seed.created ?? new Date().toISOString(),
+      history: seed.history ?? [],
     });
 
   const userRef = (accountId: string | null) => {
@@ -133,6 +147,8 @@ export const startFakeJira = (port: number): Promise<Server> => {
     const user = users.find((candidate) => candidate.accountId === accountId);
     return { accountId, displayName: user?.displayName ?? accountId, active: true };
   };
+
+  const isSubtask = (issue: StoredIssue) => Boolean(issue.parent) && /sub-?task/i.test(issue.issueType);
 
   const childrenOf = (key: string) =>
     [...issues.values()].filter((issue) => issue.parent === key).sort((a, b) => a.key.localeCompare(b.key, "en", { numeric: true }));
@@ -145,11 +161,18 @@ export const startFakeJira = (port: number): Promise<Server> => {
       case "status":
         return { name: issue.status };
       case "issuetype":
-        return { name: issue.issueType, subtask: Boolean(issue.parent) };
+        return { name: issue.issueType, subtask: isSubtask(issue) };
       case "assignee":
         return userRef(issue.assigneeAccountId);
-      case "parent":
-        return issue.parent ? { key: issue.parent } : null;
+      case "parent": {
+        if (!issue.parent) return null;
+        const parent = issues.get(issue.parent);
+        return parent ? { key: parent.key, fields: { summary: parent.summary, issuetype: { name: parent.issueType } } } : { key: issue.parent };
+      }
+      case "created":
+        return issue.created;
+      case "statuscategorychangedate":
+        return issue.history.at(-1)?.at ?? issue.created;
       case "subtasks":
         return childrenOf(issue.key).map((child) => ({
           key: child.key,
@@ -181,16 +204,48 @@ export const startFakeJira = (port: number): Promise<Server> => {
     }
   };
 
-  /** Keys a JQL query names: `parent = "KEY"` or `key in ("A","B")`; anything else finds nothing. */
+  const listIn = (raw: string) => raw.split(",").map((part) => part.trim().replace(/^"|"$/g, "")).filter(Boolean);
+
+  /** The Delivery filters a JQL query carries: sub-tasks or not, and the Squad field (`cf[n] = "option"`). */
+  const deliveryFilters = (jql: string, found: StoredIssue[]): StoredIssue[] => {
+    const onlySubtasks = /issuetype\s+in\s+subTaskIssueTypes\(\)/i.test(jql);
+    const noSubtasks = /issuetype\s+not\s+in\s+subTaskIssueTypes\(\)/i.test(jql);
+    const squad = /cf\[(\d+)\]\s*=\s*"([^"]+)"/i.exec(jql);
+    return found.filter((issue) => {
+      if (onlySubtasks && !isSubtask(issue)) return false;
+      if (noSubtasks && isSubtask(issue)) return false;
+      if (!squad) return true;
+      const value = issue.fields[`customfield_${squad[1]}`] as { id?: string } | null | undefined;
+      return value?.id === squad[2];
+    });
+  };
+
+  /**
+   * Issues a JQL query finds: `parent = "KEY"`, `key in (…)`, `parent in (…)` and the Delivery project search
+   * (`project = "KEY" … ORDER BY updated DESC`; its date and sprint terms are not checked). Anything else finds nothing,
+   * so the Pull searches (ORDER BY key) keep finding nothing.
+   */
   const search = (jql: string): StoredIssue[] => {
     const parent = /parent\s*=\s*"?([A-Z][A-Z0-9]*-\d+)"?/i.exec(jql)?.[1];
     if (parent) return childrenOf(parent);
+    const parentList = /parent\s+in\s*\(([^)]*)\)/i.exec(jql)?.[1];
+    if (parentList) return deliveryFilters(jql, listIn(parentList).flatMap((key) => childrenOf(key)));
     const keyList = /key\s+in\s*\(([^)]*)\)/i.exec(jql)?.[1];
     if (keyList) {
-      const keys = keyList.split(",").map((part) => part.trim().replace(/^"|"$/g, ""));
-      return keys.map((key) => issues.get(key)).filter((issue): issue is StoredIssue => Boolean(issue));
+      return listIn(keyList).map((key) => issues.get(key)).filter((issue): issue is StoredIssue => Boolean(issue));
+    }
+    const project = /project\s*=\s*"([A-Z][A-Z0-9]*)"/.exec(jql)?.[1];
+    if (project && /ORDER BY updated DESC/i.test(jql)) {
+      return deliveryFilters(jql, [...issues.values()].filter((issue) => issue.key.startsWith(`${project}-`)));
     }
     return [];
+  };
+
+  /** Every sprint the seeded issues are in, by id. */
+  const sprints = () => {
+    const byId = new Map<number, NonNullable<StoredIssue["sprint"]>>();
+    for (const issue of issues.values()) if (issue.sprint) byId.set(issue.sprint.id, issue.sprint);
+    return [...byId.values()];
   };
 
   const send = (response: ServerResponse, status: number, body?: unknown) => {
@@ -290,6 +345,17 @@ export const startFakeJira = (port: number): Promise<Server> => {
       return send(response, 204);
     }
 
+    const changelogMatch = api ? /^\/issue\/([^/]+)\/changelog$/.exec(api) : null;
+    if (changelogMatch && method === "GET") {
+      const issue = issues.get(decodeURIComponent(changelogMatch[1]));
+      if (!issue) return notFound(response);
+      const values = issue.history.map((change) => ({
+        created: change.at,
+        items: [{ field: "status", fromString: change.from, toString: change.to }],
+      }));
+      return send(response, 200, { values, total: values.length, isLast: true });
+    }
+
     const issueMatch = api ? /^\/issue\/([^/]+)$/.exec(api) : null;
     if (issueMatch) {
       const issue = issues.get(decodeURIComponent(issueMatch[1]));
@@ -302,6 +368,13 @@ export const startFakeJira = (port: number): Promise<Server> => {
         applyFields(issue, ((body ?? {}) as { fields?: Record<string, unknown> }).fields ?? {});
         return send(response, 204);
       }
+    }
+
+    if (agile === "/board" && method === "GET") return send(response, 200, { values: [{ id: 1 }], isLast: true });
+    const boardSprints = agile ? /^\/board\/1\/sprint$/.exec(agile) : null;
+    if (boardSprints && method === "GET") {
+      const state = url.searchParams.get("state") ?? "";
+      return send(response, 200, { values: sprints().filter((sprint) => sprint.state === state), isLast: true });
     }
 
     const agileIssue = agile ? /^\/issue\/([^/]+)$/.exec(agile) : null;

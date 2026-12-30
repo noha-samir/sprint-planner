@@ -105,26 +105,6 @@ export interface DeliveryActivityFlags {
   inProgressAtPeriodEnd: boolean;
 }
 
-export interface DeliveryChildRecord {
-  key: string;
-  name: string;
-  issueType: string;
-  jiraStatus: string;
-  deliveryStatus: DeliveryStatus;
-  releaseStatus: ReleaseStatus;
-  matchedPeriod: boolean;
-  workedInPeriod: boolean | null;
-  releasedInPeriod: boolean | null;
-  releaseDate: string | null;
-  estimatedDevelopmentHours: number | null;
-  estimatedTestingHours: number | null;
-  sprintCount: number;
-  sprintNames: string[];
-  releaseNotes: string | null;
-  blockerDetails: string | null;
-  cancellationReason: string | null;
-}
-
 export interface DeliveryRecord {
   key: string;
   name: string;
@@ -177,7 +157,6 @@ export interface DeliveryRecord {
   cancellationReason: string | null;
   cancellationDate: string | null;
   notes: string | null;
-  children: DeliveryChildRecord[];
 }
 
 export interface DeliverySummary {

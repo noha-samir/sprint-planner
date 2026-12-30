@@ -22,7 +22,7 @@ export const detailPatchFromIssue = (
   family: ChildEstimate[] = [],
 ): DeliveryDetailPatch => {
   const built = buildIssue(issue, "worked", from, to, overlappingSprintIds, nowIso, true);
-  const record = recordFromBuilt(built, []);
+  const record = recordFromBuilt(built);
   if ((issue.issueType ?? "").trim().toLowerCase() === "epic") {
     record.productionRollout = productionRolloutForIssue(issue.issueType, issue.status, childStatuses);
   }
@@ -79,21 +79,6 @@ export const detailPatchFromIssue = (
 };
 
 /**
- * Yes if any known flag is yes. Null while any contributing row is still loading.
- * @param values - Flags from the row and its children.
- */
-const rollPeriodFlag = (values: Array<boolean | null | undefined>): boolean | null => {
-  if (values.some((value) => value === true)) return true;
-  if (values.some((value) => value == null)) return null;
-  return false;
-};
-
-const patchOnto = <T extends { key: string }>(row: T, patch: DeliveryDetailPatch | undefined): T => {
-  if (!patch) return row;
-  return { ...row, ...patch, key: row.key };
-};
-
-/**
  * Merge a batch of Jira detail into the list rows and rebuild the summary.
  * @param records - Rows already on screen.
  * @param patches - One batch of issue details.
@@ -104,44 +89,8 @@ export const applyDeliveryDetails = (
 ): { records: DeliveryRecord[]; summary: DeliverySummary } => {
   const byKey = new Map(patches.map((patch) => [patch.key, patch]));
   const next = records.map((record) => {
-    const children = record.children.map((child) => patchOnto(child, byKey.get(child.key)));
     const own = byKey.get(record.key);
-    if (children.length === 0) {
-      return own ? { ...record, ...own, children } : record;
-    }
-    const timeline = own
-      ? {
-          developmentStart: own.developmentStart,
-          developmentEnd: own.developmentEnd,
-          developmentDurationDays: own.developmentDurationDays,
-          testingStart: own.testingStart,
-          testingEnd: own.testingEnd,
-          testingDurationDays: own.testingDurationDays,
-          sprintCount: Math.max(record.sprintCount, own.sprintCount),
-          sprintNames: own.sprintNames.length > 0 ? own.sprintNames : record.sprintNames,
-          sprintStarted: own.sprintStarted ?? record.sprintStarted,
-          sprintCompleted: own.sprintCompleted ?? record.sprintCompleted,
-          carriedOver: own.carriedOver || record.carriedOver,
-          productionReleaseDate: own.productionReleaseDate ?? record.productionReleaseDate,
-          productionReleaseCompletionDate: own.productionReleaseCompletionDate ?? record.productionReleaseCompletionDate,
-          releaseDateSource: own.releaseDateSource ?? record.releaseDateSource,
-          lifecycleDurationDays: own.lifecycleDurationDays ?? record.lifecycleDurationDays,
-          blockedDurationDays: own.blockedDurationDays ?? record.blockedDurationDays,
-          releaseNotes: own.releaseNotes ?? record.releaseNotes,
-          blockerDetails: own.blockerDetails ?? record.blockerDetails,
-          cancellationReason: own.cancellationReason ?? record.cancellationReason,
-          cancellationDate: own.cancellationDate ?? record.cancellationDate,
-          notes: own.notes ?? record.notes,
-          jiraStatus: own.jiraStatus || record.jiraStatus,
-        }
-      : {};
-    return {
-      ...record,
-      ...timeline,
-      children,
-      workedInPeriod: rollPeriodFlag([own?.workedInPeriod, ...children.map((child) => child.workedInPeriod)]),
-      releasedInPeriod: rollPeriodFlag([own?.releasedInPeriod, ...children.map((child) => child.releasedInPeriod)]),
-    };
+    return own ? { ...record, ...own, key: record.key } : record;
   });
   return { records: next, summary: summarizeDeliveryRecords(next) };
 };
